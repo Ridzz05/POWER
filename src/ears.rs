@@ -93,14 +93,15 @@ pub fn resample(input: &[f32], from: u32) -> Vec<f32> {
 }
 
 fn is_greeting(word: &str) -> bool {
-    matches!(word, "hey" | "hi" | "hay" | "okay" | "ok" | "hai" | "hei" | "halo" | "oke")
+    // "High" is what whisper makes of "hai".
+    matches!(word, "hey" | "hi" | "high" | "hay" | "okay" | "ok" | "hai" | "hei" | "halo" | "oke")
 }
 
 fn is_stop(word: &str) -> bool {
     matches!(word, "stop" | "berhenti" | "diam" | "setop")
 }
 
-/// The request after "hey Power", or None when the wake phrase is not there.
+/// The request after "hey Power" or "hello there", or None when the wake phrase is not there.
 pub fn strip_wake(text: &str) -> Option<String> {
     let mut words = text.split_whitespace();
     let mut next = || {
@@ -109,8 +110,13 @@ pub fn strip_wake(text: &str) -> Option<String> {
             .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
     };
     let greeting = next()?;
+    // Sometimes written as one word.
+    if greeting.strip_suffix("power").is_some_and(is_greeting) {
+        return Some(words.collect::<Vec<_>>().join(" "));
+    }
     let name = next()?;
-    if !is_greeting(&greeting) || name != "power" {
+    let hello = matches!(greeting.as_str(), "hello" | "hallo") && name == "there";
+    if !hello && !(is_greeting(&greeting) && name == "power") {
         return None;
     }
     Some(words.collect::<Vec<_>>().join(" "))
@@ -127,34 +133,55 @@ fn words(text: &str) -> Vec<String> {
 pub enum Cut {
     Stop,
     Wake,
-    /// Any other sentence that is clearly not Power hearing itself.
-    Talk,
 }
 
-/// Said over Power. Words Power is saying itself do not count: that is its own voice.
+/// Said over Power. Only "stop" and "hey Power" count: without echo cancellation any other speech
+/// may be Power's own voice, misheard, and it would cut itself off.
 pub fn cut_in(heard: &str, saying: &str) -> Option<Cut> {
     let (heard, saying) = (words(heard), words(saying));
     let mine = |w: &str| saying.iter().any(|s| s == w);
-    if !mine("power") && heard.windows(2).any(|p| matches!(p[0].as_str(), "hey" | "hai" | "hei") && p[1] == "power") {
+    if !mine("power") && heard.windows(2).any(|p| matches!(p[0].as_str(), "hey" | "hai" | "hei" | "high") && p[1] == "power") {
         return Some(Cut::Wake);
     }
-    if heard.iter().any(|w| is_stop(w) && !mine(w)) {
-        return Some(Cut::Stop);
-    }
-    // Little words match anything, so judge by the longer ones. A shared four-letter start
-    // counts as Power's own: its voice comes back slightly misheard.
-    let long: Vec<&String> = heard.iter().filter(|w| w.len() > 3).collect();
-    let echoed = long.iter().filter(|w| saying.iter().any(|s| s == **w || s.get(..4).is_some_and(|p| w.starts_with(p)))).count();
-    (long.len() >= 3 && echoed * 10 < long.len() * 3).then_some(Cut::Talk)
+    heard.iter().any(|w| is_stop(w) && !mine(w)).then_some(Cut::Stop)
 }
 
-/// The recording of an interruption may begin with the last words Power said.
+/// The recording of an interruption may begin with what Power was saying: the last few words of
+/// it, or whole sentences heard back slightly wrong. Those are dropped.
 pub fn strip_echo(text: &str, saying: &str) -> String {
     let saying = words(saying);
-    text.split_whitespace()
+    let mut rest = text.trim();
+    // Never the last sentence: that is the one the owner is most likely to have said.
+    while let Some(end) = rest.find(['.', '!', '?']) {
+        let (first, after) = rest.split_at(end + 1);
+        let said = words(first);
+        let echoed = said.iter().filter(|w| saying.contains(w)).count();
+        if after.trim().is_empty() || said.len() < 3 || echoed * 10 < said.len() * 7 {
+            break;
+        }
+        rest = after.trim_start();
+    }
+    rest.split_whitespace()
         .skip_while(|w| words(w).iter().all(|w| saying.contains(w)))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Said to send Power to sleep until the wake phrase. Nothing said aloud ends the program: with
+/// nobody listening there would be no way to call it back.
+pub fn is_farewell(request: &str) -> bool {
+    let mut all = words(request);
+    all.pop_if(|w| w == "power");
+    if all.first().is_some_and(|w| w == "power") {
+        all.remove(0);
+    }
+    matches!(
+        all.join(" ").as_str(),
+        "goodbye" | "good bye" | "bye" | "bye bye" | "go to sleep" | "sleep" | "go away" | "turn off"
+            | "shut down" | "shut yourself down" | "turn yourself off"
+            | "selamat tinggal" | "sampai jumpa" | "sampai nanti" | "dadah" | "tidur" | "tidurlah" | "tidur dulu"
+            | "istirahat" | "istirahatlah" | "istirahat dulu" | "matikan dirimu"
+    )
 }
 
 pub fn is_only_stop(request: &str) -> bool {
@@ -185,8 +212,12 @@ pub fn is_noise(text: &str) -> bool {
     if t.starts_with(['[', '(', '*']) && t.ends_with([']', ')', '*']) {
         return true;
     }
+    // Noise is sometimes written as a stray character of another script.
+    if !t.chars().any(|c| c.is_ascii_alphanumeric()) {
+        return true;
+    }
     let bare: String = t.to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
-    matches!(bare.trim(), "" | "you" | "thank you" | "thanks for watching" | "thank you for watching" | "terima kasih" | "terima kasih telah menonton")
+    matches!(bare.trim(), "" | "you" | "bye" | "thank you" | "thanks for watching" | "thank you for watching" | "terima kasih" | "terima kasih telah menonton")
 }
 
 struct Mic {
@@ -275,7 +306,7 @@ impl Ears {
             let Some(mic) = &self.mic else {
                 match open_mic() {
                     Ok(mic) => {
-                        println!("listening (say \"hey Power\")");
+                        println!("listening (say \"hey Power\" or \"hello there\")");
                         self.mic = Some(mic);
                     }
                     Err(e) => {
@@ -418,12 +449,13 @@ impl Whisper {
         let child = Command::new(&exe)
             .arg("-m")
             .arg(self.dir.join(r"models\ggml-large-v3-turbo-q5_0.bin"))
-            .args(["-l", "en", "--host", "127.0.0.1", "--port", &PORT.to_string(), "--prompt", "Hey Power."])
+            .args(["-l", "en", "--host", "127.0.0.1", "--port", &PORT.to_string()])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
+        crate::system::tie(&child);
         self.server = Some(child);
         for _ in 0..120 {
             thread::sleep(Duration::from_millis(500));
@@ -501,6 +533,9 @@ mod tests {
         assert_eq!(strip_wake("Hey, Power. Open Notepad."), Some("Open Notepad.".into()));
         assert_eq!(strip_wake("Okay Power"), Some(String::new()));
         assert_eq!(strip_wake("Hai Power, buka YouTube."), Some("buka YouTube.".into()));
+        assert_eq!(strip_wake("Hello there."), Some(String::new()));
+        assert_eq!(strip_wake("High power, buka YouTube."), Some("buka YouTube.".into()));
+        assert_eq!(strip_wake("HeyPower, open YouTube."), Some("open YouTube.".into()));
         for other in ["the power is out", "Power off the computer", "hey there", "hey powerful friend", ""] {
             assert_eq!(strip_wake(other), None, "{other}");
         }
@@ -508,7 +543,7 @@ mod tests {
 
     #[test]
     fn silence_fillers_are_not_requests() {
-        for noise in ["[BLANK_AUDIO]", "(upbeat music)", "Thank you.", " . "] {
+        for noise in ["[BLANK_AUDIO]", "(upbeat music)", "Thank you.", "Bye.", " . "] {
             assert!(is_noise(noise), "{noise}");
         }
         assert!(!is_noise("yes"));
@@ -539,10 +574,27 @@ mod tests {
         assert!(is_only_stop("Stop. Stop."));
         assert_eq!(cut_in("Berhenti.", "Kondisi komputer Tuan baik."), Some(Cut::Stop));
         assert!(is_only_stop("Berhenti."));
-        assert_eq!(cut_in("open google chrome instead", "Your computer is fine."), Some(Cut::Talk));
-        assert_eq!(cut_in("your computers doing fine today", "Your computer is doing fine."), None);
+        assert_eq!(cut_in("Microsoft's Windows Terminal app store", "It is the Windows Terminal app."), None);
+        let said = "Happy to help with the Roblox Studio project, or the robot image.";
+        assert_eq!(strip_echo("I'm happy to help with the Roblox Studio project. Show captions.", said), "Show captions.");
+        assert_eq!(strip_echo("Open the Roblox Studio project.", said), "Open the Roblox Studio project.");
         assert_eq!(strip_echo("is fine. Open Chrome.", "Your computer is fine."), "Open Chrome.");
         assert!(!is_only_stop("stop the music"));
+    }
+
+    #[test]
+    fn stray_characters_are_noise() {
+        assert!(is_noise("\u{96f6}") && is_noise("...") && !is_noise("Stop."));
+    }
+
+    #[test]
+    fn farewells_are_whole_sentences() {
+        for text in ["Goodbye, Power.", "Bye, Power.", "Go to sleep", "Power, shut down.", "Sampai nanti, Power."] {
+            assert!(is_farewell(text), "{text}");
+        }
+        for text in ["shut down the computer", "say goodbye to him", "matikan komputer"] {
+            assert!(!is_farewell(text), "{text}");
+        }
     }
 
     #[test]

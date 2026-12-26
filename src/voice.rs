@@ -142,6 +142,7 @@ impl Pocket {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
+        crate::system::tie(&server);
         let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(60))).build().into();
         let mut pocket = Self { server, agent };
         for _ in 0..120 {

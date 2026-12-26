@@ -37,7 +37,9 @@ impl Room {
         let text = self.whisper.transcribe(audio, detect);
         let (text, indonesian) = text.map_err(|e| log!("error: {e}")).ok()?;
         self.indonesian = indonesian;
-        log!("  (transcribed in {:.1} s)", started.elapsed().as_secs_f32());
+        if widget::is_awake() {
+            log!("  (transcribed in {:.1} s)", started.elapsed().as_secs_f32());
+        }
         (!ears::is_noise(&text)).then_some(text)
     }
 
@@ -57,16 +59,22 @@ impl Room {
             // so loud speakers can hide it.
             cut = ears.tail()
                 .and_then(|audio| whisper.transcribe(&audio, false).ok())
-                .and_then(|(heard, _)| ears::cut_in(&heard, text));
+                .and_then(|(heard, _)| {
+                    let cut = ears::cut_in(&heard, text);
+                    if cut.is_some() {
+                        log!("(heard over the reply: {heard})");
+                    }
+                    cut
+                });
             cut.is_some()
         });
         *interrupted = cut_off.then(|| text.to_string());
         if cut_off {
             log!("(interrupted)");
         }
-        // "hey Power" or a new sentence begins a new request worth keeping; after "stop" the buffer is mostly echo.
+        // "hey Power" begins a new request worth keeping; after "stop" the buffer is mostly echo.
         match cut {
-            Some(ears::Cut::Wake | ears::Cut::Talk) => ears.restart_from_tail(),
+            Some(ears::Cut::Wake) => ears.restart_from_tail(),
             _ => ears.flush(),
         }
     }
@@ -90,12 +98,9 @@ impl Host for Room {
     }
 }
 
-pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
-    let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true, indonesian: false };
-    widget::show();
-    brain.warm_up();
+fn greeting() -> String {
     let hour = log::now().wHour;
-    room.say(&if lang::indonesian() {
+    if lang::indonesian() {
         let part = match hour {
             4..11 => "pagi",
             11..15 => "siang",
@@ -110,7 +115,18 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
             _ => "evening",
         };
         format!("Good {part}, sir. Power is online and at your service.")
-    });
+    }
+}
+
+/// `asleep`: stay hidden until the wake phrase.
+pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
+    let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true, indonesian: false };
+    widget::show();
+    widget::awake(!asleep);
+    brain.warm_up();
+    if !asleep {
+        room.say(&greeting());
+    }
     let mut follow_until: Option<Instant> = None;
     // A request held back because the owner was still talking.
     let mut held: Option<String> = None;
@@ -126,6 +142,14 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
         let length = audio.as_ref().map_or(0.0, |a| a.len() as f32 / ears::RATE as f32);
         let began = Instant::now() - Duration::from_secs_f32(length);
         let heard = audio.and_then(|a| room.hear(&a, true));
+        if !widget::is_awake() {
+            // Asleep, nothing but the wake phrase counts, and nothing else is written down.
+            if heard.as_deref().and_then(ears::strip_wake).is_none() {
+                continue;
+            }
+            widget::awake(true);
+            log!("(woken)");
+        }
         let interrupted = room.interrupted.take();
 
         let mut request = match (held.take(), heard) {
@@ -141,6 +165,8 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
                 match addressed {
                     Some(rest) => rest,
                     None if follow_until.is_some_and(|until| began < until) => text,
+                    // While the hologram is up, sending it away needs no wake phrase.
+                    None if ears::is_farewell(&text) => text,
                     None => {
                         // On screen only: other people's talk does not belong in the log file.
                         println!("ignored (no \"hey Power\"): {text}");
@@ -170,6 +196,15 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
         }
 
         lang::follow(&request, room.indonesian);
+        if ears::is_farewell(&request) {
+            log!("you> {request}");
+            widget::heard(&request);
+            room.say(lang::pick("Goodbye, sir.", "Sampai nanti, Tuan."));
+            widget::awake(false);
+            follow_until = None;
+            continue;
+        }
+
         if request.is_empty() {
             widget::heard("");
             room.say(lang::pick("Yes, sir?", "Ya, Tuan?"));

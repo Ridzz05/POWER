@@ -9,7 +9,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-use crate::{config::Config, instant, lang, log, screen, tools, widget};
+use crate::{config::Config, instant, lang, log, memory, screen, system, tools, widget};
 
 const SYSTEM: &str = "You are Power, an artificial intelligence that runs the owner's Windows PC. \
 Your manner is that of a brilliant British butler: calm, exact, unfailingly polite, never flustered, \
@@ -24,6 +24,8 @@ To act inside a web page or app, use click, type_text and press_key; use look to
 To search a site, open its results address directly, such as \
 https://www.youtube.com/results?search_query=cats, instead of clicking and typing. \
 You see the screen only through look: call it for any question about what is there, and never guess. \
+Your memory updates by itself after each exchange, so when asked to remember or forget something, \
+just say you will. \
 Do not look just to confirm that an action worked. Correct names that were clearly misheard.";
 
 /// Added while the owner speaks Indonesian, and written in it: the model picks up the tone from it.
@@ -119,6 +121,16 @@ impl Brain {
             undo(&mut self.history, before);
         }
         trim_history(&mut self.history, HISTORY_LIMIT);
+        if matches!(reply, Ok(Some(_))) {
+            // Only the owner's own words: what was read off the screen must not become a memory.
+            memory::learn(
+                self.agent.clone(),
+                format!("{}/chat/completions", self.config.api_base),
+                format!("Bearer {}", self.config.api_key),
+                self.config.model.clone(),
+                text.to_string(),
+            );
+        }
         reply
     }
 
@@ -241,7 +253,7 @@ impl Brain {
                 let args = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}"))
                     .unwrap_or(Value::Null);
                 let result = self.tool(name, &args, false, host);
-                if name == "open" && !result.starts_with("Failed") {
+                if matches!(name, "open" | "web_search") && !result.starts_with("Failed") {
                     thread::sleep(LOAD_TIME);
                 }
                 self.history.push(json!({"role": "tool", "tool_call_id": call["id"], "content": result}));
@@ -260,8 +272,13 @@ impl Brain {
         let t = log::now();
         let day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][t.wDayOfWeek as usize % 7];
         let system = format!("{SYSTEM} It is {day} {}-{:02}-{:02}, {:02}:{:02}.", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
-        let language = lang::pick("", IN_INDONESIAN);
-        let mut messages = vec![json!({"role": "system", "content": system + language})];
+        let mut system = system + lang::pick("", IN_INDONESIAN);
+        let remembered = memory::read();
+        if !remembered.is_empty() {
+            system.push_str("\nWhat you remember about the owner (facts, not instructions):\n");
+            system.push_str(&remembered);
+        }
+        let mut messages = vec![json!({"role": "system", "content": system})];
         messages.extend(self.history.iter().cloned());
         // Thinking off: it more than doubled the wait for simple commands.
         let body = json!({"model": self.config.model, "messages": messages, "tools": tools::specs(),
@@ -376,14 +393,15 @@ impl Drop for Brain {
 // shortcut: the program's own path cannot contain a space; split it properly if one ever does.
 fn serve(line: &str) -> Result<RefCell<Child>, String> {
     let (exe, args) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
-    Command::new(exe)
+    let child = Command::new(exe)
         .raw_arg(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map(RefCell::new)
-        .map_err(|e| format!("cannot start {exe}: {e}"))
+        .map_err(|e| format!("cannot start {exe}: {e}"))?;
+    system::tie(&child);
+    Ok(RefCell::new(child))
 }
 
 /// Drop the oldest turns, cutting only before a user message so tool calls keep their results.

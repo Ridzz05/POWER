@@ -7,12 +7,10 @@ A personal voice assistant for Windows, written in Rust, run from the terminal.
 2. `cargo run --release -- run`, then say "hey Power" and your request.
 
 Follow-ups need no wake phrase for 30 seconds. If you carry on talking before Power has acted, it
-joins both parts. Talk over it to cut it off. Simple commands
+joins both parts. Simple commands
 ("scroll down", "open Chrome", "click ...", "search for ...") run at once without the model. It can
 look at the screen, click, type and press keys; screenshots go to the model provider. What happened
-is written to `power.log`; talk that was not meant for Power is not. Running a command, opening
-anything that can execute code, or pressing Enter outside the address bar (it may send a message)
-needs a spoken "yes". Ctrl+C quits.
+is written to `power.log`; talk that was not meant for Power is not. Ctrl+C or `power stop` quits.
 
 With `POWER_LANGUAGE=id` Power also understands Indonesian ("Hai Power, buka YouTube") and answers in
 the language it was spoken to.
@@ -27,6 +25,26 @@ speaks, with captions, the time and the PC's load; clicks then pass through it.
 | `power ask <request>` | One request |
 | `power hear <file.wav>` | Treat a recording as the microphone (16-bit PCM) |
 | `power say <text>` | Speak a sentence, to check the voice |
+
+## What needs a "yes"
+Installed apps and web pages open straight away. Power asks first before: running a command; opening a
+terminal or a file that can run; typing in a terminal; pressing Enter there, in a Claude window or,
+unless you asked for it, anywhere but the address bar (it may send a message); and clicking things that
+send, delete or spend.
+
+## Waking and sleeping
+`power autostart on` installs a copy to `%LOCALAPPDATA%\power` and starts it at logon, hidden and asleep.
+Say "hey Power" or "hello there" and the hologram appears. "Goodbye", "go to sleep" or "shut down" (in
+Indonesian "sampai nanti", "tidur dulu" or "matikan dirimu") hides it until it is called again. Only
+`power stop` ends the program. While Power is talking, "stop" or "hey Power" interrupts it.
+`power autostart off` removes it from logon. After a rebuild, run `power stop` and `power autostart on`
+again to update the installed copy.
+
+## Memory and conversations
+After each answer Power reviews what you said and keeps lasting facts in `memory.md` (one a line, at most
+2500 characters; the previous version is `memory.md.bak`). Edit or delete lines freely. The memory is sent
+to the model with each request. `conversations/<date>.md` holds what was said and done each day.
+Neither is committed.
 
 ## Needs
 whisper.cpp (release `b5907`, CUDA 12.4) unpacked to `%LOCALAPPDATA%\power-whisper\bin`, and

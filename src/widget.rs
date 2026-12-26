@@ -4,7 +4,7 @@
 use std::{
     ptr::{null, null_mut},
     sync::{
-        atomic::{AtomicIsize, AtomicU32, AtomicU64, AtomicU8, Ordering},
+        atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, AtomicU8, Ordering},
         Mutex,
     },
     thread,
@@ -41,11 +41,21 @@ const ORB: f32 = 330.0;
 
 static STATE: AtomicU8 = AtomicU8::new(0);
 static LISTEN_UNTIL: AtomicU64 = AtomicU64::new(0);
+static AWAKE: AtomicBool = AtomicBool::new(false);
 static OPEN_UNTIL: AtomicU64 = AtomicU64::new(0);
 static LEVEL: AtomicU32 = AtomicU32::new(0);
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 /// What the owner said, and what Power answers.
 static CAPTION: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
+
+/// Awake the hologram fades in; asleep it fades out and is gone.
+pub fn awake(awake: bool) {
+    AWAKE.store(awake, Ordering::Relaxed);
+}
+
+pub fn is_awake() -> bool {
+    AWAKE.load(Ordering::Relaxed)
+}
 
 fn millis() -> u64 {
     static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -238,7 +248,7 @@ unsafe fn window() {
         let gap = (12.0 * scale) as i32;
         let mut home = POINT { x: area.right - small - gap, y: area.bottom - small - gap };
         let resting = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        let hwnd = CreateWindowExW(resting, class.as_ptr(), class.as_ptr(), WS_POPUP | WS_VISIBLE, home.x, home.y, small, small,
+        let hwnd = CreateWindowExW(resting, class.as_ptr(), class.as_ptr(), WS_POPUP, home.x, home.y, small, small,
             null_mut(), null_mut(), instance, null());
         let (stride, rows) = ((WIDE * scale) as i32, (TALL * scale) as i32);
         let margin = (18.0 * scale) as i32;
@@ -253,7 +263,7 @@ unsafe fn window() {
 
         let mut hologram = Hologram::new();
         let mut mood = Mood { spin: 0.0, pulse: 0.0, bright: 0.0, gather: 0.5 };
-        let (mut open, mut level) = (0.0f32, 0.0f32);
+        let (mut open, mut level, mut present) = (0.0f32, 0.0f32, 0.0f32);
         let mut light = vec![0.0f32; (stride * rows) as usize];
         let mut system = sysinfo::System::new().ok();
         let (mut vitals, mut vitals_at) = (String::new(), None::<Instant>);
@@ -265,6 +275,13 @@ unsafe fn window() {
             }
             let seconds = last.elapsed().as_secs_f32().min(0.1);
             last = Instant::now();
+
+            present = (present + if is_awake() { seconds } else { -seconds } / 0.6).clamp(0.0, 1.0);
+            ShowWindow(hwnd, if present > 0.0 { SW_SHOWNOACTIVATE } else { SW_HIDE });
+            if present == 0.0 {
+                thread::sleep(Duration::from_millis(100));
+                continue;
+            }
 
             let state = STATE.load(Ordering::Relaxed);
             let now = millis();
@@ -350,7 +367,7 @@ unsafe fn window() {
             }
             let size = SIZE { cx: width, cy: height };
             let (corner, origin) = (POINT { x: at.left, y: at.top }, POINT { x: 0, y: 0 });
-            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (present * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
             UpdateLayeredWindow(hwnd, null_mut(), &corner, &size, dc, &origin, 0, &blend, ULW_ALPHA);
             thread::sleep(Duration::from_millis(33).saturating_sub(last.elapsed()));
         }

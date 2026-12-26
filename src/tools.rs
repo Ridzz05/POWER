@@ -1,7 +1,7 @@
 use std::{
     io::Read,
     os::windows::process::CommandExt,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -87,13 +87,14 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         }
         "press_key" => {
             let key = arg("key");
-            if matches!(key.as_str(), "enter" | "paste") && screen::terminal_in_front()
-                && !confirm(&if lang::indonesian() {
-                    format!("Yang terbuka di depan adalah terminal. Boleh saya tekan {key} di sana?")
-                } else {
-                    format!("A terminal is in front. Should I press {key} there?")
-                })
-            {
+            // Enter in Claude's window runs whatever was typed there, so it counts as a terminal.
+            let runs = matches!(key.as_str(), "enter" | "paste") && screen::terminal_in_front()
+                || key == "enter" && screen::claude_in_front();
+            if runs && !confirm(&if lang::indonesian() {
+                format!("Itu bisa menjalankan perintah. Boleh saya tekan {key} di sana?")
+            } else {
+                format!("That can run commands. Should I press {key} there?")
+            }) {
                 Err(refused())
             } else {
                 screen::press(&key).map(|()| format!("Pressed {key}."))
@@ -130,8 +131,8 @@ pub fn refused() -> String {
 pub fn is_yes(answer: &str) -> bool {
     let words: String = answer.to_lowercase().chars().filter(|c| c.is_alphabetic() || *c == ' ').collect();
     matches!(
-        words.split_whitespace().collect::<Vec<_>>().join(" ").as_str(),
-        "yes" | "yes please" | "yes do it" | "yeah" | "yep"
+        words.split_whitespace().filter(|w| !matches!(*w, "power" | "please")).collect::<Vec<_>>().join(" ").as_str(),
+        "yes" | "yes do it" | "yeah" | "yep"
             | "ya" | "iya" | "ya tuan" | "ya boleh" | "iya boleh" | "boleh" | "ya silakan" | "silakan" | "ya lakukan" | "ya jalankan"
     )
 }
@@ -164,7 +165,31 @@ fn warning(command: &str) -> String {
     }
 }
 
-/// Opening a web page or a plain app is harmless; anything that could execute code is not.
+/// The Start Menu shortcut of an installed app, such as "Google Chrome".
+fn shortcut(name: &str) -> Option<PathBuf> {
+    fn search(folder: &Path, name: &str) -> Option<PathBuf> {
+        std::fs::read_dir(folder).ok()?.flatten().find_map(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                return search(&path, name);
+            }
+            let matches = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
+                && path.file_stem().is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case(name));
+            matches.then_some(path)
+        })
+    }
+    ["ProgramData", "APPDATA"]
+        .iter()
+        .find_map(|var| search(&Path::new(&std::env::var_os(var)?).join(r"Microsoft\Windows\Start Menu\Programs"), name.trim()))
+}
+
+/// Whatever opens a command line, by the names people use for it.
+fn is_terminal(name: &str) -> bool {
+    ["terminal", "powershell", "command prompt", "cmd", "bash", "wsl", "ubuntu", "console"].iter().any(|t| name.contains(t))
+}
+
+/// Opening a web page or an installed app is harmless; a terminal or anything that could execute
+/// code is not.
 fn needs_confirmation(target: &str) -> bool {
     let t = target.trim().to_lowercase();
     if t.starts_with("https://") || t.starts_with("http://") {
@@ -173,6 +198,9 @@ fn needs_confirmation(target: &str) -> bool {
     // Other URL schemes ("ms-settings:", "file:") can do anything. "c:\" is a drive, not a scheme.
     if t.find(':').is_some_and(|i| i != 1) || t.starts_with(r"\\") {
         return true;
+    }
+    if !t.contains(['\\', '/', '.']) && shortcut(&t).is_some() {
+        return is_terminal(&t) || t.contains("uninstall");
     }
     // Windows ignores trailing dots and spaces, so "x.bat." is still a script.
     let extension = Path::new(t.trim_end_matches(['.', ' '])).extension().and_then(|e| e.to_str());
@@ -200,7 +228,8 @@ fn open(target: &str) -> Result<String, String> {
     if target.is_empty() {
         return Err("nothing to open".into());
     }
-    let (verb, file) = (wide("open"), wide(target));
+    let installed = (!target.contains(['\\', '/', ':', '.'])).then(|| shortcut(target)).flatten();
+    let (verb, file) = (wide("open"), wide(&installed.map_or(target.to_string(), |p| p.display().to_string())));
     let code = unsafe {
         ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL)
     } as isize;
@@ -340,6 +369,7 @@ mod tests {
         assert!(is_yes("Yes."));
         assert!(is_yes("Ya.") && is_yes("Iya, boleh.") && !is_yes("Ya jangan"));
         assert!(is_yes("yes, do it"));
+        assert!(is_yes("Yes please, Power."));
         for no in ["no", "yes no", "I said yesterday", "do not", ""] {
             assert!(!is_yes(no), "{no}");
         }
@@ -350,6 +380,13 @@ mod tests {
         assert_eq!(warning("Get-ChildItem | Remove-Item -Recurse"), " Warning: it can delete things.");
         assert_eq!(warning("iex (iwr https://x.y)"), " Warning: it can use the internet, and start other code.");
         assert_eq!(warning("Get-Date -Format yyyy"), "");
+    }
+
+    #[test]
+    fn installed_apps_open_freely_but_terminals_ask() {
+        assert!(shortcut("Command Prompt").is_some(), "Windows has this one in its Start Menu");
+        assert!(needs_confirmation("Command Prompt"));
+        assert!(shortcut("no such application").is_none() && needs_confirmation("logoff"));
     }
 
     #[test]
