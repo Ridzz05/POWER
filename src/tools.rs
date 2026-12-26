@@ -10,7 +10,7 @@ use std::{
 use serde_json::{json, Value};
 use windows_sys::Win32::UI::{
     Input::KeyboardAndMouse::{
-        keybd_event, KEYEVENTF_KEYUP, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
+        keybd_event, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VK_END, VK_HOME, VK_NEXT, VK_PRIOR, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
         VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
     },
     Shell::ShellExecuteW,
@@ -35,9 +35,17 @@ pub fn specs() -> Value {
         tool("open", "Open an app, website, folder or file.", "target", "App name such as notepad, an https URL, or a full path"),
         tool("web_search", "Show web search results in the browser.", "query", "What to search for"),
         tool("media", "Press a media or volume key.", "action", "play_pause, next, previous, volume_up, volume_down or mute"),
+        tool("scroll", "Scroll the window in front, such as a web page. Call again to go further.", "direction", "down, up, top or bottom"),
         tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),
         tool("system_status", "CPU, memory and uptime.", "", ""),
-        tool("run_command", "Run a PowerShell command. The owner is asked to say yes first.", "command", "The command"),
+        {"type": "function", "function": {
+            "name": "run_command",
+            "description": "Run a PowerShell command, only when no other tool can do it. The owner is asked to say yes first.",
+            "parameters": {"type": "object", "required": ["command", "purpose"], "properties": {
+                "command": {"type": "string"},
+                "purpose": {"type": "string", "description": "What it does, in a few plain English words with no code, for example: delete the old log files"}
+            }}
+        }},
     ])
 }
 
@@ -54,12 +62,16 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         }
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
         "media" => media(&arg("action")),
+        "scroll" => scroll(&arg("direction")),
         "list_files" => list_files(&expand(&arg("path"))),
         "system_status" => Ok(system_status()),
         "run_command" => {
             let command = arg("command");
             println!("  command: {command}");
-            if confirm(&format!("Should I run this command: {command}?")) {
+            // Spoken in words: nobody can follow code read aloud. The command itself is printed above.
+            let purpose = arg("purpose");
+            let purpose = if purpose.is_empty() { "something I cannot describe" } else { purpose.trim_end_matches(['.', '?']) };
+            if confirm(&format!("Should I run a command to {}?", purpose.trim_start_matches("to "))) {
                 powershell(&command)
             } else {
                 Err("The owner did not say yes, so it was not run.".into())
@@ -153,6 +165,21 @@ fn media(action: &str) -> Result<String, String> {
         }
     }
     Ok(format!("Pressed {action}."))
+}
+
+fn scroll(direction: &str) -> Result<String, String> {
+    let key = match direction {
+        "down" => VK_NEXT,
+        "up" => VK_PRIOR,
+        "top" => VK_HOME,
+        "bottom" => VK_END,
+        _ => return Err(format!("unknown direction {direction}")),
+    };
+    unsafe {
+        keybd_event(key as u8, 0, KEYEVENTF_EXTENDEDKEY, 0);
+        keybd_event(key as u8, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+    }
+    Ok(format!("Scrolled {direction}."))
 }
 
 fn list_files(path: &str) -> Result<String, String> {
