@@ -60,9 +60,7 @@ fn run() -> Result<(), String> {
         Some("run") => session::run(&mut brain, ears::Ears::microphone(), args.iter().any(|a| a == "--asleep"))?,
         Some("say") => {
             let text = args[1..].join(" ");
-            if let Some(indonesian) = lang::guess(&text) {
-                lang::follow(&text, indonesian);
-            }
+            lang::follow(&text, None);
             voice::Voice::new().say(&text, || false);
         }
         Some("hear") => {
@@ -76,9 +74,7 @@ fn run() -> Result<(), String> {
 
 /// A typed request, by the same route as a spoken one.
 fn answer(brain: &mut brain::Brain, request: &str) -> Result<String, String> {
-    if let Some(indonesian) = lang::guess(request) {
-        lang::follow(request, indonesian);
-    }
+    lang::follow(request, None);
     match brain.instant(request, &mut Typed) {
         Some(done) => done.map(|()| lang::pick("Done.", "Sudah.").into()),
         None => Ok(brain.ask(request, &mut Typed)?.unwrap_or_default()),

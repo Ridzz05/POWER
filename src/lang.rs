@@ -19,10 +19,27 @@ pub fn indonesian() -> bool {
     INDONESIAN.load(Relaxed)
 }
 
-/// Follow the owner's request. One word, such as "stop", says too little to change the language.
-pub fn follow(request: &str, indonesian: bool) {
-    if both() && request.split_whitespace().nth(1).is_some() {
-        INDONESIAN.store(indonesian, Relaxed);
+pub fn set(indonesian: bool) {
+    INDONESIAN.store(both() && indonesian, Relaxed);
+}
+
+/// Follow the owner's request. `sound`: what its sound was taken for, None when it was typed.
+pub fn follow(request: &str, sound: Option<bool>) {
+    set(language_of(request, sound, indonesian()));
+}
+
+/// The words decide; one stray word or the name of a website does not change the language, however it sounded.
+fn language_of(request: &str, sound: Option<bool>, now: bool) -> bool {
+    let length = request.split_whitespace().count();
+    // The latest clear sentence counts: "Thank you. Tolong buka YouTube."
+    let clear = request.split(['.', '!', '?']).rev().map(evidence).find(|e| e.abs() >= 2);
+    match clear.unwrap_or_else(|| evidence(request)) {
+        _ if length < 2 => now,
+        2.. => true,
+        ..=-2 => false,
+        0 => sound.filter(|_| length >= 4).unwrap_or(now),
+        one if sound.is_none_or(|s| s == (one > 0)) => one > 0,
+        _ => now,
     }
 }
 
@@ -30,20 +47,34 @@ pub fn pick<'a>(english: &'a str, indonesian: &'a str) -> &'a str {
     if self::indonesian() { indonesian } else { english }
 }
 
-/// For typed requests: speech is judged by its sound. None when it could be either.
-pub fn guess(text: &str) -> Option<bool> {
-    const INDONESIAN: [&str; 44] = [
-        "ada", "aku", "apa", "apakah", "bagaimana", "berapa", "bisa", "buka", "cari", "coba", "dan", "dari", "di", "dengan", "gulir", "hapus",
-        "ini", "itu", "jam", "kamu", "kasih", "ke", "kenapa", "ketik", "klik", "lagi", "layar", "lihat", "mana", "matikan", "menurutmu", "putar",
-        "saya", "sekarang", "selamat", "siapa", "sudah", "terima", "tidak", "tolong", "tutup", "untuk", "ya", "yang",
+/// Common words counted: above zero it is Indonesian, below zero English.
+pub fn evidence(text: &str) -> i32 {
+    const INDONESIAN: [&str; 95] = [
+        "ada", "adalah", "akan", "aku", "anda", "apa", "apakah", "bagaimana", "bahasa", "baik", "batalkan", "belum", "benar", "berapa", "bisa", "buatkan",
+        "buka", "bukakan", "bukan", "cari", "carikan", "coba", "dan", "dari", "dengan", "di", "gulir", "hapus", "hari", "ingat", "ingatkan", "ini", "itu", "jam",
+        "jangan", "kalau", "kamu", "kasih", "ke", "kenapa", "ketik", "klik", "lagi", "lagu", "layar", "lihat", "maaf", "malam", "mana", "matikan",
+        "menurutmu", "nanti", "pagi", "pakai", "pasang", "pengingat", "putar", "saja", "saya", "sekarang", "selalu", "selamat", "semua", "siang", "siapa",
+        "sore", "sudah", "telah", "terima", "tidak", "tolong", "tuan", "tuliskan", "tutup", "untuk", "ya", "yang", "karena", "atau",
+        "dalam", "pada", "juga", "sangat", "oleh", "seperti", "lebih", "dapat", "memiliki", "sekitar", "siap", "terbuka", "kota", "menit", "bahwa", "mau",
     ];
-    const ENGLISH: [&str; 28] = [
-        "a", "and", "are", "can", "close", "do", "for", "how", "i", "in", "is", "it", "me", "my", "of", "on", "open", "please", "scroll", "search",
-        "the", "to", "what", "when", "where", "who", "why", "you",
+    const ENGLISH: [&str; 67] = [
+        "a", "about", "all", "am", "an", "and", "any", "are", "be", "been", "can", "cancel", "close", "do", "for", "from", "good", "has", "have", "how",
+        "i", "in", "is", "it", "me", "morning", "my", "not", "now", "of", "off", "on", "open", "or", "please", "read", "remind", "reminders", "right",
+        "scroll", "search", "set", "show", "sir", "tell", "thank", "thanks", "that", "the", "there", "this", "to", "turn", "was", "what", "when",
+        "where", "which", "who", "why", "will", "with", "would", "yes", "you", "your", "evening",
     ];
-    let count = |list: &[&str]| text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| list.contains(w)).count();
-    let (indonesian, english) = (count(&INDONESIAN), count(&ENGLISH));
-    (indonesian != english).then_some(indonesian > english)
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .map(|w| INDONESIAN.contains(&w) as i32 - ENGLISH.contains(&w) as i32)
+        .sum()
+}
+
+/// Is this answer in the other language? Not when the owner asked about that language; quotations do not count.
+pub fn is_wrong(reply: &str, request: &str) -> bool {
+    let (other, sign) = if indonesian() { (["inggris", "english"], -1) } else { (["indonesia", "indonesian"], 1) };
+    let request = request.split("\n(").next().unwrap_or_default().to_lowercase();
+    let own: String = reply.split(['"', '“', '”']).step_by(2).collect::<Vec<_>>().join(" ");
+    both() && !request.split(|c: char| !c.is_alphanumeric()).any(|w| other.contains(&w)) && evidence(&own) * sign > 0
 }
 
 /// "Jam setengah enam" is 05:30 and "sejam" 60 minutes; a small model takes them for 06:30 and one minute.
@@ -213,12 +244,35 @@ mod tests {
     }
 
     #[test]
-    fn typed_language() {
-        for text in ["Tolong buka YouTube", "Aku lagi capek", "Terima kasih"] {
-            assert_eq!(guess(text), Some(true), "{text}");
+    fn the_language_is_that_of_the_whole_request() {
+        const ID: bool = true;
+        const EN: bool = false;
+        for (request, sound, before, after) in [
+            // Said in two parts, the last of which sounded English.
+            ("Bukakan saya website YouTube.", Some(EN), ID, ID),
+            ("Tolong tutup aplikasi. Websites are yeah.", Some(EN), ID, ID),
+            ("Thank you, Power. Tolong klik My Mix di Youtube saya.", Some(EN), EN, ID),
+            ("Selamat malam, Power. What time is it?", Some(ID), ID, EN),
+            ("Hello power.", Some(EN), ID, ID),
+            ("Buka YouTube.", Some(EN), ID, ID),
+            ("Website YouTube", Some(EN), ID, ID),
+            ("Putar lagu The Sound of Silence", Some(ID), ID, ID),
+            ("Hmm.", Some(EN), ID, ID),
+            ("Aku lagi capek", None, EN, ID),
+            ("Terima kasih", Some(ID), EN, ID),
+            // And the other way round.
+            ("Open YouTube and search for cats", Some(EN), ID, EN),
+            ("What time is it?", Some(ID), ID, EN),
+            ("Cancel all reminders", None, ID, EN),
+            ("Open YouTube.", Some(EN), ID, EN),
+            ("Open Tokopedia.", Some(ID), EN, EN),
+            ("YouTube", Some(ID), EN, EN),
+            ("Search for nasi goreng", Some(ID), EN, EN),
+        ] {
+            assert_eq!(language_of(request, sound, before), after, "{request}");
         }
-        assert_eq!(guess("Open YouTube and search for cats"), Some(false));
-        assert_eq!(guess("YouTube"), None);
+        assert!(evidence("I've opened the YouTube website for you, sir.") <= -2);
+        assert!(evidence("Saya sudah klik playlist dengan gambar smile, Tuan.") >= 2);
     }
 
     #[test]

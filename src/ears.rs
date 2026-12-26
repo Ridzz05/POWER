@@ -432,6 +432,8 @@ fn wav(samples: &[f32]) -> Vec<u8> {
 }
 
 const PORT: u16 = 8178;
+/// How many times likelier the other language must be before the conversation changes to it.
+const STAY: f64 = 3.0;
 
 pub struct Whisper {
     dir: PathBuf,
@@ -512,7 +514,9 @@ impl Whisper {
         if language == "auto" {
             // Only two languages are spoken here; Malay and its neighbours are Indonesian misheard.
             let chance = |l: &str| reply["language_probabilities"][l].as_f64().unwrap_or(0.0);
-            indonesian = ["id", "ms", "jw", "su"].map(chance).iter().sum::<f64>() > chance("en");
+            let (id, en) = (["id", "ms", "jw", "su"].map(chance).iter().sum::<f64>(), chance("en"));
+            // A name or a short, unclear sound can be either: it stays in the language being spoken.
+            indonesian = if lang::indonesian() { id * STAY > en } else { id > en * STAY };
             let (name, code) = if indonesian { ("indonesian", "id") } else { ("english", "en") };
             if reply["language"] != name {
                 return self.request(samples, code);

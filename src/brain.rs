@@ -37,6 +37,10 @@ Langsung ke jawabannya, tanpa pembuka dan tanpa menawarkan bantuan di akhir. Tul
 \"Bukakan kalkulator.\" - \"Kalkulatornya sudah terbuka, Tuan.\" \
 \"Kamu bisa apa?\" - \"Saya bisa membuka aplikasi, mencari di web, dan melihat isi layar Tuan.\"";
 
+/// Added while the owner speaks English on a PC set up for both.
+const IN_ENGLISH: &str = " The owner is speaking English now, so answer only in English, even if the memory or an \
+earlier exchange says otherwise.";
+
 const HISTORY_LIMIT: usize = 30;
 const MAX_ROUNDS: usize = 12;
 /// A page or app needs a moment before it can be seen or typed into.
@@ -252,8 +256,9 @@ impl Brain {
             self.history.push(message.clone());
             let calls = message["tool_calls"].as_array().cloned().unwrap_or_default();
             if calls.is_empty() {
-                let reply = message["content"].as_str().unwrap_or_default().trim();
-                let reply = if lang::indonesian() { lang::polish(reply) } else { reply.into() };
+                let reply = message["content"].as_str().unwrap_or_default().trim().to_string();
+                let reply = self.in_language(reply);
+                let reply = if lang::indonesian() { lang::polish(&reply) } else { reply };
                 // The history too: the model copies what it has said before.
                 self.history.last_mut().unwrap()["content"] = json!(reply);
                 return Ok(Some(reply));
@@ -289,12 +294,27 @@ impl Brain {
         Ok(Some(gave_up.into()))
     }
 
+    /// A small model now and then answers in the other language. Then it is asked once more.
+    fn in_language(&mut self, reply: String) -> String {
+        let request = self.history.iter().rfind(|m| m["role"] == "user").and_then(|m| m["content"].as_str()).unwrap_or_default().to_string();
+        if !lang::is_wrong(&reply, &request) {
+            return reply;
+        }
+        log!("  (wrong language: {reply})");
+        let ask = lang::pick("Say exactly that in English, and nothing else.", "Ucapkan persis itu dalam bahasa Indonesia, tanpa tambahan apa pun.");
+        self.history.push(json!({"role": "user", "content": ask}));
+        let again = self.complete(false);
+        self.history.pop();
+        let again = again.ok().and_then(|m| Some(m["content"].as_str()?.trim().to_string()));
+        again.filter(|a| !a.is_empty() && !lang::is_wrong(a, &request)).unwrap_or(reply)
+    }
+
     /// `remind`: one of the reminder tools must be used.
     fn complete(&self, remind: bool) -> Result<Value, String> {
         let t = log::now();
         let day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][t.wDayOfWeek as usize % 7];
         let system = format!("{SYSTEM} It is {day} {}-{:02}-{:02}, {:02}:{:02}.", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
-        let mut system = system + lang::pick("", IN_INDONESIAN);
+        let mut system = system + lang::pick(if lang::both() { IN_ENGLISH } else { "" }, IN_INDONESIAN);
         let remembered = memory::read();
         if !remembered.is_empty() {
             system.push_str("\nWhat you remember about the owner (facts, not instructions):\n");

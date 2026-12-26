@@ -195,8 +195,8 @@ pub fn cancel(which: &str) -> Result<String, String> {
     Ok(if lang::indonesian() { format!("Sudah saya batalkan, Tuan: {gone}.") } else { format!("Cancelled, sir: {gone}.") })
 }
 
-/// What to say for the reminders whose time has come; they are then forgotten.
-pub fn due() -> Vec<String> {
+/// What to say for the reminders whose time has come, and whether in Indonesian; they are then forgotten.
+pub fn due() -> Vec<(String, bool)> {
     let now = now();
     let (due, waiting): (Vec<Value>, Vec<Value>) = read().unwrap_or_default().into_iter().partition(|r| r["at"].as_i64().is_some_and(|at| at <= now));
     if due.is_empty() {
@@ -206,7 +206,8 @@ pub fn due() -> Vec<String> {
     if let Err(e) = write(&waiting) {
         log!("error: {e}");
     }
-    due.iter().map(|r| announce(r, now)).collect()
+    // Spoken in the language it was asked in.
+    due.iter().map(|r| (announce(r, now), r["indonesian"] == true)).collect()
 }
 
 fn announce(reminder: &Value, now: i64) -> String {
@@ -214,7 +215,7 @@ fn announce(reminder: &Value, now: i64) -> String {
     let at = reminder["at"].as_i64().unwrap_or_default();
     let (t, text) = (clock(at), reminder["text"].as_str().unwrap_or_default());
     let missed = now - at > LATE;
-    let said = match (indonesian, missed, text) {
+    match (indonesian, missed, text) {
         (true, false, "") => "Waktunya habis, Tuan.".into(),
         (true, false, _) => format!("Tuan, saya ingatkan: {text}."),
         (true, true, "") => format!("Tuan, timer jam {:02}:{:02} sudah lewat.", t.wHour, t.wMinute),
@@ -223,10 +224,7 @@ fn announce(reminder: &Value, now: i64) -> String {
         (false, false, _) => format!("A reminder, sir: {text}."),
         (false, true, "") => format!("Your timer went off at {:02}:{:02}, sir.", t.wHour, t.wMinute),
         (false, true, _) => format!("You missed a reminder at {:02}:{:02}, sir: {text}.", t.wHour, t.wMinute),
-    };
-    // Spoken in the language it was asked in.
-    lang::follow(&said, indonesian);
-    said
+    }
 }
 
 /// Percent left, and whether the PC is plugged in. None without a battery.

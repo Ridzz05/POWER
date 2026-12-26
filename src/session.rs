@@ -138,15 +138,18 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
     loop {
         if held.is_none() {
             let mut news = reminders::due();
-            news.extend(reminders::low_battery(reminders::battery(), &mut battery_warned));
+            let language = lang::indonesian();
+            news.extend(reminders::low_battery(reminders::battery(), &mut battery_warned).map(|said| (said, language)));
             if !news.is_empty() {
                 // Asleep, it appears for this only.
                 let awake = widget::is_awake();
                 widget::awake(true);
                 widget::heard("");
-                for said in news {
+                for (said, indonesian) in news {
+                    lang::set(indonesian);
                     room.say(&said);
                 }
+                lang::set(language);
                 widget::awake(awake);
                 if awake {
                     follow_until = Some(Instant::now() + FOLLOW_UP);
@@ -219,7 +222,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
             continue;
         }
 
-        lang::follow(&request, room.indonesian);
+        lang::follow(&request, Some(room.indonesian));
         if ears::is_farewell(&request) {
             log!("you> {request}");
             widget::heard(&request);
