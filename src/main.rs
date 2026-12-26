@@ -3,6 +3,7 @@ mod config;
 mod ears;
 mod instant;
 mod log;
+mod orb;
 mod screen;
 mod session;
 mod tools;

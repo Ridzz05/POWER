@@ -1,8 +1,6 @@
 //! The floating character: a transparent always-on-top window with no buttons.
 
 use std::{
-    io::BufReader,
-    path::Path,
     ptr::{null, null_mut},
     sync::atomic::{AtomicU64, AtomicU8, Ordering},
     thread,
@@ -19,6 +17,8 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 
+use crate::orb;
+
 #[derive(Clone, Copy)]
 pub enum State {
     Idle,
@@ -26,9 +26,6 @@ pub enum State {
     Thinking,
     Speaking,
 }
-
-const NAMES: [&str; 4] = ["idle", "listening", "thinking", "speaking"];
-const FRAMES: usize = 16;
 
 static STATE: AtomicU8 = AtomicU8::new(0);
 static LISTEN_UNTIL: AtomicU64 = AtomicU64::new(0);
@@ -60,52 +57,9 @@ fn shown() -> usize {
     }
 }
 
-struct Frames {
-    width: i32,
-    height: i32,
-    /// Premultiplied BGRA, as Windows wants it; `[state][frame]`.
-    pixels: Vec<Vec<Vec<u8>>>,
-}
-
-fn load(dir: &Path) -> Result<Frames, String> {
-    let mut size = None;
-    let mut pixels = Vec::new();
-    for name in NAMES {
-        let mut frames = Vec::new();
-        for i in 0..FRAMES {
-            let path = dir.join(name).join(format!("{i:02}.png"));
-            let fail = |e: String| format!("{}: {e}", path.display());
-            let file = std::fs::File::open(&path).map_err(|e| fail(e.to_string()))?;
-            let mut reader = png::Decoder::new(BufReader::new(file)).read_info().map_err(|e| fail(e.to_string()))?;
-            let mut buffer = vec![0; reader.output_buffer_size().ok_or_else(|| fail("too large".into()))?];
-            let info = reader.next_frame(&mut buffer).map_err(|e| fail(e.to_string()))?;
-            if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
-                return Err(fail("not an 8-bit RGBA image".into()));
-            }
-            if *size.get_or_insert((info.width, info.height)) != (info.width, info.height) {
-                return Err(fail("frames differ in size".into()));
-            }
-            for p in buffer.chunks_exact_mut(4) {
-                let a = p[3] as u16;
-                let [r, g, b] = [p[0], p[1], p[2]].map(|c| (c as u16 * a / 255) as u8);
-                p[..3].copy_from_slice(&[b, g, r]);
-            }
-            frames.push(buffer);
-        }
-        pixels.push(frames);
-    }
-    let (width, height) = size.ok_or("no frames")?;
-    Ok(Frames { width: width as i32, height: height as i32, pixels })
-}
-
-/// Start the character on its own thread. Without its images Power runs without it.
-pub fn show(dir: &Path) {
-    match load(dir) {
-        Ok(frames) => {
-            thread::spawn(move || unsafe { window(frames) });
-        }
-        Err(e) => eprintln!("character not shown: {e}"),
-    }
+/// Start the character on its own thread.
+pub fn show() {
+    thread::spawn(|| unsafe { window() });
 }
 
 unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -116,7 +70,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
     unsafe { DefWindowProcW(hwnd, message, w, l) }
 }
 
-unsafe fn window(frames: Frames) {
+unsafe fn window() {
     let class: Vec<u16> = "PowerCharacter\0".encode_utf16().collect();
     unsafe {
         let instance = GetModuleHandleW(null());
@@ -129,7 +83,7 @@ unsafe fn window(frames: Frames) {
 
         let mut area: RECT = std::mem::zeroed();
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut _ as _, 0);
-        let (width, height) = (frames.width, frames.height);
+        let (width, height) = (orb::SIZE as i32, orb::SIZE as i32);
         let hwnd = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             class.as_ptr(),
@@ -167,29 +121,21 @@ unsafe fn window(frames: Frames) {
         let size = SIZE { cx: width, cy: height };
         let origin = POINT { x: 0, y: 0 };
         let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
-        let mut tick = 0;
+        let pixels = std::slice::from_raw_parts_mut(bits as *mut u8, orb::SIZE * orb::SIZE * 4);
+        let (mut mood, mut angle, mut last) = (orb::MOODS[0], 0.0, Instant::now());
+        let started = last;
         loop {
             let mut message: MSG = std::mem::zeroed();
             while PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) != 0 {
                 DispatchMessageW(&message);
             }
-            let frame = &frames.pixels[shown()][tick % FRAMES];
-            std::ptr::copy_nonoverlapping(frame.as_ptr(), bits as *mut u8, frame.len());
+            let passed = last.elapsed().as_secs_f32().min(0.2);
+            last = Instant::now();
+            mood.toward(orb::MOODS[shown()], (passed * 6.0).min(1.0));
+            angle += mood.spin * passed;
+            orb::draw(mood, angle, started.elapsed().as_secs_f32(), pixels);
             UpdateLayeredWindow(hwnd, null_mut(), null(), &size, dc, &origin, 0, &blend, ULW_ALPHA);
-            tick += 1;
-            thread::sleep(Duration::from_millis(80));
+            thread::sleep(Duration::from_millis(33));
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_state_has_all_its_frames() {
-        let frames = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/character")).unwrap();
-        assert_eq!(frames.pixels.len(), 4);
-        assert!(frames.pixels.iter().all(|s| s.len() == FRAMES));
     }
 }

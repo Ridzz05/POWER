@@ -33,4 +33,4 @@ the model from Hugging Face. Without it, Power uses the built-in Windows voice.
 - Phone app and phone-to-PC link; waking a sleeping PC.
 - Echo cancellation, so interrupting works with loud speakers.
 - Test transcription with recordings of the owner's own voice.
-- The character's Blender file is `assets/character/power.blend`.
+- Character: `src/orb.rs` draws it; `cargo test every_state` writes a preview to `%TEMP%\power-orb.png`.

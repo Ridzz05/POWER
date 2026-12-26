@@ -90,7 +90,7 @@ impl Host for Room {
 
 pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
     let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true };
-    widget::show(&crate::config::root().join("assets/character"));
+    widget::show();
     brain.warm_up();
     let mut follow_until: Option<Instant> = None;
     // A request held back because the owner was still talking.
