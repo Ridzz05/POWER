@@ -1,0 +1,403 @@
+//! Microphone to text: cut speech at pauses, transcribe it with whisper.cpp.
+
+use std::{
+    collections::VecDeque,
+    net::TcpStream,
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::mpsc::{channel, Receiver},
+    thread,
+    time::{Duration, Instant},
+};
+
+use cpal::{
+    Sample,
+    traits::{DeviceTrait, HostTrait, StreamTrait},
+    FromSample, SampleFormat, SizedSample,
+};
+
+pub const RATE: u32 = 16_000;
+const FRAME: usize = 480; // 30 ms
+const PREROLL: usize = 13; // 0.4 s: the soft start of a word is under the threshold
+const END_SILENCE: usize = 27; // 0.8 s
+const MIN_VOICED: usize = 5;
+const MAX_FRAMES: usize = 1000; // 30 s
+
+/// Splits a 16 kHz stream into utterances by loudness.
+pub struct Segmenter {
+    noise: f32,
+    pending: Vec<f32>,
+    recent: VecDeque<Vec<f32>>,
+    utterance: Vec<f32>,
+    voiced: usize,
+    silent: usize,
+}
+
+impl Segmenter {
+    pub fn new() -> Self {
+        Self { noise: 0.003, pending: Vec::new(), recent: VecDeque::new(), utterance: Vec::new(), voiced: 0, silent: 0 }
+    }
+
+    pub fn speaking(&self) -> bool {
+        !self.utterance.is_empty()
+    }
+
+    pub fn push(&mut self, samples: &[f32], out: &mut VecDeque<Vec<f32>>) {
+        self.pending.extend_from_slice(samples);
+        while self.pending.len() >= FRAME {
+            let frame: Vec<f32> = self.pending.drain(..FRAME).collect();
+            let level = (frame.iter().map(|s| s * s).sum::<f32>() / FRAME as f32).sqrt();
+            let loud = level > (self.noise * 3.0).max(0.008);
+            if !self.speaking() {
+                if !loud {
+                    self.noise = self.noise * 0.95 + level * 0.05;
+                    self.recent.push_back(frame);
+                    if self.recent.len() > PREROLL {
+                        self.recent.pop_front();
+                    }
+                    continue;
+                }
+                self.utterance.extend(self.recent.drain(..).flatten());
+                (self.voiced, self.silent) = (0, 0);
+            }
+            self.utterance.extend(frame);
+            if loud {
+                self.voiced += 1;
+                self.silent = 0;
+            } else {
+                self.silent += 1;
+            }
+            if self.silent >= END_SILENCE || self.utterance.len() >= MAX_FRAMES * FRAME {
+                let done = std::mem::take(&mut self.utterance);
+                if self.voiced >= MIN_VOICED {
+                    out.push_back(done);
+                }
+            }
+        }
+    }
+}
+
+/// Downsample by averaging each window, which also filters out most aliasing.
+pub fn resample(input: &[f32], from: u32) -> Vec<f32> {
+    let step = from as f64 / RATE as f64;
+    let length = (input.len() as f64 / step) as usize;
+    (0..length)
+        .map(|i| {
+            let start = (i as f64 * step) as usize;
+            let end = (((i + 1) as f64 * step) as usize).clamp(start + 1, input.len());
+            input[start..end].iter().sum::<f32>() / (end - start) as f32
+        })
+        .collect()
+}
+
+/// The request after "hey Power", or None when the wake phrase is not there.
+pub fn strip_wake(text: &str) -> Option<String> {
+    let mut words = text.split_whitespace();
+    let mut next = || {
+        words
+            .next()
+            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
+    };
+    let greeting = next()?;
+    let name = next()?;
+    if !matches!(greeting.as_str(), "hey" | "hi" | "hay" | "okay" | "ok") || name != "power" {
+        return None;
+    }
+    Some(words.collect::<Vec<_>>().join(" "))
+}
+
+/// Whisper writes these for silence and background noise.
+pub fn is_noise(text: &str) -> bool {
+    let t = text.trim();
+    if t.starts_with(['[', '(', '*']) && t.ends_with([']', ')', '*']) {
+        return true;
+    }
+    let bare: String = t.to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
+    matches!(bare.trim(), "" | "you" | "thank you" | "thanks for watching" | "thank you for watching")
+}
+
+struct Mic {
+    _stream: cpal::Stream,
+    audio: Receiver<Vec<f32>>,
+    rate: u32,
+}
+
+fn stream<T>(device: &cpal::Device, config: cpal::StreamConfig) -> Result<(cpal::Stream, Receiver<Vec<f32>>), String>
+where
+    T: SizedSample,
+    f32: FromSample<T>,
+{
+    let (send, receive) = channel();
+    let channels = config.channels as usize;
+    let stream = device
+        .build_input_stream(
+            config,
+            move |data: &[T], _: &_| {
+                let mono = data
+                    .chunks(channels)
+                    .map(|c| c.iter().map(|&s| f32::from_sample(s)).sum::<f32>() / c.len() as f32)
+                    .collect();
+                let _ = send.send(mono);
+            },
+            |e| eprintln!("microphone: {e}"),
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+    stream.play().map_err(|e| e.to_string())?;
+    Ok((stream, receive))
+}
+
+fn open_mic() -> Result<Mic, String> {
+    let device = cpal::default_host().default_input_device().ok_or("no microphone found")?;
+    let config = device.default_input_config().map_err(|e| e.to_string())?;
+    let rate = config.sample_rate();
+    let (_stream, audio) = match config.sample_format() {
+        SampleFormat::F32 => stream::<f32>(&device, config.into())?,
+        SampleFormat::I16 => stream::<i16>(&device, config.into())?,
+        SampleFormat::I32 => stream::<i32>(&device, config.into())?,
+        other => return Err(format!("unsupported microphone format {other}")),
+    };
+    Ok(Mic { _stream, audio, rate })
+}
+
+pub struct Ears {
+    mic: Option<Mic>,
+    live: bool,
+    segmenter: Segmenter,
+    ready: VecDeque<Vec<f32>>,
+}
+
+impl Ears {
+    pub fn microphone() -> Self {
+        Self { mic: None, live: true, segmenter: Segmenter::new(), ready: VecDeque::new() }
+    }
+
+    /// Recorded audio in place of the microphone.
+    pub fn file(path: &Path) -> Result<Self, String> {
+        let (samples, rate) = read_wav(path)?;
+        let mut ears = Self { live: false, ..Self::microphone() };
+        let mut audio = resample(&samples, rate);
+        audio.extend(vec![0.0; RATE as usize * 2]); // the pause that ends the last sentence
+        ears.segmenter.push(&audio, &mut ears.ready);
+        Ok(ears)
+    }
+
+    /// The next utterance. None when nothing started before `deadline`, or the file ended.
+    /// A lost microphone is reported and reopened; it never ends the program.
+    pub fn next(&mut self, deadline: Option<Instant>) -> Option<Vec<f32>> {
+        loop {
+            if let Some(utterance) = self.ready.pop_front() {
+                return Some(utterance);
+            }
+            if !self.live || (!self.segmenter.speaking() && deadline.is_some_and(|d| Instant::now() > d)) {
+                return None;
+            }
+            let Some(mic) = &self.mic else {
+                match open_mic() {
+                    Ok(mic) => {
+                        println!("listening (say \"hey Power\")");
+                        self.mic = Some(mic);
+                    }
+                    Err(e) => {
+                        eprintln!("microphone: {e}; trying again in 3 s");
+                        thread::sleep(Duration::from_secs(3));
+                    }
+                }
+                continue;
+            };
+            match mic.audio.recv_timeout(Duration::from_secs(3)) {
+                Ok(chunk) => self.segmenter.push(&resample(&chunk, mic.rate), &mut self.ready),
+                Err(_) => {
+                    eprintln!("microphone went quiet; reopening it");
+                    self.mic = None;
+                }
+            }
+        }
+    }
+
+    /// Throw away what the microphone picked up meanwhile, such as Power's own voice.
+    pub fn flush(&mut self) {
+        if !self.live {
+            return;
+        }
+        if let Some(mic) = &self.mic {
+            while mic.audio.try_recv().is_ok() {}
+        }
+        self.segmenter = Segmenter::new();
+        self.ready.clear();
+    }
+}
+
+fn read_wav(path: &Path) -> Result<(Vec<f32>, u32), String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return Err("not a WAV file".into());
+    }
+    let (mut at, mut rate, mut channels) = (12, 0, 0);
+    while at + 8 <= bytes.len() {
+        let size = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
+        let body = &bytes[at + 8..(at + 8 + size).min(bytes.len())];
+        match &bytes[at..at + 4] {
+            b"fmt " if body.len() >= 16 => {
+                if body[0] != 1 || body[14] != 16 {
+                    return Err("only 16-bit PCM WAV is supported".into());
+                }
+                channels = body[2] as usize;
+                rate = u32::from_le_bytes(body[4..8].try_into().unwrap());
+            }
+            b"data" if channels > 0 => {
+                let samples: Vec<f32> = body.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+                let mono = samples.chunks(channels).map(|c| c.iter().sum::<f32>() / c.len() as f32).collect();
+                return Ok((mono, rate));
+            }
+            _ => {}
+        }
+        at += 8 + size + size % 2;
+    }
+    Err("the WAV file has no audio".into())
+}
+
+fn wav(samples: &[f32]) -> Vec<u8> {
+    let size = samples.len() as u32 * 2;
+    let mut out = b"RIFF".to_vec();
+    out.extend((36 + size).to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    out.extend([1, 0, 1, 0]); // PCM, mono
+    out.extend(RATE.to_le_bytes());
+    out.extend((RATE * 2).to_le_bytes());
+    out.extend([2, 0, 16, 0]);
+    out.extend(b"data");
+    out.extend(size.to_le_bytes());
+    for s in samples {
+        out.extend(((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+    }
+    out
+}
+
+const PORT: u16 = 8178;
+
+pub struct Whisper {
+    dir: PathBuf,
+    server: Option<Child>,
+    agent: ureq::Agent,
+}
+
+impl Whisper {
+    pub fn start() -> Result<Self, String> {
+        let local = std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA is not set")?;
+        let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(60))).build().into();
+        let mut whisper = Self { dir: Path::new(&local).join("power-whisper"), server: None, agent };
+        whisper.launch()?;
+        Ok(whisper)
+    }
+
+    fn launch(&mut self) -> Result<(), String> {
+        self.stop();
+        let exe = self.dir.join(r"bin\Release\whisper-server.exe");
+        let child = Command::new(&exe)
+            .arg("-m")
+            .arg(self.dir.join(r"models\ggml-large-v3-turbo-q5_0.bin"))
+            .args(["-l", "en", "--host", "127.0.0.1", "--port", &PORT.to_string(), "--prompt", "Hey Power."])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
+        self.server = Some(child);
+        for _ in 0..120 {
+            thread::sleep(Duration::from_millis(500));
+            if self.server.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None))) {
+                return Err(format!("whisper-server stopped at once; is port {PORT} taken?"));
+            }
+            if TcpStream::connect(("127.0.0.1", PORT)).is_ok() {
+                return Ok(());
+            }
+        }
+        Err("whisper-server did not come up within 60 s".into())
+    }
+
+    fn stop(&mut self) {
+        if let Some(mut child) = self.server.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    pub fn transcribe(&mut self, samples: &[f32]) -> Result<String, String> {
+        self.request(samples).or_else(|e| {
+            eprintln!("whisper: {e}; restarting it");
+            self.launch()?;
+            self.request(samples)
+        })
+    }
+
+    fn request(&self, samples: &[f32]) -> Result<String, String> {
+        const B: &str = "power-audio-boundary";
+        let mut body = format!(
+            "--{B}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\njson\r\n\
+             --{B}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
+        )
+        .into_bytes();
+        body.extend(wav(samples));
+        body.extend(format!("\r\n--{B}--\r\n").into_bytes());
+        let reply: serde_json::Value = self
+            .agent
+            .post(&format!("http://127.0.0.1:{PORT}/inference"))
+            .header("Content-Type", &format!("multipart/form-data; boundary={B}"))
+            .send(&body[..])
+            .and_then(|mut r| r.body_mut().read_json())
+            .map_err(|e| e.to_string())?;
+        let text = reply["text"].as_str().ok_or("no text in the answer")?;
+        Ok(text.split_whitespace().collect::<Vec<_>>().join(" "))
+    }
+}
+
+impl Drop for Whisper {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wake_phrase_is_required() {
+        assert_eq!(strip_wake("Hey, Power. Open Notepad."), Some("Open Notepad.".into()));
+        assert_eq!(strip_wake("Okay Power"), Some(String::new()));
+        for other in ["the power is out", "Power off the computer", "hey there", "hey powerful friend", ""] {
+            assert_eq!(strip_wake(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn silence_fillers_are_not_requests() {
+        for noise in ["[BLANK_AUDIO]", "(upbeat music)", "Thank you.", " . "] {
+            assert!(is_noise(noise), "{noise}");
+        }
+        assert!(!is_noise("yes"));
+        assert!(!is_noise("open my files"));
+    }
+
+    #[test]
+    fn a_sentence_followed_by_a_pause_is_one_utterance() {
+        let mut segmenter = Segmenter::new();
+        let mut out = VecDeque::new();
+        segmenter.push(&vec![0.0; 16_000], &mut out);
+        segmenter.push(&vec![0.1; 16_000], &mut out);
+        assert!(out.is_empty());
+        segmenter.push(&vec![0.0; 16_000], &mut out);
+        assert_eq!(out.len(), 1);
+        segmenter.push(&vec![0.1; FRAME], &mut out); // a click, not speech
+        segmenter.push(&vec![0.0; 16_000], &mut out);
+        assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn resampling_keeps_the_duration() {
+        assert_eq!(resample(&vec![0.5; 48_000], 48_000).len(), 16_000);
+        assert_eq!(resample(&vec![0.5; 44_100], 44_100).len(), 16_000);
+    }
+}

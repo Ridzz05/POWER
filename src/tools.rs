@@ -59,7 +59,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "run_command" => {
             let command = arg("command");
             println!("  command: {command}");
-            if confirm(&format!("Should I run this command: {command}")) {
+            if confirm(&format!("Should I run this command: {command}?")) {
                 powershell(&command)
             } else {
                 Err("The owner did not say yes, so it was not run.".into())
