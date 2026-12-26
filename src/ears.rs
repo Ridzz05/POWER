@@ -293,6 +293,11 @@ impl Ears {
         Ok(ears)
     }
 
+    /// False for a recording, which ends.
+    pub fn is_live(&self) -> bool {
+        self.live
+    }
+
     /// The next utterance. None when nothing started before `deadline`, or the file ended.
     /// A lost microphone is reported and reopened; it never ends the program.
     pub fn next(&mut self, deadline: Option<Instant>) -> Option<Vec<f32>> {

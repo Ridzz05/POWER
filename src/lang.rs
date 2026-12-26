@@ -46,6 +46,42 @@ pub fn guess(text: &str) -> Option<bool> {
     (indonesian != english).then_some(indonesian > english)
 }
 
+/// "Jam setengah enam" is 05:30 and "sejam" 60 minutes; a small model takes them for 06:30 and one minute.
+pub fn plain_times(text: &str) -> String {
+    const HOURS: [&str; 12] = ["satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas", "dua belas"];
+    let mut words: Vec<String> = text.split(' ').map(str::to_string).collect();
+    let bare = |w: &str| w.trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    let mut at = 0;
+    while at + 1 < words.len() {
+        if at + 2 < words.len() && matches!(bare(&words[at]).as_str(), "jam" | "pukul") && bare(&words[at + 1]) == "setengah" {
+            let twelve = bare(&words[at + 2]) == "dua" && words.get(at + 3).is_some_and(|w| bare(w) == "belas");
+            let last = if twelve { at + 3 } else { at + 2 };
+            let hour = bare(&words[last]);
+            let hour = if twelve { Some(12) } else { hour.parse().ok().or_else(|| HOURS.iter().position(|h| *h == hour).map(|i| i + 1)) };
+            if let Some(hour) = hour.filter(|h| (1..=12).contains(h)) {
+                let mark = words[last].trim_start_matches(char::is_alphanumeric).to_string();
+                words.splice(at + 1..=last, [format!("{:02}:30{mark}", if hour == 1 { 12 } else { hour - 1 })]);
+            }
+        }
+        let minutes = match (bare(&words[at]).as_str(), bare(&words[at + 1]).as_str()) {
+            ("setengah", "jam") => "30 menit",
+            ("seperempat", "jam") => "15 menit",
+            _ => "",
+        };
+        if !minutes.is_empty() {
+            let mark = words[at + 1].trim_start_matches(char::is_alphanumeric).to_string();
+            words.splice(at..=at + 1, [format!("{minutes}{mark}")]);
+        }
+        at += 1;
+    }
+    for word in &mut words {
+        if bare(word) == "sejam" {
+            *word = format!("60 menit{}", word.trim_start_matches(char::is_alphanumeric));
+        }
+    }
+    words.join(" ")
+}
+
 /// "Anda" is correct but distant beside "Tuan"; a small model mixes the two whatever it is told.
 pub fn polish(reply: &str) -> String {
     if !reply.contains("Anda") {
@@ -147,6 +183,16 @@ fn words(n: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn half_past_in_indonesian_counts_to_the_next_hour() {
+        assert_eq!(plain_times("Bangunkan saya jam setengah enam."), "Bangunkan saya jam 05:30.");
+        assert_eq!(plain_times("jam setengah dua belas siang"), "jam 11:30 siang");
+        assert_eq!(plain_times("Jam setengah 1, ya"), "Jam 12:30, ya");
+        assert_eq!(plain_times("Setengah jam lagi"), "30 menit lagi");
+        assert_eq!(plain_times("Ingatkan sejam lagi, ya"), "Ingatkan 60 menit lagi, ya");
+        assert_eq!(plain_times("timer setengah jam."), "timer 30 menit.");
+    }
 
     #[test]
     fn numbers_are_read_as_words() {

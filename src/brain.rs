@@ -9,7 +9,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-use crate::{config::Config, instant, lang, log, memory, screen, system, tools, widget};
+use crate::{config::Config, instant, lang, log, memory, reminders, screen, system, tools, widget};
 
 const SYSTEM: &str = "You are Power, an artificial intelligence that runs the owner's Windows PC. \
 Your manner is that of a brilliant British butler: calm, exact, unfailingly polite, never flustered, \
@@ -25,7 +25,7 @@ To search a site, open its results address directly, such as \
 https://www.youtube.com/results?search_query=cats, instead of clicking and typing. \
 You see the screen only through look: call it for any question about what is there, and never guess. \
 Your memory updates by itself after each exchange, so when asked to remember or forget something, \
-just say you will. \
+just say you will. To be told something at a certain time is different: that needs the remind tool. \
 Do not look just to confirm that an action worked. Correct names that were clearly misheard.";
 
 /// Added while the owner speaks Indonesian, and written in it: the model picks up the tone from it.
@@ -107,7 +107,7 @@ impl Brain {
         let before = self.history.len();
         // Said with each request: after some turns in one language the model would stay in it.
         let language = if lang::both() { lang::pick("\n(Reply in English.)", "\n(Jawab dalam bahasa Indonesia.)") } else { "" };
-        self.history.push(json!({"role": "user", "content": format!("{text}{language}")}));
+        self.history.push(json!({"role": "user", "content": format!("{}{language}", lang::plain_times(text))}));
         // A small local model may make up what is on the screen or how the PC is doing. So it is told first.
         if let Some(name) = self.server.as_ref().and_then(|_| needed(text)) {
             let args = if name == "look" { json!({"question": text}) } else { json!({}) };
@@ -120,8 +120,13 @@ impl Brain {
         if !matches!(reply, Ok(Some(_))) {
             undo(&mut self.history, before);
         }
+        // A reminder is not a lasting fact, unless it was one after all and could not be set.
+        let reminded = self.history[before..].windows(2).any(|m| {
+            m[0]["tool_calls"].to_string().contains("remind") && !m[1]["content"].as_str().unwrap_or_default().starts_with("Failed")
+        });
         trim_history(&mut self.history, HISTORY_LIMIT);
-        if matches!(reply, Ok(Some(_))) {
+        let reminded = reminded || ["ingatkan", "remind me"].iter().any(|w| text.to_lowercase().contains(w));
+        if matches!(reply, Ok(Some(_))) && !reminded {
             // Only the owner's own words: what was read off the screen must not become a memory.
             memory::learn(
                 self.agent.clone(),
@@ -233,8 +238,13 @@ impl Brain {
     }
 
     fn converse(&mut self, host: &mut dyn Host) -> Result<Option<String>, String> {
+        let begun = self.history.iter().rposition(|m| m["role"] == "user").unwrap_or_default();
         for round in 0..MAX_ROUNDS {
-            let message = self.complete()?;
+            let mut message = self.complete(false)?;
+            // A small model may promise a reminder and not set it.
+            if promises_reminder(&self.history[begun..], message["content"].as_str().unwrap_or_default()) {
+                message = self.complete(true)?;
+            }
             // Only before the first action: a half-done request is not thrown away.
             if round == 0 && host.abandon() {
                 return Ok(None);
@@ -248,15 +258,26 @@ impl Brain {
                 self.history.last_mut().unwrap()["content"] = json!(reply);
                 return Ok(Some(reply));
             }
+            // Nothing else was asked for: the tool's own sentence is the answer.
+            let only = calls.len() == 1 && !has_more(&self.history);
             for call in calls {
                 let name = call["function"]["name"].as_str().unwrap_or_default();
-                let args = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}"))
+                let mut args = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}"))
                     .unwrap_or(Value::Null);
+                if name == "remind" && args.is_object() {
+                    let mut said = self.history.iter().rev().filter(|m| m["role"] == "user").filter_map(|m| m["content"].as_str());
+                    reminders::correct_day(&mut args, said.next().unwrap_or_default(), said.next().unwrap_or_default());
+                }
                 let result = self.tool(name, &args, false, host);
                 if matches!(name, "open" | "web_search") && !result.starts_with("Failed") {
                     thread::sleep(LOAD_TIME);
                 }
+                let answer = (only && name.contains("remind") && !result.starts_with("Failed")).then(|| result.clone());
                 self.history.push(json!({"role": "tool", "tool_call_id": call["id"], "content": result}));
+                if let Some(answer) = answer {
+                    self.history.push(json!({"role": "assistant", "content": answer}));
+                    return Ok(Some(answer));
+                }
             }
         }
         // An answer, not an error: the history must keep what was already done.
@@ -268,7 +289,8 @@ impl Brain {
         Ok(Some(gave_up.into()))
     }
 
-    fn complete(&self) -> Result<Value, String> {
+    /// `remind`: one of the reminder tools must be used.
+    fn complete(&self, remind: bool) -> Result<Value, String> {
         let t = log::now();
         let day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][t.wDayOfWeek as usize % 7];
         let system = format!("{SYSTEM} It is {day} {}-{:02}-{:02}, {:02}:{:02}.", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
@@ -281,8 +303,14 @@ impl Brain {
         let mut messages = vec![json!({"role": "system", "content": system})];
         messages.extend(self.history.iter().cloned());
         // Thinking off: it more than doubled the wait for simple commands.
-        let body = json!({"model": self.config.model, "messages": messages, "tools": tools::specs(),
-                          "thinking": {"type": "disabled"}});
+        let mut body = json!({"model": self.config.model, "messages": messages, "tools": tools::specs(),
+                              "thinking": {"type": "disabled"}});
+        if remind {
+            // Made to choose among all the tools, the local model never stops writing.
+            body["tools"].as_array_mut().unwrap().retain(|t| t["function"]["name"].as_str().is_some_and(|n| n.contains("remind")));
+            body["tool_choice"] = json!("required");
+            body["max_tokens"] = json!(200);
+        }
         self.post(body)
     }
 
@@ -348,6 +376,21 @@ fn point(reply: &str) -> Option<(f64, f64)> {
     Some((json["x"].as_f64()?, json["y"].as_f64()?))
 }
 
+/// Does `reply` say that a reminder is set when nothing was done in this exchange? `exchange` begins with the request.
+fn promises_reminder(exchange: &[Value], reply: &str) -> bool {
+    let (request, reply) = (exchange[0]["content"].as_str().unwrap_or_default().to_lowercase(), reply.to_lowercase());
+    let about = |text: &str| ["ingatkan", "pengingat", "remind", "timer"].iter().any(|w| text.contains(w));
+    let timed = request.contains(|c: char| c.is_ascii_digit()) || request.contains("jam ") || request.contains("menit");
+    let acted = exchange.iter().any(|m| m["role"] == "tool");
+    !acted && about(&reply) && !reply.trim_end().ends_with('?') && (about(&request) || timed)
+}
+
+/// The last request may ask for two things.
+fn has_more(history: &[Value]) -> bool {
+    let request = history.iter().rfind(|m| m["role"] == "user").and_then(|m| m["content"].as_str()).unwrap_or_default().to_lowercase();
+    [" and ", " then ", " dan ", " lalu ", " terus ", " kemudian "].iter().any(|w| request.contains(w))
+}
+
 /// The tool without which a request can only be guessed at.
 fn needed(request: &str) -> Option<&'static str> {
     let request = request.to_lowercase().replace("layar penuh", "").replace("full screen", "");
@@ -355,7 +398,7 @@ fn needed(request: &str) -> Option<&'static str> {
     let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
     if has(&["screen", "layar", "layarku", "layarnya"]) {
         Some("look")
-    } else if has(&["cpu", "ram", "memori", "memory", "prosesor", "processor", "uptime"])
+    } else if has(&["cpu", "ram", "memori", "memory", "prosesor", "processor", "uptime", "baterai", "baterainya", "battery"])
         || has(&["kondisi", "keadaan", "status", "kabar"]) && has(&["komputer", "komputerku", "pc", "laptop", "sistem", "system", "computer"])
     {
         Some("system_status")
@@ -417,6 +460,15 @@ fn trim_history(history: &mut Vec<Value>, limit: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_promise_is_noticed() {
+        let asked = |text: &str| json!({"role": "user", "content": text});
+        assert!(promises_reminder(&[asked("Nanti jam 8 malam.")], "Baik, Tuan. Saya akan mengingatkan Tuan pukul 20:00."));
+        assert!(!promises_reminder(&[asked("Ingatkan saya beli susu.")], "Jam berapa saya ingatkan, Tuan?"));
+        assert!(!promises_reminder(&[asked("Terima kasih.")], "Sama-sama, nanti saya ingatkan."));
+        assert!(!promises_reminder(&[asked("Timer 5 menit."), json!({"role": "tool", "content": "Set."})], "Timernya sudah menyala."));
+    }
 
     #[test]
     fn a_point_is_read_from_the_reply() {

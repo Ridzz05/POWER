@@ -1,0 +1,323 @@
+//! What Power says without being asked: reminders and timers, kept in `reminders.json`, and a low battery.
+// shortcut: times are local clock time, so a change of time zone or to summer time shifts them; keep UTC if that matters.
+
+use serde_json::{json, Value};
+use windows_sys::Win32::{
+    Foundation::{FILETIME, SYSTEMTIME},
+    System::{
+        Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
+        Time::{FileTimeToSystemTime, SystemTimeToFileTime},
+    },
+};
+
+use crate::{config, lang, log};
+
+const DAY: i64 = 24 * 60 * 60;
+const WEEKDAYS: [(&str, &str); 7] = [("sunday", "Minggu"), ("monday", "Senin"), ("tuesday", "Selasa"), ("wednesday", "Rabu"),
+    ("thursday", "Kamis"), ("friday", "Jumat"), ("saturday", "Sabtu")];
+const MONTHS: [(&str, &str); 12] = [("January", "Januari"), ("February", "Februari"), ("March", "Maret"), ("April", "April"), ("May", "Mei"),
+    ("June", "Juni"), ("July", "Juli"), ("August", "Agustus"), ("September", "September"), ("October", "Oktober"), ("November", "November"),
+    ("December", "Desember")];
+/// Later than this, say when it was meant for: the PC was off or asleep.
+const LATE: i64 = 2 * 60;
+
+/// Seconds on the local clock. None for a date that does not exist.
+fn seconds(t: &SYSTEMTIME) -> Option<i64> {
+    let mut file = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let ok = unsafe { SystemTimeToFileTime(t, &mut file) } != 0;
+    ok.then_some(((file.dwHighDateTime as i64) << 32 | file.dwLowDateTime as i64) / 10_000_000)
+}
+
+fn clock(seconds: i64) -> SYSTEMTIME {
+    let ticks = seconds * 10_000_000;
+    let file = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
+    unsafe {
+        let mut t = std::mem::zeroed();
+        FileTimeToSystemTime(&file, &mut t);
+        t
+    }
+}
+
+fn now() -> i64 {
+    seconds(&log::now()).unwrap_or_default()
+}
+
+/// An error for a file that cannot be understood, so that it is not overwritten.
+fn read() -> Result<Vec<Value>, String> {
+    match std::fs::read_to_string(config::root().join("reminders.json")) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("reminders.json is damaged: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("reminders.json cannot be read: {e}")),
+    }
+}
+
+fn write(all: &[Value]) -> Result<(), String> {
+    std::fs::write(config::root().join("reminders.json"), format!("{:#}\n", json!(all))).map_err(|e| format!("reminders not saved: {e}"))
+}
+
+/// When `args` ask for: `in_minutes`, or `time` with an optional `day`.
+fn when(args: &Value, now: i64) -> Result<i64, String> {
+    // A small model writes numbers as text now and then.
+    let minutes = args["in_minutes"].as_f64().or_else(|| args["in_minutes"].as_str()?.trim().parse().ok());
+    if let Some(minutes) = minutes.filter(|m| *m > 0.0) {
+        return Ok(now + (minutes * 60.0).round() as i64);
+    }
+    let time = args["time"].as_str().unwrap_or_default().trim();
+    // Some models put the date in here too.
+    let (date, time) = time.split_once([' ', 'T']).unwrap_or(("", time));
+    let (hour, minute) = time.split_once([':', '.']).ok_or("no time was given. If the owner stated a fact to remember, that is already done: just say so. Otherwise ask when")?;
+    let number = |s: &str, most: i64| s.parse::<i64>().ok().filter(|n| (0..=most).contains(n)).ok_or(format!("{time} is not a time"));
+    let of_day = number(hour, 23)? * 3600 + number(minute, 59)? * 60;
+    let today = now - now % DAY;
+    let day = args["day"].as_str().unwrap_or(date).trim().to_lowercase();
+    let at = of_day + match day.as_str() {
+        "" => today + if today + of_day <= now { DAY } else { 0 },
+        "today" | "hari ini" => today,
+        "tomorrow" | "besok" => today + DAY,
+        "day after tomorrow" | "lusa" => today + 2 * DAY,
+        // The next one: a week from now when it is today and the time has passed.
+        name if WEEKDAYS.iter().any(|d| d.0 == name) => {
+            let wanted = WEEKDAYS.iter().position(|d| d.0 == name).unwrap_or_default() as i64;
+            let ahead = (wanted - clock(now).wDayOfWeek as i64).rem_euclid(7);
+            today + DAY * if ahead == 0 && today + of_day <= now { 7 } else { ahead }
+        }
+        date => {
+            let parts: Vec<u16> = date.split('-').filter_map(|p| p.parse().ok()).collect();
+            let [year, month, day] = parts[..] else { return Err(format!("{date} is not a date; use YYYY-MM-DD")) };
+            let start = |year| seconds(&SYSTEMTIME { wYear: year, wMonth: month, wDay: day, ..clock(0) }).ok_or(format!("there is no {date}"));
+            // Late in the year a small model gives "3 January" the year that is ending.
+            match start(year)? {
+                long_past if long_past < now - 30 * DAY => start(clock(now).wYear + 1)?,
+                start => start,
+            }
+        }
+    };
+    if at <= now { Err("that time has already passed".into()) } else { Ok(at) }
+}
+
+/// "in 10 minutes", "at 19:00", "tomorrow at 07:00", as it is said.
+fn moment(at: i64, now: i64) -> String {
+    let t = clock(at);
+    let time = format!("{:02}:{:02}", t.wHour, t.wMinute);
+    let (days, month) = (at / DAY - now / DAY, MONTHS[(t.wMonth as usize + 11) % 12]);
+    let weekday = WEEKDAYS[t.wDayOfWeek as usize % 7];
+    if lang::indonesian() {
+        match days {
+            _ if at - now < 60 => format!("{} detik lagi", at - now),
+            _ if at - now < 3600 => format!("{} menit lagi", (at - now + 30) / 60),
+            0 => format!("jam {time}"),
+            1 => format!("besok jam {time}"),
+            2..=6 => format!("hari {} jam {time}", weekday.1),
+            _ => format!("tanggal {} {} jam {time}", t.wDay, month.1),
+        }
+    } else {
+        match days {
+            _ if at - now < 60 => format!("in {} seconds", at - now),
+            _ if at - now < 120 => "in 1 minute".into(),
+            _ if at - now < 3600 => format!("in {} minutes", (at - now + 30) / 60),
+            0 => format!("at {time}"),
+            1 => format!("tomorrow at {time}"),
+            2..=6 => format!("on {}{} at {time}", weekday.0[..1].to_uppercase(), &weekday.0[1..]),
+            _ => format!("on {} {} at {time}", month.0, t.wDay),
+        }
+    }
+}
+
+/// Hold the model to the day the owner named: a small one makes up "tomorrow", or takes "lusa" for it.
+/// `before` is what the owner said last, where the day may have been given.
+pub fn correct_day(args: &mut Value, request: &str, before: &str) {
+    let names = |text: &str, days: &[&str]| {
+        text.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| days.contains(&w))
+    };
+    let some_day = |text: &str| {
+        let months = MONTHS.iter().chain(&WEEKDAYS).any(|(en, id)| names(text, &[&en.to_lowercase(), &id.to_lowercase()]));
+        months || names(text, &["besok", "lusa", "tomorrow", "tanggal", "hari", "minggu", "bulan", "days", "week", "month", "date", "st", "th"])
+    };
+    if names(request, &["lusa"]) || request.to_lowercase().contains("day after tomorrow") {
+        args["day"] = json!("lusa");
+    } else if names(request, &["besok", "tomorrow"]) {
+        args["day"] = json!("tomorrow");
+    } else if !some_day(request) && !some_day(before) && args["time"].as_str().is_some_and(|t| t.len() <= 5) {
+        args["day"] = json!("");
+    }
+}
+
+fn describe(reminder: &Value) -> String {
+    let text = reminder["text"].as_str().filter(|t| !t.is_empty()).unwrap_or("timer");
+    format!("{text}, {}", moment(reminder["at"].as_i64().unwrap_or_default(), now()))
+}
+
+// The answers below are said as they are: a small model garbles times when it repeats them.
+
+pub fn set(args: &Value) -> Result<String, String> {
+    let now = now();
+    let at = when(args, now)?;
+    let text = args["text"].as_str().unwrap_or_default().trim().trim_end_matches('.');
+    // "timer" is no more than the lack of a text.
+    let text = if text.to_lowercase().starts_with("timer") { "" } else { text };
+    let mut all = read()?;
+    all.push(json!({"at": at, "text": text, "indonesian": lang::indonesian()}));
+    write(&all)?;
+    let moment = moment(at, now);
+    Ok(match (lang::indonesian(), text) {
+        (true, "") => format!("Baik, Tuan. Timernya selesai {moment}."),
+        (true, _) => format!("Baik, Tuan. Saya ingatkan {moment}: {text}."),
+        (false, "") => format!("Very good, sir. The timer ends {moment}."),
+        (false, _) => format!("Very good, sir. I will remind you {moment}: {text}."),
+    })
+}
+
+pub fn list() -> Result<String, String> {
+    let mut all = read()?;
+    all.sort_by_key(|r| r["at"].as_i64());
+    let each = all.iter().map(describe).collect::<Vec<_>>().join("; ");
+    Ok(match all.len() {
+        0 => lang::pick("Nothing is set, sir.", "Belum ada pengingat, Tuan.").into(),
+        n if lang::indonesian() => format!("Ada {n} pengingat, Tuan: {each}."),
+        1 => format!("There is one, sir: {each}."),
+        n => format!("There are {n}, sir: {each}."),
+    })
+}
+
+fn is_meant(reminder: &Value, which: &str) -> bool {
+    let text = reminder["text"].as_str().unwrap_or_default().to_lowercase();
+    which == "all" || !which.is_empty() && (text.contains(which) || text.is_empty() && which.contains("timer"))
+}
+
+pub fn cancel(which: &str) -> Result<String, String> {
+    let which = which.trim().to_lowercase();
+    let (gone, kept): (Vec<Value>, Vec<Value>) = read()?.into_iter().partition(|r| is_meant(r, &which));
+    if gone.is_empty() {
+        return Err(format!("nothing is called {which}. {}", list()?));
+    }
+    write(&kept)?;
+    let gone = gone.iter().map(describe).collect::<Vec<_>>().join("; ");
+    Ok(if lang::indonesian() { format!("Sudah saya batalkan, Tuan: {gone}.") } else { format!("Cancelled, sir: {gone}.") })
+}
+
+/// What to say for the reminders whose time has come; they are then forgotten.
+pub fn due() -> Vec<String> {
+    let now = now();
+    let (due, waiting): (Vec<Value>, Vec<Value>) = read().unwrap_or_default().into_iter().partition(|r| r["at"].as_i64().is_some_and(|at| at <= now));
+    if due.is_empty() {
+        return Vec::new();
+    }
+    // Kept, it would be said again every second.
+    if let Err(e) = write(&waiting) {
+        log!("error: {e}");
+    }
+    due.iter().map(|r| announce(r, now)).collect()
+}
+
+fn announce(reminder: &Value, now: i64) -> String {
+    let indonesian = reminder["indonesian"] == true;
+    let at = reminder["at"].as_i64().unwrap_or_default();
+    let (t, text) = (clock(at), reminder["text"].as_str().unwrap_or_default());
+    let missed = now - at > LATE;
+    let said = match (indonesian, missed, text) {
+        (true, false, "") => "Waktunya habis, Tuan.".into(),
+        (true, false, _) => format!("Tuan, saya ingatkan: {text}."),
+        (true, true, "") => format!("Tuan, timer jam {:02}:{:02} sudah lewat.", t.wHour, t.wMinute),
+        (true, true, _) => format!("Tuan, ada pengingat jam {:02}:{:02} yang terlewat: {text}.", t.wHour, t.wMinute),
+        (false, false, "") => "Time is up, sir.".into(),
+        (false, false, _) => format!("A reminder, sir: {text}."),
+        (false, true, "") => format!("Your timer went off at {:02}:{:02}, sir.", t.wHour, t.wMinute),
+        (false, true, _) => format!("You missed a reminder at {:02}:{:02}, sir: {text}.", t.wHour, t.wMinute),
+    };
+    // Spoken in the language it was asked in.
+    lang::follow(&said, indonesian);
+    said
+}
+
+/// Percent left, and whether the PC is plugged in. None without a battery.
+pub fn battery() -> Option<(u8, bool)> {
+    let mut status: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+    let ok = unsafe { GetSystemPowerStatus(&mut status) } != 0;
+    (ok && status.BatteryLifePercent <= 100).then_some((status.BatteryLifePercent, status.ACLineStatus == 1))
+}
+
+/// A warning at 20 % and another at 10 %, once each until it is plugged in.
+/// `warned` is the level last warned about, 100 for none.
+pub fn low_battery(battery: Option<(u8, bool)>, warned: &mut u8) -> Option<String> {
+    let (percent, plugged) = battery?;
+    if plugged {
+        *warned = 100;
+    }
+    let level = if percent <= 10 { 10 } else { 20 };
+    if plugged || percent > 20 || level >= *warned {
+        return None;
+    }
+    *warned = level;
+    Some(if lang::indonesian() {
+        format!("Baterai laptop tinggal {percent}%, Tuan. Sebaiknya segera diisi.")
+    } else {
+        format!("The battery is down to {percent}%, sir. You may want to plug in.")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_are_understood() {
+        let t = |y, mo, d, h, mi| seconds(&SYSTEMTIME { wYear: y, wMonth: mo, wDay: d, wHour: h, wMinute: mi, ..clock(0) }).unwrap();
+        let now = t(2026, 12, 31, 21, 30);
+        for (args, at) in [
+            (json!({"in_minutes": 10}), t(2026, 12, 31, 21, 40)),
+            (json!({"in_minutes": "0.5"}), now + 30),
+            (json!({"time": "22:00"}), t(2026, 12, 31, 22, 0)),
+            (json!({"time": "07.15"}), t(2027, 1, 1, 7, 15)),
+            (json!({"in_minutes": 0, "time": "23:00", "day": "tomorrow"}), t(2027, 1, 1, 23, 0)),
+            (json!({"time": "9:00", "day": "2027-02-01"}), t(2027, 2, 1, 9, 0)),
+            (json!({"time": "8:00", "day": "2026-01-03"}), t(2027, 1, 3, 8, 0)),
+            (json!({"time": "2027-01-02 15:00"}), t(2027, 1, 2, 15, 0)),
+            (json!({"time": "15:00", "day": "Friday"}), t(2027, 1, 1, 15, 0)),
+            (json!({"time": "15:00", "day": "thursday"}), t(2027, 1, 7, 15, 0)), // now is a Thursday evening
+        ] {
+            assert_eq!(when(&args, now), Ok(at), "{args}");
+        }
+        for bad in [json!({}), json!({"time": "25:00"}), json!({"time": "20:00", "day": "today"}), json!({"time": "9:00", "day": "2027-02-30"}), json!({"time": "9:00", "day": "2026-12-25"})] {
+            assert!(when(&bad, now).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_day_is_the_one_the_owner_named() {
+        let day = |request: &str, before: &str, guess: &str| {
+            let mut args = json!({"time": "20:00", "day": guess});
+            correct_day(&mut args, request, before);
+            args["day"].as_str().unwrap().to_string()
+        };
+        assert_eq!(day("Nanti jam 8 malam.", "Ingatkan saya beli susu.", "besok"), "");
+        assert_eq!(day("Jam 8 malam.", "Ingatkan saya besok untuk beli susu.", "tomorrow"), "tomorrow");
+        assert_eq!(day("Lusa jam 10, bayar listrik.", "", "2026-12-28"), "lusa");
+        assert_eq!(day("Hari Jumat jam 3 sore.", "", "friday"), "friday");
+    }
+
+    #[test]
+    fn moments_are_said_plainly() {
+        let now = 13_442_760_000 / DAY * DAY + 20 * 3600;
+        for (ahead, said) in [(30, "in 30 seconds"), (60, "in 1 minute"), (600, "in 10 minutes"), (7200, "at 22:00"), (11 * 3600, "tomorrow at 07:00")] {
+            assert_eq!(moment(now + ahead, now), said);
+        }
+    }
+
+    #[test]
+    fn a_missed_reminder_says_when_it_was() {
+        let at = seconds(&SYSTEMTIME { wYear: 2026, wMonth: 12, wDay: 27, wHour: 14, ..clock(0) }).unwrap();
+        let reminder = json!({"at": at, "text": "minum obat", "indonesian": true});
+        assert_eq!(announce(&reminder, at + 1), "Tuan, saya ingatkan: minum obat.");
+        assert_eq!(announce(&reminder, at + 3600), "Tuan, ada pengingat jam 14:00 yang terlewat: minum obat.");
+        assert!(is_meant(&reminder, "obat") && !is_meant(&reminder, "") && !is_meant(&reminder, "timer"));
+    }
+
+    #[test]
+    fn the_battery_is_mentioned_twice_at_most() {
+        let mut warned = 100;
+        let mut says = |percent, plugged| low_battery(Some((percent, plugged)), &mut warned).is_some();
+        assert!(!says(21, false) && says(20, false) && !says(15, false) && !says(21, false) && !says(20, false));
+        assert!(says(10, false) && !says(9, false));
+        assert!(!says(9, true) && says(9, false));
+    }
+}

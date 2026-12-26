@@ -6,6 +6,7 @@ mod instant;
 mod lang;
 mod log;
 mod memory;
+mod reminders;
 mod screen;
 mod session;
 mod supertonic;

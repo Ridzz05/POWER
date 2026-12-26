@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use crate::{
     brain::{Brain, Host},
     ears::{self, Ears, Whisper},
-    lang, log, tools,
+    lang, log, reminders, tools,
     voice::Voice,
     widget::{self, State},
 };
@@ -16,6 +16,8 @@ const FOLLOW_UP: Duration = Duration::from_secs(30);
 const CONTINUATION: Duration = Duration::from_secs(2);
 /// "Hey Power" alone: the request often follows a breath later, so "Yes, sir?" must not talk over it.
 const AFTER_WAKE: Duration = Duration::from_millis(1500);
+/// How often to look for something to say unasked.
+const TICK: Duration = Duration::from_secs(1);
 /// A noisy room must not postpone an answer for ever.
 const MAX_JOINS: usize = 3;
 
@@ -131,11 +133,33 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
     // A request held back because the owner was still talking.
     let mut held: Option<String> = None;
     let mut joins = 0;
+    let mut battery_warned = 100;
 
     loop {
+        if held.is_none() {
+            let mut news = reminders::due();
+            news.extend(reminders::low_battery(reminders::battery(), &mut battery_warned));
+            if !news.is_empty() {
+                // Asleep, it appears for this only.
+                let awake = widget::is_awake();
+                widget::awake(true);
+                widget::heard("");
+                for said in news {
+                    room.say(&said);
+                }
+                widget::awake(awake);
+                if awake {
+                    follow_until = Some(Instant::now() + FOLLOW_UP);
+                    widget::listen_for(FOLLOW_UP);
+                }
+            }
+        }
         // With something held, wait only for speech that has already started.
-        let audio = room.ears.next(held.as_ref().map(|_| Instant::now()));
+        let audio = room.ears.next(Some(Instant::now() + if held.is_some() { Duration::ZERO } else { TICK }));
         if audio.is_none() && held.is_none() {
+            if room.ears.is_live() {
+                continue;
+            }
             return Ok(()); // end of a recording
         }
         // Judged by when the sentence began, not when it was done.

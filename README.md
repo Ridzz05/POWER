@@ -8,8 +8,8 @@
 ![CUDA 12.4](https://img.shields.io/badge/CUDA-12.4-76B900?logo=nvidia&logoColor=white)
 
 Power is a voice assistant for Windows, written in Rust. Say "hey Power" and it can open apps, search the web,
-read the screen, click, type and run commands. It answers aloud in English or Indonesian, with a holographic
-sphere on the desktop.
+read the screen, click, type, run commands and set reminders. It answers aloud in English or Indonesian, with a
+holographic sphere on the desktop.
 
 Speech recognition and speech synthesis run on your PC. The language model can run there too, or you can use
 any provider with an OpenAI-compatible API.
@@ -71,6 +71,14 @@ language you used.
 The hologram rests in a corner and can be dragged. While Power listens, thinks or speaks, it opens to show
 captions, the time and the PC's load, and clicks pass through it.
 
+### Reminders and battery
+"Remind me at 7 pm to call the bank", "set a timer for ten minutes", "what reminders do I have?" and "cancel the
+timer" all work, as do their Indonesian equivalents ("ingatkan saya besok jam 7 pagi untuk rapat"). Power
+announces a reminder when it is due, even while asleep. If it was not running at the time, it does so at the next
+start and says when the reminder was for. Reminders do not repeat.
+
+On battery power, it warns you at 20% and again at 10%.
+
 ### Sleep and autostart
 "Goodbye", "go to sleep" or "shut down" hides the hologram, as do "sampai nanti", "tidur dulu" and "matikan
 dirimu". Say "hey Power" or "hello there" to bring it back. The program keeps running while asleep; `power stop`
@@ -96,6 +104,7 @@ Screenshots and the memory go to the language model you configure. With a hosted
 |------|----------|
 | `memory.md` | Lasting facts about you, one per line, at most 2500 characters. Edit or delete lines freely. The previous version is `memory.md.bak`. |
 | `conversations/<date>.md` | What was said and done each day |
+| `reminders.json` | Reminders and timers that are still to come |
 | `power.log` | The same, with timings and errors |
 
 These files are plain text in the project folder and are excluded from Git, as is `.env`. Speech that was not

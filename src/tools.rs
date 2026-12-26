@@ -9,7 +9,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-use crate::{lang, log, screen};
+use crate::{lang, log, reminders, screen};
 use windows_sys::Win32::UI::{
     Input::KeyboardAndMouse::{
         keybd_event, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VK_END, VK_HOME, VK_NEXT, VK_PRIOR, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
@@ -43,7 +43,19 @@ pub fn specs() -> Value {
         tool("type_text", "Type into the focused field. Does not press Enter.", "text", "The text"),
         tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, close_tab, new_tab, address_bar, select_all, copy, paste, refresh or fullscreen"),
         tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),
-        tool("system_status", "CPU, memory and uptime.", "", ""),
+        tool("system_status", "CPU, memory, battery and uptime.", "", ""),
+        {"type": "function", "function": {
+            "name": "remind",
+            "description": "Set a reminder or a timer, to be said aloud when the time comes. Only when the owner names a time or a duration, never to remember a fact. Give in_minutes, or time.",
+            "parameters": {"type": "object", "properties": {
+                "text": {"type": "string", "description": "What to be reminded of, in a few words of the owner's language, for example: take your medicine. Leave it out for a plain timer"},
+                "in_minutes": {"type": "number", "description": "Minutes from now, for example 10, or 0.5 for 30 seconds"},
+                "time": {"type": "string", "description": "Clock time, 24 hours, HH:MM"},
+                "day": {"type": "string", "description": "With time: today, tomorrow, a weekday in English such as friday, or YYYY-MM-DD. Leave it out for the next time the clock shows it"}
+            }}
+        }},
+        tool("list_reminders", "The reminders and timers that are set.", "", ""),
+        tool("cancel_reminder", "Cancel a reminder or timer.", "which", "A word from its text, timer for a plain timer, or all"),
         {"type": "function", "function": {
             "name": "run_command",
             "description": "Run a PowerShell command, only when no other tool can do it. The owner is asked to say yes first.",
@@ -101,6 +113,9 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         }
         "list_files" => list_files(&expand(&arg("path"))),
         "system_status" => Ok(system_status()),
+        "remind" => reminders::set(args),
+        "list_reminders" => reminders::list(),
+        "cancel_reminder" => reminders::cancel(&arg("which")),
         "run_command" => {
             let command = arg("command");
             log!("  command: {command}");
@@ -311,9 +326,12 @@ fn system_status() -> String {
     thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
     sys.refresh_cpu_usage();
     sys.refresh_memory();
+    let battery = reminders::battery().map_or(String::new(), |(percent, plugged)| {
+        format!(" Battery {percent}%, {}.", if plugged { "plugged in" } else { "not plugged in" })
+    });
     let gb = |b: u64| b as f64 / 1024f64.powi(3);
     format!(
-        "CPU {:.0}%, memory {:.1} of {:.1} GB used, up {} hours.",
+        "CPU {:.0}%, memory {:.1} of {:.1} GB used, up {} hours.{battery}",
         sys.global_cpu_usage(),
         gb(sys.used_memory()),
         gb(sys.total_memory()),
