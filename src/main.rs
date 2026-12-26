@@ -3,6 +3,7 @@ mod config;
 mod ears;
 mod tools;
 mod voice;
+mod widget;
 
 use std::{
     io::{self, BufRead, Write},
@@ -48,11 +49,15 @@ fn run() -> Result<(), String> {
 fn listen(brain: &mut brain::Brain, mut ears: ears::Ears) -> Result<(), String> {
     let mut whisper = ears::Whisper::start()?;
     let mut voice = voice::Voice::new();
+    widget::show(&config::root().join("assets/character"));
     let mut follow_until: Option<Instant> = None;
     while let Some(audio) = ears.next(None) {
         // Judged by when the sentence began, not when it was done.
         let began = Instant::now() - Duration::from_secs_f32(audio.len() as f32 / ears::RATE as f32);
-        let Some(text) = hear(&mut whisper, &audio) else { continue };
+        widget::set(widget::State::Thinking);
+        let text = hear(&mut whisper, &audio);
+        widget::set(widget::State::Idle);
+        let Some(text) = text else { continue };
         let request = match ears::strip_wake(&text) {
             Some(rest) => rest,
             None if follow_until.is_some_and(|until| began < until) => text,
@@ -68,12 +73,17 @@ fn listen(brain: &mut brain::Brain, mut ears: ears::Ears) -> Result<(), String> 
             let mut confirm = |question: &str| {
                 voice.say(&format!("{question} Say yes or no."));
                 ears.flush();
+                widget::set(widget::State::Listening);
                 let deadline = Instant::now() + Duration::from_secs(15);
                 let answer = ears.next(Some(deadline)).and_then(|a| hear(&mut whisper, &a));
+                widget::set(widget::State::Thinking);
                 println!("answer: {}", answer.as_deref().unwrap_or("(none)"));
                 answer.is_some_and(|a| tools::is_yes(&ears::strip_wake(&a).unwrap_or(a)))
             };
-            match brain.ask(&request, &mut confirm) {
+            widget::set(widget::State::Thinking);
+            let reply = brain.ask(&request, &mut confirm);
+            widget::set(widget::State::Idle);
+            match reply {
                 Ok(reply) => voice.say(&reply),
                 Err(e) => {
                     eprintln!("error: {e}");
@@ -83,6 +93,7 @@ fn listen(brain: &mut brain::Brain, mut ears: ears::Ears) -> Result<(), String> 
         }
         ears.flush();
         follow_until = Some(Instant::now() + FOLLOW_UP);
+        widget::listen_for(FOLLOW_UP);
     }
     Ok(())
 }
