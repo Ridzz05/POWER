@@ -1,0 +1,251 @@
+use std::{
+    io::Read,
+    os::windows::process::CommandExt,
+    path::Path,
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+use serde_json::{json, Value};
+use windows_sys::Win32::UI::{
+    Input::KeyboardAndMouse::{
+        keybd_event, KEYEVENTF_KEYUP, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
+        VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
+    },
+    Shell::ShellExecuteW,
+    WindowsAndMessaging::SW_SHOWNORMAL,
+};
+
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
+const OUTPUT_LIMIT: usize = 3000;
+
+pub fn specs() -> Value {
+    let tool = |name: &str, about: &str, arg: &str, note: &str| {
+        let mut properties = json!({});
+        let mut required = Vec::new();
+        if !arg.is_empty() {
+            properties[arg] = json!({"type": "string", "description": note});
+            required.push(arg);
+        }
+        json!({"type": "function", "function": {"name": name, "description": about,
+               "parameters": {"type": "object", "properties": properties, "required": required}}})
+    };
+    json!([
+        tool("open", "Open an app, website, folder or file.", "target", "App name such as notepad, an https URL, or a full path"),
+        tool("web_search", "Show web search results in the browser.", "query", "What to search for"),
+        tool("media", "Press a media or volume key.", "action", "play_pause, next, previous, volume_up, volume_down or mute"),
+        tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),
+        tool("system_status", "CPU, memory and uptime.", "", ""),
+        tool("run_command", "Run a PowerShell command. The owner is asked to say yes first.", "command", "The command"),
+    ])
+}
+
+pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> String {
+    let arg = |key: &str| args[key].as_str().unwrap_or_default().trim().to_string();
+    let result = match name {
+        "open" => {
+            let target = arg("target");
+            if needs_confirmation(&target) && !confirm(&format!("Should I open {target}? It can run code.")) {
+                Err("The owner did not say yes.".into())
+            } else {
+                open(&expand(&target))
+            }
+        }
+        "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
+        "media" => media(&arg("action")),
+        "list_files" => list_files(&expand(&arg("path"))),
+        "system_status" => Ok(system_status()),
+        "run_command" => {
+            let command = arg("command");
+            println!("  command: {command}");
+            if confirm(&format!("Should I run this command: {command}")) {
+                powershell(&command)
+            } else {
+                Err("The owner did not say yes, so it was not run.".into())
+            }
+        }
+        _ => Err(format!("unknown tool {name}")),
+    };
+    result.unwrap_or_else(|e| format!("Failed: {e}"))
+}
+
+pub fn is_yes(answer: &str) -> bool {
+    let words: String = answer.to_lowercase().chars().filter(|c| c.is_alphabetic() || *c == ' ').collect();
+    matches!(
+        words.split_whitespace().collect::<Vec<_>>().join(" ").as_str(),
+        "yes" | "yes please" | "yes do it" | "yeah" | "yep"
+    )
+}
+
+/// Opening a web page or a plain app is harmless; anything that could execute code is not.
+fn needs_confirmation(target: &str) -> bool {
+    let t = target.trim().to_lowercase();
+    if t.starts_with("https://") || t.starts_with("http://") {
+        return false;
+    }
+    // Other URL schemes ("ms-settings:", "file:") can do anything. "c:\" is a drive, not a scheme.
+    if t.find(':').is_some_and(|i| i != 1) || t.starts_with(r"\\") {
+        return true;
+    }
+    // Windows ignores trailing dots and spaces, so "x.bat." is still a script.
+    let extension = Path::new(t.trim_end_matches(['.', ' '])).extension().and_then(|e| e.to_str());
+    let safe = ["txt", "md", "pdf", "png", "jpg", "jpeg", "gif", "mp3", "mp4", "mkv", "wav", "docx", "xlsx", "pptx", "csv"];
+    let apps = ["notepad", "calc", "mspaint", "explorer", "chrome", "msedge", "firefox", "code", "spotify"];
+    match extension {
+        Some(e) => !safe.contains(&e),
+        None => !(apps.contains(&t.as_str()) || Path::new(&expand(&t)).is_dir()),
+    }
+}
+
+fn expand(path: &str) -> String {
+    match (path.strip_prefix('~'), std::env::var("USERPROFILE")) {
+        (Some(rest), Ok(home)) => format!("{home}{rest}"),
+        _ => path.to_string(),
+    }
+}
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+
+/// ShellExecute, not `cmd /c start`: nothing in the target is ever read as a shell command.
+fn open(target: &str) -> Result<String, String> {
+    if target.is_empty() {
+        return Err("nothing to open".into());
+    }
+    let (verb, file) = (wide("open"), wide(target));
+    let code = unsafe {
+        ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL)
+    } as isize;
+    if code > 32 {
+        Ok(format!("Opened {target}."))
+    } else {
+        Err(format!("Windows could not open {target} (code {code})."))
+    }
+}
+
+fn encode(query: &str) -> String {
+    query
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+fn media(action: &str) -> Result<String, String> {
+    let (key, times) = match action {
+        "play_pause" => (VK_MEDIA_PLAY_PAUSE, 1),
+        "next" => (VK_MEDIA_NEXT_TRACK, 1),
+        "previous" => (VK_MEDIA_PREV_TRACK, 1),
+        // Each press is 2 %: five of them is an audible step.
+        "volume_up" => (VK_VOLUME_UP, 5),
+        "volume_down" => (VK_VOLUME_DOWN, 5),
+        "mute" => (VK_VOLUME_MUTE, 1),
+        _ => return Err(format!("unknown media action {action}")),
+    };
+    for _ in 0..times {
+        unsafe {
+            keybd_event(key as u8, 0, 0, 0);
+            keybd_event(key as u8, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
+    Ok(format!("Pressed {action}."))
+}
+
+fn list_files(path: &str) -> Result<String, String> {
+    let mut names: Vec<String> = std::fs::read_dir(path)
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .map(|e| {
+            let slash = if e.path().is_dir() { "\\" } else { "" };
+            format!("{}{slash}", e.file_name().to_string_lossy())
+        })
+        .collect();
+    names.sort();
+    let total = names.len();
+    names.truncate(100);
+    Ok(format!("{total} entries:\n{}", names.join("\n")))
+}
+
+fn system_status() -> String {
+    let Ok(mut sys) = sysinfo::System::new() else {
+        return "System information is unavailable.".into();
+    };
+    sys.refresh_cpu_usage();
+    thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+    sys.refresh_cpu_usage();
+    sys.refresh_memory();
+    let gb = |b: u64| b as f64 / 1024f64.powi(3);
+    format!(
+        "CPU {:.0}%, memory {:.1} of {:.1} GB used, up {} hours.",
+        sys.global_cpu_usage(),
+        gb(sys.used_memory()),
+        gb(sys.total_memory()),
+        sysinfo::System::uptime().unwrap_or(0) / 3600
+    )
+}
+
+fn powershell(command: &str) -> Result<String, String> {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut child = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", command])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    // Drain both pipes on threads, or a chatty command fills one and hangs.
+    let read = |pipe: Option<Box<dyn Read + Send>>| {
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut p) = pipe {
+                let _ = p.read_to_end(&mut bytes);
+            }
+            String::from_utf8_lossy(&bytes).into_owned()
+        })
+    };
+    let out = read(child.stdout.take().map(|p| Box::new(p) as _));
+    let err = read(child.stderr.take().map(|p| Box::new(p) as _));
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break status;
+        }
+        if start.elapsed() > COMMAND_TIMEOUT {
+            let _ = child.kill();
+            return Err("the command ran over 30 seconds and was stopped".into());
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    let text = out.join().unwrap_or_default() + &err.join().unwrap_or_default();
+    let text: String = text.chars().take(OUTPUT_LIMIT).collect();
+    Ok(format!("Exit code {}.\n{text}", status.code().unwrap_or(-1)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_clear_yes_counts() {
+        assert!(is_yes("Yes."));
+        assert!(is_yes("yes, do it"));
+        for no in ["no", "yes no", "I said yesterday", "do not", ""] {
+            assert!(!is_yes(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn code_is_never_opened_without_asking() {
+        for risky in [r"C:\x\a.exe", r"C:\x\a.bat.", "run.ps1", "ms-settings:", "file:///c:/a.exe", r"\\server\share\a.txt", "cmd", "powershell"] {
+            assert!(needs_confirmation(risky), "{risky}");
+        }
+        for fine in ["https://youtube.com", "notepad", r"C:\notes\a.txt", r"C:\"] {
+            assert!(!needs_confirmation(fine), "{fine}");
+        }
+    }
+}
