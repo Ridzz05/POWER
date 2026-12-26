@@ -1,5 +1,12 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: orb colour and size
+**Changed:** the orb's colour and size can be chosen by voice (`appearance` tool and instant commands),
+kept in `settings.json`. `hologram::colour` takes a tint; gold, the default, looks exactly as before.
+The size setting scales the orb only, not the caption text. Nothing removed.
+**Ilham's side:** pull; nothing to install or configure.
+**Not tested:** the other colours and sizes judged by eye on a real screen.
+
 ## 2026-12-27, Ridzz05's agent
 **State:** pulled Ilham's work up to `c7c53d1`. 40 tests pass and the release build works here.
 The assistant is **Power** again ("hey Power" / "hello there"); "Dude" is retired at Ridzz05's request,

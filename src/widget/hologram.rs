@@ -259,15 +259,31 @@ impl Light<'_> {
     }
 }
 
-/// Premultiplied BGRA for some light over a dark backing: deep orange, then gold, then near white.
-pub fn colour(light: f32, backing: f32) -> [u8; 4] {
+/// Red, green, blue of faint and of bright light; None is the original gold.
+pub type Tint = Option<[[f32; 3]; 2]>;
+
+pub const TINTS: [(&str, Tint); 6] = [
+    ("gold", None),
+    ("blue", Some([[0.05, 0.45, 1.0], [0.6, 0.92, 1.0]])),
+    ("red", Some([[1.0, 0.12, 0.08], [1.0, 0.6, 0.45]])),
+    ("green", Some([[0.05, 0.8, 0.3], [0.65, 1.0, 0.75]])),
+    ("purple", Some([[0.6, 0.2, 1.0], [0.9, 0.72, 1.0]])),
+    ("white", Some([[0.6, 0.66, 0.76], [1.0, 1.0, 1.0]])),
+];
+
+/// Premultiplied BGRA for some light over a dark backing: deep colour, then bright, then near white.
+pub fn colour(light: f32, backing: f32, tint: Tint) -> [u8; 4] {
     if light == 0.0 && backing == 0.0 {
         return [0; 4];
     }
     let t = SHADE.at(light);
     let green = t * (0.36 + 0.54 * t);
     let blue = t * (0.04 + 0.66 * t * t);
-    [blue, green, t, t.max(backing)].map(|c| (c * 255.0) as u8)
+    let [red, green, blue] = match tint {
+        None => [t, green, blue],
+        Some([faint, bright]) => std::array::from_fn(|i| t * (faint[i] + (bright[i] - faint[i]) * t)),
+    };
+    [blue, green, red, t.max(backing)].map(|c| (c * 255.0) as u8)
 }
 
 #[cfg(test)]
@@ -277,10 +293,14 @@ mod tests {
     #[test]
     fn colours_are_validly_premultiplied() {
         for i in 0..100 {
-            let [b, g, r, a] = colour(i as f32 / 10.0, 0.3);
+            let [b, g, r, a] = colour(i as f32 / 10.0, 0.3, None);
             assert!(a >= r && r >= g && g >= b, "{i}");
+            for (name, tint) in TINTS {
+                let [b, g, r, a] = colour(i as f32 / 10.0, 0.3, tint);
+                assert!(a >= r.max(g).max(b), "{name} {i}");
+            }
         }
-        assert_eq!(colour(0.0, 0.0), [0; 4], "empty pixels let clicks through");
+        assert_eq!(colour(0.0, 0.0, None), [0; 4], "empty pixels let clicks through");
     }
 
     #[test]

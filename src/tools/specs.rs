@@ -24,6 +24,7 @@ pub fn specs() -> Value {
         tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, close_tab, new_tab, address_bar, select_all, copy, paste, refresh or fullscreen"),
         tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),
         tool("system_status", "CPU, memory, battery and uptime.", "", ""),
+        tool("appearance", "Change the colour or size of your own orb. The only way to do it.", "change", "bigger, smaller, gold, blue, red, green, purple or white"),
         {"type": "function", "function": {
             "name": "remind",
             "description": "Set a reminder or a timer, to be said aloud when the time comes. Only when the owner names a time or a duration, never to remember a fact. Give in_minutes, or time.",

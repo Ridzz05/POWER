@@ -31,7 +31,30 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     let key = |k: &str| Some(("press_key", json!({"key": k})));
     let media = |a: &str| Some(("media", json!({"action": a})));
     let open = |t: &str| Some(("open", json!({"target": t})));
+    let look = |c: &str| Some(("appearance", json!({"change": c})));
+    // "change color to blue", "make the orb smaller", "ganti warna jadi biru"
+    let wanted = [
+        "change color to ", "change the color to ", "change your color to ", "change colour to ", "change the colour to ",
+        "change your colour to ", "make the orb ", "make yourself ", "change the orb to ", "ganti warna jadi ", "ganti warnanya jadi ",
+        "ubah warna jadi ", "ubah warnanya jadi ",
+    ]
+    .iter()
+    .find_map(|lead| text.strip_prefix(lead));
+    let wanted = wanted.map(|w| match w {
+        "emas" => "gold",
+        "biru" => "blue",
+        "merah" => "red",
+        "hijau" => "green",
+        "ungu" => "purple",
+        "putih" => "white",
+        other => other,
+    });
+    if let Some(c) = wanted.filter(|w| ["bigger", "smaller"].contains(w) || crate::widget::TINTS.iter().any(|t| t.0 == *w)) {
+        return look(c);
+    }
     match text.as_str() {
+        "bigger orb" | "perbesar orb" | "perbesar orbnya" => look("bigger"),
+        "smaller orb" | "perkecil orb" | "perkecil orbnya" => look("smaller"),
         "scroll down"
         | "scroll it down"
         | "scroll the page down"
@@ -119,6 +142,10 @@ mod tests {
     #[test]
     fn simple_commands_skip_the_model() {
         assert_eq!(parse("No, just scroll down again.").unwrap().1["direction"], "down");
+        assert_eq!(parse("Change color to blue.").unwrap().1["change"], "blue");
+        assert_eq!(parse("Make the orb smaller").unwrap().1["change"], "smaller");
+        assert_eq!(parse("Ganti warna jadi merah").unwrap().1["change"], "red");
+        assert!(parse("make yourself useful").is_none());
         assert_eq!(parse("Open Google Chrome.").unwrap().1["target"], "chrome");
         assert_eq!(parse("Click on the Subscribe button.").unwrap().1["target"], "the Subscribe button");
         assert!(parse("Open YouTube and search for cats").unwrap().1["target"].as_str().unwrap().ends_with("=cats"));

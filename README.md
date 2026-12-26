@@ -71,6 +71,9 @@ language you used.
 The hologram rests in a corner and can be dragged. While Power listens, thinks or speaks, it opens to show
 captions, the time and the PC's load, and clicks pass through it.
 
+Say "change color to blue" (gold, blue, red, green, purple or white) or "make the orb smaller" or "bigger".
+The choice is kept in `settings.json`.
+
 ### Reminders and battery
 "Remind me at 7 pm to call the bank", "set a timer for ten minutes", "what reminders do I have?" and "cancel the
 timer" all work, as do their Indonesian equivalents ("ingatkan saya besok jam 7 pagi untuk rapat"). Power
