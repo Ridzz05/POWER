@@ -3,7 +3,7 @@
 A personal voice assistant for Windows, written in Rust, run from the terminal.
 
 ## Run
-1. Copy `.env.example` to `.env` and set `POWER_API_KEY` (Nara Router).
+1. Copy `.env.example` to `.env` and set `POWER_API_KEY` (zrouter.dev).
 2. `cargo run --release -- run`, then say "hey Power" and your request.
 
 Follow-ups need no wake phrase for 30 seconds. If you carry on talking before Power has acted, it

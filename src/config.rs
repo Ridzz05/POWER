@@ -27,11 +27,13 @@ impl Config {
                 .filter(|v| !v.trim().is_empty())
                 .ok_or(format!("{name} is missing in {}", file.display()))
         };
+        let model = get("POWER_MODEL")?;
         Ok(Self {
+            // Model names differ between providers, so the default is the one known to exist.
+            vision_model: get("POWER_VISION_MODEL").unwrap_or_else(|_| model.clone()),
+            model,
             api_base: get("POWER_API_BASE")?.trim_end_matches('/').to_string(),
             api_key: get("POWER_API_KEY")?,
-            model: get("POWER_MODEL")?,
-            vision_model: get("POWER_VISION_MODEL").unwrap_or_else(|_| "deepseek-v4.1-flash-1214-fast".into()),
         })
     }
 }
