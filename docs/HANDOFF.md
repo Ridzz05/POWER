@@ -1,5 +1,11 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: choose the microphone
+**Added:** optional `POWER_MIC` (part of a device name, e.g. `AudioRelay`) in `.env`; without it the Windows
+default is used, as before. The log now says which microphone Power listens on.
+**Ilham's side:** pull; nothing needed.
+**Not tested:** speech through AudioRelay (the virtual mic was silent here).
+
 ## 2026-12-27, Ridzz05's agent: settings page on localhost
 **Added:** `src/panel.rs` + `src/panel.html`, served by `power run` on `127.0.0.1:8179` with a per-start token
 (`%LOCALAPPDATA%\power\panel.token`). Opened by `power settings` or "open your settings".

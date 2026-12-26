@@ -40,6 +40,7 @@ Power uses the first voice it finds:
 | `POWER_VISION_MODEL` | Optional: a different model to read the screen |
 | `POWER_LANGUAGE` | Optional: `id` to use Indonesian as well as English |
 | `POWER_SERVER` | Optional: the command that starts a model server on this PC |
+| `POWER_MIC` | Optional: part of a microphone's name, such as `AudioRelay`; else the Windows default |
 
 ### Running the model locally
 Set `POWER_SERVER` to a `llama-server` command, as shown in `.env.example`, and point `POWER_API_BASE` at its

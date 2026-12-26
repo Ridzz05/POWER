@@ -5,6 +5,7 @@ mod segmenter;
 mod wav;
 mod whisper;
 
+use crate::log;
 use std::{
     collections::VecDeque,
     path::Path,
@@ -62,8 +63,23 @@ where
     Ok((stream, receive))
 }
 
+/// The microphone `POWER_MIC` names (part of its name is enough), else Windows' default.
+fn microphone() -> Option<cpal::Device> {
+    let host = cpal::default_host();
+    let wanted = std::env::var("POWER_MIC").unwrap_or_default().trim().to_lowercase();
+    if !wanted.is_empty() {
+        let named = |d: &cpal::Device| d.description().is_ok_and(|about| format!("{about:?}").to_lowercase().contains(&wanted));
+        match host.input_devices().ok().and_then(|mut all| all.find(named)) {
+            Some(device) => return Some(device),
+            None => log!("error: no microphone called {wanted}, using the default one"),
+        }
+    }
+    host.default_input_device()
+}
+
 fn open_mic() -> Result<Mic, String> {
-    let device = cpal::default_host().default_input_device().ok_or("no microphone found")?;
+    let device = microphone().ok_or("no microphone found")?;
+    log!("listening on {}", device.description().map(|d| d.name().to_string()).unwrap_or_default());
     let config = device.default_input_config().map_err(|e| e.to_string())?;
     let rate = config.sample_rate();
     let (_stream, audio) = match config.sample_format() {
