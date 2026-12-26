@@ -5,6 +5,8 @@ edition = "2021"
 rust-version = "1.95"
 description = "A voice assistant for Windows"
 publish = false
+license-file = "LICENSE"
+authors = ["M. Rizki Algipari", "Muhammad Ilham Fajri", "Yonathan Rinfi"]
 
 [profile.release]
 lto = true

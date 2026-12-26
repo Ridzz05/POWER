@@ -149,3 +149,15 @@ Before a commit, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`.
 - Phone app and phone-to-PC link; waking a sleeping PC.
 - Echo cancellation, so interrupting works with loud speakers.
 - Test transcription with recordings of the owner's own voice.
+
+## The team
+M. Rizki Algipari, Muhammad Ilham Fajri and Yonathan Rinfi.
+
+## License
+[Apache License 2.0 with the Commons Clause](LICENSE): use it, study it, change it and share it, at home or at
+work, but do not sell it, or a service whose value comes mainly from it. Keep [NOTICE](NOTICE) and the licence
+with every copy, under any name. This is source-available, not open source in the OSI sense.
+
+The licence covers the code of this project only. whisper.cpp, llama.cpp, sherpa-onnx, the speech and language
+models, the voices and the Rust libraries have their own licences; check them before passing them on. The
+Pocket TTS voice `alba`, for one, is CC BY 4.0.

@@ -1,5 +1,13 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: licence and team
+**Added:** `LICENSE` (Apache 2.0 with the Commons Clause), `NOTICE`, authors in `Cargo.toml`, team and licence
+sections in the README. Licensors: M. Rizki Algipari, Muhammad Ilham Fajri, Yonathan Rinfi. Chosen by Ridzz05's
+side at Ridzz05's request.
+**Ilham's side:** please tell Ilham, and have him confirm the licence and the spelling of his name. Two more
+people are joining; their names go into `LICENSE`, `NOTICE`, `Cargo.toml` and the README when they have worked
+on it.
+
 ## 2026-12-27, Ridzz05's agent: "Peter" calls it too
 **Added:** a sentence that starts with "Peter" wakes Power, no "hey" needed (`ears/phrases.rs`). "Hey Power"
 and "hello there" work as before. Peter is also dropped from "yes", farewells and instant commands.
