@@ -39,11 +39,14 @@ fn run() -> Result<(), String> {
             }
         },
         Some("run") => session::run(&mut brain, ears::Ears::microphone())?,
+        Some("say") => {
+            voice::Voice::new().say(&args[1..].join(" "), || false);
+        }
         Some("hear") => {
             let path = args.get(1).ok_or("usage: power hear <file.wav>")?;
             session::run(&mut brain, ears::Ears::file(Path::new(path))?)?
         }
-        _ => println!("usage: power run | power chat | power ask <request> | power hear <file.wav>"),
+        _ => println!("usage: power run | power chat | power ask <request> | power hear <file.wav> | power say <text>"),
     }
     Ok(())
 }
