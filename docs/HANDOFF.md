@@ -1,5 +1,11 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: steady noise kept recordings open for 30 s
+**Fixed:** `ears/segmenter.rs` raises its noise floor to the quietest level of the last 3 s, so a fan or hiss
+no longer counts as talking. Before, replies came only at the 30 s limit.
+**Ilham's side:** pull, `power stop`, `power autostart on`.
+**Not tested:** live speech in a noisy room after the fix.
+
 ## 2026-12-27, Ridzz05's agent: choose the microphone
 **Added:** optional `POWER_MIC` (part of a device name, e.g. `AudioRelay`) in `.env`; without it the Windows
 default is used, as before. The log now says which microphone Power listens on.
