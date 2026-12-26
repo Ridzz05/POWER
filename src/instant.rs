@@ -21,7 +21,22 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     let key = |k: &str| Some(("press_key", json!({"key": k})));
     let media = |a: &str| Some(("media", json!({"action": a})));
     let open = |t: &str| Some(("open", json!({"target": t})));
+    let look = |c: &str| Some(("appearance", json!({"change": c})));
+    // "make the orb blue", "change your color to blue", "make yourself smaller"
+    let orb = [
+        "make the orb ", "make yourself ", "change the orb to ", "change your color to ", "change color to ",
+        "change the color to ", "change your colour to ", "change colour to ", "change the colour to ",
+    ]
+    .iter()
+    .find_map(|lead| text.strip_prefix(lead));
+    if let Some(change) = orb.filter(|c| *c == "bigger" || *c == "smaller" || crate::orb::palette(c).is_some()) {
+        return look(change);
+    }
     match text.as_str() {
+        "bigger orb" => look("bigger"),
+        "smaller orb" => look("smaller"),
+        "show captions" | "show the captions" | "show subtitles" => look("captions_on"),
+        "hide captions" | "hide the captions" | "hide subtitles" => look("captions_off"),
         "scroll down" | "scroll it down" | "scroll the page down" | "page down" => scroll("down"),
         "scroll up" | "scroll it up" | "scroll the page up" | "page up" => scroll("up"),
         "scroll to the top" | "go to the top" => scroll("top"),
@@ -78,6 +93,9 @@ mod tests {
     #[test]
     fn simple_commands_skip_the_model() {
         assert_eq!(parse("No, just scroll down again.").unwrap().1["direction"], "down");
+        assert_eq!(parse("Change your color to blue.").unwrap().1["change"], "blue");
+        assert_eq!(parse("Make the orb smaller").unwrap().1["change"], "smaller");
+        assert!(parse("make yourself useful").is_none());
         assert_eq!(parse("Open Google Chrome.").unwrap().1["target"], "chrome");
         assert_eq!(parse("Click on the Subscribe button.").unwrap().1["target"], "the Subscribe button");
         let youtube = parse("Could you please open YouTube and type \"SpongeBob\"?").unwrap();

@@ -44,6 +44,7 @@ pub fn specs() -> Value {
         tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, close_tab, new_tab, address_bar, select_all, copy, paste, refresh or fullscreen"),
         tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),
         tool("system_status", "CPU, memory and uptime.", "", ""),
+        tool("appearance", "Change your own orb or the captions.", "change", "bigger, smaller, gold, blue, red, green, purple, pink, white, a #rrggbb colour, captions_on or captions_off"),
         {"type": "function", "function": {
             "name": "run_command",
             "description": "Run a PowerShell command, only when no other tool can do it. The owner is asked to say yes first.",
@@ -68,6 +69,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         }
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
         "media" => media(&arg("action")),
+        "appearance" => crate::widget::adjust(&arg("change")).map(|()| "Changed.".into()),
         "scroll" => scroll(&arg("direction")),
         "type_text" => {
             let text = arg("text");

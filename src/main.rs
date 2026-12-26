@@ -1,4 +1,5 @@
 mod brain;
+mod captions;
 mod config;
 mod ears;
 mod instant;
@@ -6,6 +7,7 @@ mod log;
 mod orb;
 mod screen;
 mod session;
+mod system;
 mod tools;
 mod voice;
 mod widget;
@@ -17,7 +19,7 @@ use std::{
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("error: {e}");
+        log!("error: {e}");
         std::process::exit(1);
     }
 }
@@ -26,6 +28,17 @@ fn run() -> Result<(), String> {
     // Screen coordinates must be real pixels for clicks to land.
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetProcessDPIAware() };
     let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("stop") => return system::stop(),
+        Some("autostart") => {
+            return match args.get(1).map(String::as_str) {
+                Some("on") => system::autostart(true),
+                Some("off") => system::autostart(false),
+                _ => Err("usage: dude autostart on|off".into()),
+            }
+        }
+        _ => {}
+    }
     let mut brain = brain::Brain::new(config::Config::load()?);
     match args.first().map(String::as_str) {
         Some("ask") => println!("{}", answer(&mut brain, &args[1..].join(" "))?),
@@ -35,19 +48,22 @@ fn run() -> Result<(), String> {
                 continue;
             }
             match answer(&mut brain, &line) {
-                Ok(reply) => println!("power> {reply}"),
+                Ok(reply) => println!("dude> {reply}"),
                 Err(e) => eprintln!("error: {e}"),
             }
         },
-        Some("run") => session::run(&mut brain, ears::Ears::microphone())?,
+        Some("run") => {
+            system::only_one()?;
+            session::run(&mut brain, ears::Ears::microphone(), args.iter().any(|a| a == "--asleep"))?
+        }
         Some("say") => {
             voice::Voice::new().say(&args[1..].join(" "), || false);
         }
         Some("hear") => {
             let path = args.get(1).ok_or("usage: power hear <file.wav>")?;
-            session::run(&mut brain, ears::Ears::file(Path::new(path))?)?
+            session::run(&mut brain, ears::Ears::file(Path::new(path))?, false)?
         }
-        _ => println!("usage: power run | power chat | power ask <request> | power hear <file.wav> | power say <text>"),
+        _ => println!("usage: dude run [--asleep] | stop | autostart on|off | chat | ask <request> | hear <file.wav> | say <text>"),
     }
     Ok(())
 }

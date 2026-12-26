@@ -1,10 +1,30 @@
-//! The character: a golden holographic orb, drawn as light on the CPU.
+//! The character: a holographic orb, gold by default, drawn as light on the CPU.
 
 use std::f32::consts::TAU;
 
-pub const SIZE: usize = 320;
-const CENTRE: f32 = SIZE as f32 / 2.0;
-const RADIUS: f32 = 128.0;
+/// The size the shape was designed at; other sizes are scaled from it.
+const DESIGN: f32 = 320.0;
+
+/// Red, green, blue of the faint light and of the bright.
+pub type Palette = [[f32; 3]; 2];
+
+pub fn palette(name: &str) -> Option<Palette> {
+    Some(match name {
+        "gold" | "orange" | "yellow" => [[1.0, 0.42, 0.0], [1.0, 0.92, 0.5]],
+        "blue" | "cyan" => [[0.0, 0.45, 1.0], [0.55, 0.9, 1.0]],
+        "red" => [[1.0, 0.1, 0.05], [1.0, 0.55, 0.4]],
+        "green" => [[0.0, 0.75, 0.3], [0.6, 1.0, 0.7]],
+        "purple" | "violet" => [[0.55, 0.15, 1.0], [0.9, 0.7, 1.0]],
+        "pink" => [[1.0, 0.15, 0.55], [1.0, 0.7, 0.85]],
+        "white" | "silver" => [[0.55, 0.62, 0.72], [1.0, 1.0, 1.0]],
+        _ => {
+            let hex = name.strip_prefix('#').filter(|h| h.len() == 6)?;
+            let rgb = u32::from_str_radix(hex, 16).ok()?;
+            let colour = [16, 8, 0].map(|shift| ((rgb >> shift) & 255) as f32 / 255.0);
+            [colour, colour.map(|c| c * 0.4 + 0.6)]
+        }
+    })
+}
 
 /// How the orb moves in one state; blended so a change of state never jumps.
 #[derive(Clone, Copy)]
@@ -42,24 +62,40 @@ fn random(seed: u32) -> f32 {
     (x ^ (x >> 16)) as f32 / u32::MAX as f32
 }
 
-struct Light(Vec<f32>);
+/// Buffers kept from one frame to the next.
+#[derive(Default)]
+pub struct Light {
+    v: Vec<f32>,
+    small: Vec<f32>,
+    blur: Vec<f32>,
+    size: usize,
+    weight: f32,
+}
 
 impl Light {
     fn dot(&mut self, x: f32, y: f32, amount: f32) {
-        if x < 0.0 || y < 0.0 || x >= (SIZE - 1) as f32 || y >= (SIZE - 1) as f32 {
+        let size = self.size;
+        if x < 0.0 || y < 0.0 || x >= (size - 1) as f32 || y >= (size - 1) as f32 {
             return;
         }
         let (i, j, fx, fy) = (x as usize, y as usize, x.fract(), y.fract());
-        let at = j * SIZE + i;
-        self.0[at] += amount * (1.0 - fx) * (1.0 - fy);
-        self.0[at + 1] += amount * fx * (1.0 - fy);
-        self.0[at + SIZE] += amount * (1.0 - fx) * fy;
-        self.0[at + SIZE + 1] += amount * fx * fy;
+        let (at, amount) = (j * size + i, amount * self.weight);
+        self.v[at] += amount * (1.0 - fx) * (1.0 - fy);
+        self.v[at + 1] += amount * fx * (1.0 - fy);
+        self.v[at + size] += amount * (1.0 - fx) * fy;
+        self.v[at + size + 1] += amount * fx * fy;
+    }
+
+    /// Screen position and how bright that depth is.
+    fn project(&self, p: [f32; 3]) -> (f32, f32, f32) {
+        let (centre, radius) = (self.size as f32 / 2.0, self.size as f32 * 0.4);
+        let scale = 3.2 / (3.2 - p[2]) * radius * 0.88;
+        (centre + p[0] * scale, centre + p[1] * scale, 0.65 + 0.35 * p[2])
     }
 
     /// A line between two points in space; nearer is brighter.
     fn line(&mut self, a: [f32; 3], b: [f32; 3], amount: f32) {
-        let (a, b) = (project(a), project(b));
+        let (a, b) = (self.project(a), self.project(b));
         let steps = (b.0 - a.0).hypot(b.1 - a.1).ceil().max(1.0) as usize;
         for s in 0..steps {
             let t = s as f32 / steps as f32;
@@ -67,12 +103,6 @@ impl Light {
             self.dot(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, amount * near);
         }
     }
-}
-
-/// Screen position and how bright that depth is.
-fn project(p: [f32; 3]) -> (f32, f32, f32) {
-    let scale = 3.2 / (3.2 - p[2]);
-    (CENTRE + p[0] * RADIUS * scale * 0.88, CENTRE + p[1] * RADIUS * scale * 0.88, 0.65 + 0.35 * p[2])
 }
 
 /// Turn about the upright axis, then lean toward or away from the viewer, then roll.
@@ -83,9 +113,13 @@ fn turn([x, y, z]: [f32; 3], yaw: f32, pitch: f32, roll: f32) -> [f32; 3] {
 }
 
 /// `angle` is how far it has spun, `time` seconds since it appeared.
-/// Writes premultiplied BGRA, `SIZE` x `SIZE`, top row first.
-pub fn draw(mood: Mood, angle: f32, time: f32, pixels: &mut [u8]) {
-    let mut light = Light(vec![0.0; SIZE * SIZE]);
+/// Writes premultiplied BGRA, `size` x `size` (a multiple of 4), top row first.
+pub fn draw(light: &mut Light, mood: Mood, angle: f32, time: f32, size: usize, [faint, bright]: Palette, pixels: &mut [u8]) {
+    let scale = size as f32 / DESIGN;
+    light.size = size;
+    light.weight = scale.sqrt();
+    light.v.clear();
+    light.v.resize(size * size, 0.0);
     let swell = 1.0 + mood.pulse * (time * mood.beat).sin() * (0.6 + 0.4 * (time * mood.beat * 0.37).sin());
 
     // Broken rings, each on its own tilt, with teeth on the edge.
@@ -134,7 +168,7 @@ pub fn draw(mood: Mood, angle: f32, time: f32, pixels: &mut [u8]) {
             light.line(at(t(k), k), at(t(k + 1), k + 1), 0.42 * (1.0 - k as f32 / 8.0));
         }
         let t = 0.16 + (reach - 0.16) * (time * (0.4 + random(i)) * (0.5 + mood.spin) + random(i + 3)).fract();
-        let spark = project(at(t, (t * 6.0) as u32));
+        let spark = light.project(at(t, (t * 6.0) as u32));
         light.dot(spark.0, spark.1, 3.0 * spark.2);
     }
 
@@ -157,7 +191,7 @@ pub fn draw(mood: Mood, angle: f32, time: f32, pixels: &mut [u8]) {
         if i % 5 == 0 {
             light.line(point(u), point(u + 0.05 + 0.18 * random(i)), 0.55 * twinkle);
         } else {
-            let p = project(point(u));
+            let p = light.project(point(u));
             light.dot(p.0, p.1, 1.1 * twinkle * p.2);
         }
     }
@@ -174,8 +208,8 @@ pub fn draw(mood: Mood, angle: f32, time: f32, pixels: &mut [u8]) {
     // Hot knots where the hologram piles up.
     for i in 0..70u32 {
         let a = random(i + 600) * TAU + angle * 0.8;
-        let p = project(turn([a.cos() * 0.80, 0.0, a.sin() * 0.80], 0.0, 0.42, -0.06));
-        let (dx, dy) = ((random(i + 700) - 0.5) * 16.0, (random(i + 800) - 0.5) * 8.0);
+        let p = light.project(turn([a.cos() * 0.80, 0.0, a.sin() * 0.80], 0.0, 0.42, -0.06));
+        let (dx, dy) = ((random(i + 700) - 0.5) * 16.0 * scale, (random(i + 800) - 0.5) * 8.0 * scale);
         let bright = 2.5 * (0.5 + 0.5 * (time * 2.0 + i as f32).sin()) * p.2;
         for (ox, oy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)] {
             light.dot(p.0 + dx + ox, p.1 + dy + oy, bright);
@@ -183,39 +217,55 @@ pub fn draw(mood: Mood, angle: f32, time: f32, pixels: &mut [u8]) {
     }
 
     // Bloom: the same light, small and blurred, laid back over itself.
-    const SMALL: usize = SIZE / 4;
-    let mut small = vec![0.0f32; SMALL * SMALL];
-    for (i, &v) in light.0.iter().enumerate() {
-        small[(i / SIZE / 4) * SMALL + i % SIZE / 4] += v / 16.0;
+    let across = size / 4;
+    light.small.clear();
+    light.small.resize(across * across, 0.0);
+    for (i, &v) in light.v.iter().enumerate() {
+        light.small[(i / size / 4) * across + i % size / 4] += v / 16.0;
     }
-    for step in [1, SMALL, 1, SMALL] {
-        let from = small.clone();
+    for step in [1, across, 1, across] {
+        light.blur.clone_from(&light.small);
+        let from = &light.blur;
         for i in 2 * step..from.len() - 2 * step {
-            small[i] = (from[i - 2 * step] + from[i - step] + from[i] + from[i + step] + from[i + 2 * step]) / 5.0;
+            light.small[i] = (from[i - 2 * step] + from[i - step] + from[i] + from[i + step] + from[i + 2 * step]) / 5.0;
         }
     }
 
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let d = (x as f32 - CENTRE).hypot(y as f32 - CENTRE) / RADIUS;
+    let (centre, radius, small) = (size as f32 / 2.0, size as f32 * 0.4, &light.small);
+    for y in 0..size {
+        for x in 0..size {
+            let d = (x as f32 - centre).hypot(y as f32 - centre) / radius;
             // Bilinear, or the bloom shows as squares.
-            let (sx, sy) = (((x as f32 - 1.5) / 4.0).clamp(0.0, (SMALL - 2) as f32), ((y as f32 - 1.5) / 4.0).clamp(0.0, (SMALL - 2) as f32));
-            let (i, fx, fy) = (sy as usize * SMALL + sx as usize, sx.fract(), sy.fract());
+            let (sx, sy) = (((x as f32 - 1.5) / 4.0).clamp(0.0, (across - 2) as f32), ((y as f32 - 1.5) / 4.0).clamp(0.0, (across - 2) as f32));
+            let (i, fx, fy) = (sy as usize * across + sx as usize, sx.fract(), sy.fract());
             let bloom = (small[i] * (1.0 - fx) + small[i + 1] * fx) * (1.0 - fy)
-                + (small[i + SMALL] * (1.0 - fx) + small[i + SMALL + 1] * fx) * fy;
-            let core = 1.7 * swell * swell * (-(d / (0.085 * swell)).powi(2)).exp() + 0.16 * (-(d / 0.4).powi(2)).exp();
-            let v = (light.0[y * SIZE + x] * 1.7 + bloom * 2.2 + core) * mood.light;
+                + (small[i + across] * (1.0 - fx) + small[i + across + 1] * fx) * fy;
+            // Outside the sphere there is no core, and no need to work one out.
+            let core = if d < 1.0 {
+                1.7 * swell * swell * (-(d / (0.085 * swell)).powi(2)).exp() + 0.16 * (-(d / 0.4).powi(2)).exp()
+            } else {
+                0.0
+            };
+            let v = (light.v[y * size + x] * 1.7 + bloom * 2.2 + core) * mood.light;
 
-            let glow = 1.0 - (-v * 1.5).exp();
-            // Deep orange when faint, gold, then nearly white where the light piles up.
-            let colour = [glow, glow * (0.42 + 0.50 * (v * 0.5).min(1.0)), glow * (v - 0.9).clamp(0.0, 1.0) * 0.75 + glow * 0.04];
+            let p = &mut pixels[(y * size + x) * 4..][..4];
             // A faint smoked glass behind it, so it still reads over a white window.
             let shade = 0.82 * ((1.15 - d) * 2.5).clamp(0.0, 1.0);
-            let alpha = glow + shade * (1.0 - glow);
-            let p = &mut pixels[(y * SIZE + x) * 4..][..4];
-            for (channel, value) in [colour[2], colour[1], colour[0], alpha].into_iter().enumerate() {
-                p[channel] = (value.min(alpha) * 255.0) as u8;
+            if v < 0.004 && shade == 0.0 {
+                p.fill(0);
+                continue;
             }
+            let glow = 1.0 - (-v * 1.5).exp();
+            // The faint colour, warming to the bright one, then nearly white where the light piles up.
+            let warm = (v * 0.5).min(1.0);
+            let white = (v - 0.9).clamp(0.0, 1.0) * 0.55;
+            let alpha = glow + shade * (1.0 - glow);
+            for channel in 0..3 {
+                let colour = faint[channel] + (bright[channel] - faint[channel]) * warm;
+                let value = glow * (colour + (1.0 - colour) * white);
+                p[2 - channel] = (value.min(alpha) * 255.0) as u8;
+            }
+            p[3] = (alpha * 255.0) as u8;
         }
     }
 }
@@ -224,14 +274,30 @@ pub fn draw(mood: Mood, angle: f32, time: f32, pixels: &mut [u8]) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn colours_by_name_or_hex() {
+        assert!(palette("blue").is_some() && palette("#FF8800").is_some());
+        assert!(palette("#12345").is_none() && palette("mauve").is_none());
+    }
+
+    #[test]
+    fn small_sizes_draw_too() {
+        let mut pixels = vec![0u8; 120 * 120 * 4];
+        draw(&mut Light::default(), MOODS[0], 1.0, 1.0, 120, palette("gold").unwrap(), &mut pixels);
+        assert!(pixels[(60 * 120 + 60) * 4 + 3] > 200);
+    }
+
     /// Also writes the four states side by side on black and on white, to look at:
     /// `%TEMP%\power-orb.png`.
     #[test]
     fn every_state_draws_a_valid_orb() {
+        const SIZE: usize = 320;
         let mut sheet = vec![0u8; SIZE * 4 * SIZE * 2 * 3];
         let mut pixels = vec![0u8; SIZE * SIZE * 4];
+        let mut light = Light::default();
         for (n, mood) in MOODS.into_iter().enumerate() {
-            draw(mood, 1.0 + n as f32, 2.1, &mut pixels);
+            let colour = palette(["gold", "blue", "purple", "#20c060"][n]).unwrap();
+            draw(&mut light, mood, 1.0 + n as f32, 2.1, SIZE, colour, &mut pixels);
             assert!(pixels.chunks(4).all(|p| p[..3].iter().all(|&c| c <= p[3])), "not premultiplied");
             assert!(pixels[(SIZE / 2 * SIZE + SIZE / 2) * 4 + 3] > 200, "no core");
             assert_eq!(pixels[3], 0, "corner not transparent");

@@ -1,20 +1,24 @@
 //! The hands-free loop: wake phrase, pauses, interruptions.
 
-use std::time::{Duration, Instant};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
 
 use crate::{
     brain::{Brain, Host},
+    captions,
     ears::{self, Ears, Whisper},
     log, tools,
     voice::Voice,
     widget::{self, State},
 };
 
-/// Follow-ups need no wake phrase for this long after Power answers.
+/// Follow-ups need no wake phrase for this long after Dude answers.
 const FOLLOW_UP: Duration = Duration::from_secs(30);
 /// How long to wait for the rest of a sentence that stops at "and", "to", a comma…
 const CONTINUATION: Duration = Duration::from_secs(2);
-/// "Hey Power" alone: the request often follows a breath later, so "Yes?" must not talk over it.
+/// "Hey Dude" alone: the request often follows a breath later, so "Yes?" must not talk over it.
 const AFTER_WAKE: Duration = Duration::from_millis(1500);
 /// A noisy room must not postpone an answer for ever.
 const MAX_JOINS: usize = 3;
@@ -23,7 +27,7 @@ struct Room {
     ears: Ears,
     whisper: Whisper,
     voice: Voice,
-    /// What Power was saying when it was cut off.
+    /// What Dude was saying when it was cut off.
     interrupted: Option<String>,
     may_join: bool,
 }
@@ -35,11 +39,13 @@ impl Room {
         let text = self.whisper.transcribe(audio);
         widget::set(State::Idle);
         let text = text.map_err(|e| log!("error: {e}")).ok()?;
-        log!("  (transcribed in {:.1} s)", started.elapsed().as_secs_f32());
+        if widget::is_awake() {
+            log!("  (transcribed in {:.1} s)", started.elapsed().as_secs_f32());
+        }
         (!ears::is_noise(&text)).then_some(text)
     }
 
-    /// Say it, stopping if the owner says "stop" or "hey Power" over it.
+    /// Say it, stopping if the owner says "stop" or "hey Dude" over it.
     fn say(&mut self, text: &str) {
         let Self { ears, whisper, voice, interrupted, .. } = self;
         ears.flush();
@@ -51,7 +57,7 @@ impl Room {
                 return false;
             }
             checked = Instant::now();
-            // shortcut: no echo cancellation; speech is told apart from Power's own by its words,
+            // shortcut: no echo cancellation; speech is told apart from Dude's own by its words,
             // so loud speakers can hide it.
             cut = ears.tail()
                 .and_then(|audio| whisper.transcribe(&audio).ok())
@@ -62,7 +68,7 @@ impl Room {
         if cut_off {
             log!("(interrupted)");
         }
-        // "hey Power" or a new sentence begins a new request worth keeping; after "stop" the buffer is mostly echo.
+        // "hey Dude" or a new sentence begins a new request worth keeping; after "stop" the buffer is mostly echo.
         match cut {
             Some(ears::Cut::Wake | ears::Cut::Talk) => ears.restart_from_tail(),
             _ => ears.flush(),
@@ -78,19 +84,22 @@ impl Host for Room {
         let deadline = Instant::now() + Duration::from_secs(15);
         let answer = self.ears.next(Some(deadline)).and_then(|a| self.hear(&a));
         log!("answer: {}", answer.as_deref().unwrap_or("(none)"));
+        captions::you(answer.as_deref().unwrap_or_default());
         widget::set(State::Thinking);
         answer.is_some_and(|a| tools::is_yes(&ears::strip_wake(&a).unwrap_or(a)))
     }
 
-    /// The owner carried on talking before Power did anything: answer the whole sentence instead.
+    /// The owner carried on talking before Dude did anything: answer the whole sentence instead.
     fn abandon(&mut self) -> bool {
         self.may_join && self.ears.resumed()
     }
 }
 
-pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
+/// `asleep`: stay hidden until "hello there".
+pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
     let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true };
     widget::show();
+    widget::awake(!asleep);
     brain.warm_up();
     let mut follow_until: Option<Instant> = None;
     // A request held back because the owner was still talking.
@@ -107,6 +116,18 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
         let length = audio.as_ref().map_or(0.0, |a| a.len() as f32 / ears::RATE as f32);
         let began = Instant::now() - Duration::from_secs_f32(length);
         let heard = audio.and_then(|a| room.hear(&a));
+        if !widget::is_awake() {
+            // Asleep, nothing but the wake phrase counts, and nothing else is written down.
+            let Some(rest) = heard.as_deref().and_then(ears::strip_wake) else { continue };
+            widget::awake(true);
+            if rest.is_empty() {
+                log!("(woken)");
+                room.say("Hello there.");
+                follow_until = Some(Instant::now() + FOLLOW_UP);
+                widget::listen_for(FOLLOW_UP);
+                continue;
+            }
+        }
         let interrupted = room.interrupted.take();
 
         let mut request = match (held.take(), heard) {
@@ -114,7 +135,7 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
             (Some(first), None) => first,
             (None, None) => continue,
             (None, Some(text)) => {
-                // Talking over Power is talking to Power: no wake phrase needed.
+                // Talking over Dude is talking to Dude: no wake phrase needed.
                 let addressed = match &interrupted {
                     Some(said) => Some(ears::after_wake(&text).unwrap_or_else(|| ears::strip_echo(&text, said))),
                     None => ears::strip_wake(&text),
@@ -122,8 +143,10 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
                 match addressed {
                     Some(rest) => rest,
                     None if follow_until.is_some_and(|until| began < until) => text,
+                    // While the orb is up, sending it away needs no wake phrase.
+                    None if ears::farewell(&text).is_some() => text,
                     None => {
-                        log!("ignored (no \"hey Power\"): {text}");
+                        log!("ignored (no \"hey Dude\"): {text}");
                         continue;
                     }
                 }
@@ -148,10 +171,24 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
             continue;
         }
 
+        if let Some(quit) = ears::farewell(&request) {
+            log!("you> {request}");
+            captions::you(&request);
+            room.say("Goodbye.");
+            widget::awake(false);
+            follow_until = None;
+            if quit {
+                thread::sleep(Duration::from_millis(900)); // time to sink
+                return Ok(());
+            }
+            continue;
+        }
+
         if request.is_empty() {
             room.say("Yes?");
         } else if let Some(done) = {
             log!("you> {request}");
+            captions::you(&request);
             widget::set(State::Thinking);
             let done = brain.instant(&request, &mut room);
             widget::set(State::Idle);

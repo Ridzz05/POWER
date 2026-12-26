@@ -91,7 +91,7 @@ pub fn resample(input: &[f32], from: u32) -> Vec<f32> {
         .collect()
 }
 
-/// The request after "hey Power", or None when the wake phrase is not there.
+/// The request after "hello there" or "hey Dude", or None when the wake phrase is not there.
 pub fn strip_wake(text: &str) -> Option<String> {
     let mut words = text.split_whitespace();
     let mut next = || {
@@ -101,7 +101,9 @@ pub fn strip_wake(text: &str) -> Option<String> {
     };
     let greeting = next()?;
     let name = next()?;
-    if !matches!(greeting.as_str(), "hey" | "hi" | "hay" | "okay" | "ok") || name != "power" {
+    let hello = matches!(greeting.as_str(), "hello" | "hallo") && name == "there";
+    let dude = matches!(greeting.as_str(), "hey" | "hi" | "hay" | "okay" | "ok") && matches!(name.as_str(), "dude" | "dud");
+    if !hello && !dude {
         return None;
     }
     Some(words.collect::<Vec<_>>().join(" "))
@@ -126,7 +128,7 @@ pub enum Cut {
 pub fn cut_in(heard: &str, saying: &str) -> Option<Cut> {
     let (heard, saying) = (words(heard), words(saying));
     let mine = |w: &str| saying.iter().any(|s| s == w);
-    if !mine("power") && heard.windows(2).any(|p| p[0] == "hey" && p[1] == "power") {
+    if !mine("dude") && heard.windows(2).any(|p| p[0] == "hey" && p[1] == "dude") {
         return Some(Cut::Wake);
     }
     if heard.iter().any(|w| w == "stop") && !mine("stop") {
@@ -146,6 +148,17 @@ pub fn strip_echo(text: &str, saying: &str) -> String {
         .skip_while(|w| words(w).iter().all(|w| saying.contains(w)))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Said to send Dude away: Some(true) to quit altogether, Some(false) to sleep until "hello there".
+pub fn farewell(request: &str) -> Option<bool> {
+    let mut all = words(request);
+    all.pop_if(|w| w == "dude");
+    match all.join(" ").as_str() {
+        "goodbye" | "good bye" | "bye" | "bye bye" | "go to sleep" | "sleep" | "go away" | "turn off" => Some(false),
+        "shut yourself down" | "turn yourself off" | "quit dude" | "exit dude" => Some(true),
+        _ => None,
+    }
 }
 
 pub fn is_only_stop(request: &str) -> bool {
@@ -265,7 +278,7 @@ impl Ears {
             let Some(mic) = &self.mic else {
                 match open_mic() {
                     Ok(mic) => {
-                        println!("listening (say \"hey Power\")");
+                        println!("listening (say \"hello there\" or \"hey Dude\")");
                         self.mic = Some(mic);
                     }
                     Err(e) => {
@@ -407,12 +420,13 @@ impl Whisper {
         let child = Command::new(&exe)
             .arg("-m")
             .arg(self.dir.join(r"models\ggml-large-v3-turbo-q5_0.bin"))
-            .args(["-l", "en", "--host", "127.0.0.1", "--port", &PORT.to_string(), "--prompt", "Hey Power."])
+            .args(["-l", "en", "--host", "127.0.0.1", "--port", &PORT.to_string(), "--prompt", "Hello there. Hey Dude."])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
+        crate::system::tie(&child);
         self.server = Some(child);
         for _ in 0..120 {
             thread::sleep(Duration::from_millis(500));
@@ -474,9 +488,9 @@ mod tests {
 
     #[test]
     fn wake_phrase_is_required() {
-        assert_eq!(strip_wake("Hey, Power. Open Notepad."), Some("Open Notepad.".into()));
-        assert_eq!(strip_wake("Okay Power"), Some(String::new()));
-        for other in ["the power is out", "Power off the computer", "hey there", "hey powerful friend", ""] {
+        assert_eq!(strip_wake("Hey, Dude. Open Notepad."), Some("Open Notepad.".into()));
+        assert_eq!(strip_wake("Hello there."), Some(String::new()));
+        for other in ["the dude is out", "hello everyone", "hey there", "there you go", ""] {
             assert_eq!(strip_wake(other), None, "{other}");
         }
     }
@@ -507,10 +521,10 @@ mod tests {
     #[test]
     fn stop_interrupts_but_powers_own_words_do_not() {
         assert_eq!(cut_in("Stop.", "Your computer is fine."), Some(Cut::Stop));
-        assert_eq!(cut_in("is fine hey, Power", "Your computer is fine."), Some(Cut::Wake));
+        assert_eq!(cut_in("is fine hey, Dude", "Your computer is fine."), Some(Cut::Wake));
         assert_eq!(cut_in("the bus stop", "Turn left at the bus stop."), None);
         assert_eq!(cut_in("your computer is fine", "Your computer is fine."), None);
-        assert_eq!(after_wake("is fine. Hey Power, open Chrome."), Some("open Chrome.".into()));
+        assert_eq!(after_wake("is fine. Hey Dude, open Chrome."), Some("open Chrome.".into()));
         assert!(is_only_stop("Stop. Stop."));
         assert_eq!(cut_in("open google chrome instead", "Your computer is fine."), Some(Cut::Talk));
         assert_eq!(cut_in("your computers doing fine today", "Your computer is doing fine."), None);
@@ -532,5 +546,14 @@ mod tests {
     fn resampling_keeps_the_duration() {
         assert_eq!(resample(&vec![0.5; 48_000], 48_000).len(), 16_000);
         assert_eq!(resample(&vec![0.5; 44_100], 44_100).len(), 16_000);
+    }
+
+    #[test]
+    fn farewells_are_whole_sentences() {
+        assert_eq!(farewell("Goodbye, Dude."), Some(false));
+        assert_eq!(farewell("Go to sleep"), Some(false));
+        assert_eq!(farewell("Shut yourself down."), Some(true));
+        assert_eq!(farewell("shut down the computer"), None);
+        assert_eq!(farewell("say goodbye to him"), None);
     }
 }

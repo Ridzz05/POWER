@@ -1,4 +1,4 @@
-//! What was heard and done, on screen and in `power.log`.
+//! What was heard and done, on screen and in `dude.log`.
 
 use std::io::Write;
 
@@ -6,7 +6,7 @@ use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 
 pub fn line(text: &str) {
     println!("{text}");
-    let path = crate::config::root().join("power.log");
+    let path = crate::config::root().join("dude.log");
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let t = unsafe {
             let mut t = std::mem::zeroed();

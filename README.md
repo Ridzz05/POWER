@@ -1,25 +1,36 @@
-# Power
+# Dude
 
 A personal voice assistant for Windows, written in Rust, run from the terminal.
 
 ## Run
 1. Copy `.env.example` to `.env` and set `POWER_API_KEY` (zrouter.dev).
-2. `cargo run --release -- run`, then say "hey Power" and your request.
+2. `cargo run --release -- run`, then say "hey Dude" and your request.
 
-Follow-ups need no wake phrase for 30 seconds. If you carry on talking before Power has acted, it
+Follow-ups need no wake phrase for 30 seconds. If you carry on talking before Dude has acted, it
 joins both parts. Talk over it to cut it off. Simple commands
 ("scroll down", "open Chrome", "click ...", "search for ...") run at once without the model. It can
 look at the screen, click, type and press keys; screenshots go to the model provider. What happened
-is written to `power.log`. Running a command, or opening anything that can
-execute code, needs a spoken "yes". Drag the character to move it. Ctrl+C quits.
+is written to `dude.log`. Running a command, or opening anything that can
+execute code, needs a spoken "yes". Drag the orb to move it, scroll the mouse wheel over it to resize it, right-click
+it to change its colour; or say "make the orb smaller", "change your color to blue", "hide captions".
+What you say and what Dude answers appear word by word above the orb, in its colour. The choices are
+kept in `settings.json` (`size`, `colour` as a name or `#rrggbb`, `captions`). Ctrl+C quits.
 
 | Command | Does |
 |---------|------|
-| `power run` | Listen on the microphone |
-| `power chat` | Type requests |
-| `power ask <request>` | One request |
-| `power hear <file.wav>` | Treat a recording as the microphone (16-bit PCM) |
-| `power say <text>` | Speak a sentence, to check the voice |
+| `dude run` | Listen on the microphone |
+| `dude chat` | Type requests |
+| `dude ask <request>` | One request |
+| `dude hear <file.wav>` | Treat a recording as the microphone (16-bit PCM) |
+| `dude say <text>` | Speak a sentence, to check the voice |
+
+## Waking and sleeping
+`dude autostart on` installs a copy to `%LOCALAPPDATA%\dude` and starts it at logon, hidden and asleep.
+Say **"hello there"** and the orb surfaces. "Goodbye" or "go to sleep" sinks it until the next "hello there";
+"shut yourself down" or `dude stop` ends the program. `dude autostart off` removes it from logon.
+After a rebuild, run `dude stop` and `dude autostart on` again to update the installed copy.
+
+The settings in `.env` keep their `POWER_` names.
 
 ## Needs
 whisper.cpp (release `b5907`, CUDA 12.4) unpacked to `%LOCALAPPDATA%\power-whisper\bin`, and
@@ -27,7 +38,7 @@ whisper.cpp (release `b5907`, CUDA 12.4) unpacked to `%LOCALAPPDATA%\power-whisp
 
 The voice is [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (`alba`), run locally: the Windows
 release (v4.0.1) unpacked to a folder under `%LOCALAPPDATA%\power-voice\pocket`. The first run downloads
-the model from Hugging Face. Without it, Power uses the built-in Windows voice.
+the model from Hugging Face. Without it, Dude uses the built-in Windows voice.
 
 ## Backlog
 - Phone app and phone-to-PC link; waking a sleeping PC.

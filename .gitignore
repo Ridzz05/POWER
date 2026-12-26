@@ -1,3 +1,5 @@
 /target
 .env
+dude.log
 power.log
+settings.json

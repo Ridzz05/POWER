@@ -375,6 +375,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 
 [[package]]
+name = "dude"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "cpal",
+ "dotenvy",
+ "png",
+ "serde_json",
+ "sysinfo",
+ "tts",
+ "ureq",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "dunce"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1103,21 +1118,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661"
 dependencies = [
  "zerovec",
-]
-
-[[package]]
-name = "power"
-version = "0.1.0"
-dependencies = [
- "base64",
- "cpal",
- "dotenvy",
- "png",
- "serde_json",
- "sysinfo",
- "tts",
- "ureq",
- "windows-sys 0.101.0",
 ]
 
 [[package]]

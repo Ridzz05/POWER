@@ -1,4 +1,4 @@
-//! Power's voice: Pocket TTS ("alba") on this machine, streamed; Windows' voice when it cannot.
+//! Dude's voice: Pocket TTS ("alba") on this machine, streamed; Windows' voice when it cannot.
 
 use std::{
     collections::VecDeque,
@@ -17,7 +17,7 @@ use cpal::{
 };
 
 use crate::{
-    log,
+    captions, log,
     widget::{self, State},
 };
 
@@ -47,17 +47,21 @@ impl Voice {
 
     /// Speaks until done, or until `stop` says so. Returns true when it was cut off.
     pub fn say(&mut self, text: &str, mut stop: impl FnMut() -> bool) -> bool {
-        log!("power> {text}");
+        log!("dude> {text}");
         let before = widget::set(State::Speaking);
         let spoken = self.pocket.as_ref().and_then(|p| {
             p.play(text, &mut stop).map_err(|e| log!("local voice failed: {e}")).ok()
         });
         let cut = spoken.unwrap_or_else(|| self.say_windows(text, stop));
+        if !cut {
+            captions::spoken();
+        }
         widget::set(before);
         cut
     }
 
     fn say_windows(&mut self, text: &str, mut stop: impl FnMut() -> bool) -> bool {
+        captions::reply(text);
         let Some(tts) = &mut self.windows else { return false };
         if let Err(e) = tts.speak(text, true) {
             eprintln!("voice: {e}");
@@ -123,6 +127,7 @@ impl Pocket {
             .spawn()
             .map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
         let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(60))).build().into();
+        crate::system::tie(&server);
         let mut pocket = Self { server, agent };
         for _ in 0..120 {
             thread::sleep(Duration::from_millis(500));
@@ -145,8 +150,8 @@ impl Pocket {
         let asked = Instant::now();
         let clip = Arc::new(Mutex::new(Clip::default()));
         let _speaker = speaker(clip.clone())?;
-        let (agent, text, filled) = (self.agent.clone(), text.to_string(), clip.clone());
-        thread::spawn(move || fetch(&agent, &text, &filled));
+        let (agent, asked_for, filled) = (self.agent.clone(), text.to_string(), clip.clone());
+        thread::spawn(move || fetch(&agent, &asked_for, &filled));
         let mut waiting = true;
         loop {
             thread::sleep(Duration::from_millis(100));
@@ -154,6 +159,7 @@ impl Pocket {
                 let clip = clip.lock().unwrap();
                 if waiting && clip.started {
                     waiting = false;
+                    captions::reply(text);
                     log!("voice: first sound within {:.1} s", asked.elapsed().as_secs_f32());
                 }
                 if clip.done && clip.samples.is_empty() {
