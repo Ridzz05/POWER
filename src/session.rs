@@ -19,7 +19,7 @@ const AFTER_WAKE: Duration = Duration::from_millis(1500);
 /// How often to look for something to say unasked.
 const TICK: Duration = Duration::from_secs(1);
 /// A noisy room must not postpone an answer for ever.
-const MAX_JOINS: usize = 3;
+const MAX_JOINS: usize = 2;
 
 struct Room {
     ears: Ears,
@@ -82,7 +82,7 @@ impl Room {
 
 impl Host for Room {
     fn confirm(&mut self, question: &str) -> bool {
-        self.voice.say(&format!("{question} {}", lang::pick("Say yes or no.", "Ya atau tidak?")), || false);
+        self.voice.say(&format!("{question} {}", lang::say("Say yes or no.", "Ya atau tidak?", "请说“是”或者“不是”。")), || false);
         self.ears.flush();
         widget::set(State::Listening);
         let deadline = Instant::now() + Duration::from_secs(15);
@@ -137,7 +137,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
     loop {
         if held.is_none() {
             let mut news = reminders::due();
-            let language = lang::indonesian();
+            let language = lang::other();
             news.extend(reminders::low_battery(reminders::battery(), &mut battery_warned).map(|said| (said, language)));
             if !news.is_empty() {
                 // Asleep, it appears for this only.
@@ -225,7 +225,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
         if ears::is_farewell(&request) {
             log!("you> {request}");
             widget::heard(&request);
-            room.say(lang::pick("Goodbye, sir.", "Sampai nanti, Tuan."));
+            room.say(lang::say("Goodbye, sir.", "Sampai nanti, Tuan.", "再见，先生。"));
             widget::awake(false);
             brain.rest();
             room.voice.rest();
@@ -235,7 +235,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
 
         if request.is_empty() {
             widget::heard("");
-            room.say(lang::pick("Yes, sir?", "Ya, Tuan?"));
+            room.say(lang::say("Yes, sir?", "Ya, Tuan?", "先生，请讲。"));
         } else if let Some(done) = {
             log!("you> {request}");
             widget::heard(&request);
@@ -265,9 +265,10 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
                 }
                 Err(e) => {
                     log!("error: {e}");
-                    room.say(lang::pick(
+                    room.say(lang::say(
                         "My apologies, sir. I cannot reach the language model. Please try again.",
                         "Maaf, Tuan, model bahasanya tidak bisa saya hubungi. Coba sebentar lagi.",
+                        "抱歉，先生，我连接不上语言模型，请稍后再试。",
                     ));
                 }
             }

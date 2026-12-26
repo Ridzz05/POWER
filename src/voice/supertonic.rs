@@ -79,13 +79,14 @@ pub fn fill(tts: &OfflineTts, text: &str, clip: &Weak<SharedClip>) {
 }
 
 /// Sentences: each is heard while the next is still being made.
-fn parts(text: &str) -> Vec<&str> {
+pub fn parts(text: &str) -> Vec<&str> {
     let (mut parts, mut start) = (Vec::new(), 0);
     for (i, c) in text.char_indices() {
         let next = i + c.len_utf8();
         let ends = match c {
             '\n' => true,
             '.' | '!' | '?' => text[next..].starts_with(char::is_whitespace),
+            '。' | '！' | '？' | '；' => true,
             ',' | ';' | ':' => parts.is_empty() && i - start >= OPENING && text[next..].starts_with(' '),
             _ => false,
         };
@@ -113,6 +114,7 @@ mod tests {
         );
         assert_eq!(parts("Tombolnya:\n- Simpan\n- Batal"), ["Tombolnya:", "Simpan", "Batal"]);
         assert!(parts(" ... ").is_empty());
+        assert_eq!(parts("好的。已经打开了！"), ["好的。", "已经打开了！"]);
     }
 
     #[test]

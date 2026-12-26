@@ -49,9 +49,16 @@ impl Whisper {
         }
     }
 
-    /// What was said, and whether it was Indonesian. `detect`: it may be in either language.
+    /// What was said, and whether it was in the second language. `detect`: it may be in either language.
     pub fn transcribe(&mut self, samples: &[f32], detect: bool) -> Result<(String, bool), String> {
-        let language = if detect && lang::both() { "auto" } else { lang::pick("en", "id") };
+        let extra = if lang::chinese_enabled() { "zh" } else { "id" };
+        let language = if detect && lang::both() {
+            "auto"
+        } else if lang::other() {
+            extra
+        } else {
+            "en"
+        };
         self.request(samples, language).or_else(|e| {
             eprintln!("whisper: {e}; restarting it");
             self.launch()?;
@@ -76,20 +83,27 @@ impl Whisper {
             .send(&body[..])
             .and_then(|mut r| r.body_mut().read_json())
             .map_err(|e| e.to_string())?;
-        let mut indonesian = language == "id";
+        let mut other = language != "en" && language != "auto";
         if language == "auto" {
-            // Only two languages are spoken here; Malay and its neighbours are Indonesian misheard.
+            // Only two languages are spoken here; a neighbour of the second is that one misheard.
             let chance = |l: &str| reply["language_probabilities"][l].as_f64().unwrap_or(0.0);
-            let (id, en) = (["id", "ms", "jw", "su"].map(chance).iter().sum::<f64>(), chance("en"));
+            let chinese = lang::chinese_enabled();
+            let neighbours: &[&str] = if chinese { &["zh", "yue"] } else { &["id", "ms", "jw", "su"] };
+            let (second, en) = (neighbours.iter().map(|l| chance(l)).sum::<f64>(), chance("en"));
             // A name or a short, unclear sound can be either: it stays in the language being spoken.
-            indonesian = if lang::indonesian() { id * STAY > en } else { id > en * STAY };
-            let (name, code) = if indonesian { ("indonesian", "id") } else { ("english", "en") };
+            // Indonesian is kept once spoken; Mandarin is a fallback that has to be clear every time.
+            other = if lang::other() && !chinese { second * STAY > en } else { second > en * STAY };
+            let (name, code) = match (other, chinese) {
+                (true, true) => ("chinese", "zh"),
+                (true, false) => ("indonesian", "id"),
+                (false, _) => ("english", "en"),
+            };
             if reply["language"] != name {
                 return self.request(samples, code);
             }
         }
         let text = reply["text"].as_str().ok_or("no text in the answer")?;
-        Ok((text.split_whitespace().collect::<Vec<_>>().join(" "), indonesian))
+        Ok((text.split_whitespace().collect::<Vec<_>>().join(" "), other))
     }
 }
 

@@ -8,6 +8,8 @@ const FRAME: usize = 480; // 30 ms
 const PREROLL: usize = 13; // 0.4 s: the soft start of a word is under the threshold
 const END_SILENCE: usize = 20; // 0.6 s: a longer pause is handled by joining, not by waiting
 const MIN_VOICED: usize = 5;
+/// To drop an answer already being made takes more than a cough or a click: 0.45 s of voice.
+const TALKING_ON: usize = 15;
 const MAX_FRAMES: usize = 1000; // 30 s
 const NOISE_WINDOW: usize = 100; // 3 s: talking dips to the room's level more often than that
 
@@ -42,7 +44,7 @@ impl Segmenter {
 
     /// Speaking for long enough to be sure that it is speech.
     pub fn surely_speaking(&self) -> bool {
-        self.voiced >= MIN_VOICED && self.speaking()
+        self.voiced >= TALKING_ON && self.speaking()
     }
 
     pub fn push(&mut self, samples: &[f32], out: &mut VecDeque<Vec<f32>>) {

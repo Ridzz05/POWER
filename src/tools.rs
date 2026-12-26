@@ -108,10 +108,21 @@ pub fn refused() -> String {
 }
 
 pub fn is_yes(answer: &str) -> bool {
-    let words: String = answer.to_lowercase().chars().filter(|c| c.is_alphabetic() || *c == ' ').collect();
+    // Chinese punctuation separates, the rest is dropped: "yes," is "yes" and "好的，Power" is two words.
+    let words: String = answer
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| if c.is_alphabetic() || c == ' ' { Some(c) } else { (!c.is_ascii()).then_some(' ') })
+        .collect();
     matches!(
         words.split_whitespace().filter(|w| !matches!(*w, "power" | "please")).collect::<Vec<_>>().join(" ").as_str(),
-        "yes"
+        "是" | "是的"
+            | "好"
+            | "好的"
+            | "可以"
+            | "确认"
+            | "对"
+            | "yes"
             | "yes do it"
             | "yeah"
             | "yep"
@@ -208,6 +219,7 @@ mod tests {
         assert!(is_yes("Yes."));
         assert!(is_yes("Ya.") && is_yes("Iya, boleh.") && !is_yes("Ya jangan"));
         assert!(is_yes("yes, do it"));
+        assert!(is_yes("好的。") && is_yes("是的，Power") && !is_yes("不是") && !is_yes("不好"));
         assert!(is_yes("Yes please, Power."));
         for no in ["no", "yes no", "I said yesterday", "do not", ""] {
             assert!(!is_yes(no), "{no}");

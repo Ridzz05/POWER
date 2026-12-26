@@ -1,16 +1,38 @@
 //! What was said to Power, judged by its words: the wake phrase, "stop", a farewell, an unfinished sentence.
 
+use crate::lang;
+
 fn is_greeting(word: &str) -> bool {
     // "High" is what whisper makes of "hai".
-    matches!(word, "hey" | "hi" | "high" | "hay" | "okay" | "ok" | "hai" | "hei" | "halo" | "oke")
+    matches!(word, "hey" | "hi" | "high" | "hay" | "okay" | "ok" | "hai" | "hei" | "halo" | "oke" | "嘿" | "嗨" | "喂" | "你好" | "您好")
 }
 
 fn is_stop(word: &str) -> bool {
-    matches!(word, "stop" | "berhenti" | "diam" | "setop")
+    matches!(word, "stop" | "berhenti" | "diam" | "setop" | "停" | "停止" | "停下")
+}
+
+/// Chinese is written without spaces: "嘿，Power打开" needs them around "Power" to be read.
+fn spaced(text: &str) -> String {
+    if !lang::has_han(text) {
+        return text.into();
+    }
+    let mut out = String::new();
+    let mut before = ' ';
+    for c in text.chars() {
+        let c = if "，。！？、".contains(c) { ' ' } else { c };
+        let joined = lang::is_han(c) && before.is_ascii_alphanumeric() || c.is_ascii_alphanumeric() && lang::is_han(before);
+        if joined {
+            out.push(' ');
+        }
+        out.push(c);
+        before = c;
+    }
+    out
 }
 
 /// The request after "hey Power" or "hello there", or None when the wake phrase is not there.
 pub fn strip_wake(text: &str) -> Option<String> {
+    let text = spaced(text);
     let mut words = text.split_whitespace();
     let mut next = || words.next().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase());
     let greeting = next()?;
@@ -75,7 +97,13 @@ pub fn is_farewell(request: &str) -> bool {
     }
     matches!(
         all.join(" ").as_str(),
-        "goodbye"
+        "再见"
+            | "拜拜"
+            | "晚安"
+            | "睡觉"
+            | "去睡觉"
+            | "睡觉吧"
+            | "goodbye"
             | "good bye"
             | "bye"
             | "bye bye"
@@ -153,7 +181,7 @@ pub fn is_noise(text: &str) -> bool {
         return true;
     }
     // Noise is sometimes written as a stray character of another script.
-    if !t.chars().any(|c| c.is_ascii_alphanumeric()) {
+    if !t.chars().any(|c| c.is_ascii_alphanumeric() || lang::chinese_enabled() && lang::is_han(c)) {
         return true;
     }
     let bare: String = t.to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
@@ -166,6 +194,8 @@ pub fn is_noise(text: &str) -> bool {
             | "thank you for watching"
             | "terima kasih"
             | "terima kasih telah menonton"
+            | "谢谢观看"
+            | "谢谢大家"
     )
 }
 
@@ -236,5 +266,13 @@ mod tests {
         for done in ["open Chrome.", "what time is it?", ""] {
             assert!(!is_unfinished(done), "{done}");
         }
+    }
+
+    #[test]
+    fn mandarin_wakes_stops_and_says_goodbye() {
+        assert_eq!(strip_wake("嘿，Power，打开记事本。"), Some("打开记事本".into()));
+        assert_eq!(strip_wake("Hey Power打开记事本"), Some("打开记事本".into()));
+        assert!(is_farewell("再见，Power。") && !is_farewell("跟他说再见吧"));
+        assert!(is_only_stop("停！"));
     }
 }

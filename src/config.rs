@@ -30,8 +30,10 @@ impl Config {
         let get = |name: &str| {
             std::env::var(name).ok().filter(|v| !v.trim().is_empty()).ok_or(format!("{name} is missing in {}", file.display()))
         };
-        if get("POWER_LANGUAGE").is_ok_and(|l| l == "id") {
-            lang::speak_both();
+        match get("POWER_LANGUAGE").as_deref() {
+            Ok("id") => lang::speak_both(),
+            Ok("zh") => lang::speak_chinese_too(),
+            _ => {}
         }
         let model = get("POWER_MODEL")?;
         Ok(Self {

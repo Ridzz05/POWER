@@ -28,7 +28,8 @@ pub fn read() -> String {
 
 /// Review one utterance in the background; a failure only means nothing was learned.
 pub fn learn(agent: ureq::Agent, url: String, auth: String, model: String, said: String) {
-    if said.split_whitespace().count() < 4 {
+    // Chinese has no spaces, so its characters are counted instead.
+    if said.split_whitespace().count() < 4 && said.chars().filter(|c| crate::lang::is_han(*c)).count() < 6 {
         return; // "yes", "scroll down": nothing to learn
     }
     thread::spawn(move || {

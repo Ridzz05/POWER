@@ -59,7 +59,11 @@ impl Brain {
     pub fn ask(&mut self, text: &str, host: &mut dyn Host) -> Result<Option<String>, String> {
         let before = self.history.len();
         // Said with each request: after some turns in one language the model would stay in it.
-        let language = if lang::both() { lang::pick("\n(Reply in English.)", "\n(Jawab dalam bahasa Indonesia.)") } else { "" };
+        let language = if lang::both() {
+            lang::say("\n(Reply in English.)", "\n(Jawab dalam bahasa Indonesia.)", "\n(请用中文回答。)")
+        } else {
+            ""
+        };
         self.history.push(json!({"role": "user", "content": format!("{}{language}", lang::plain_times(text))}));
         // A small local model may make up what is on the screen or how the PC is doing. So it is told first.
         if let Some(name) = needed(text).filter(|_| self.client.local()) {
@@ -204,9 +208,10 @@ impl Brain {
             return reply;
         }
         log!("  (wrong language: {reply})");
-        let ask = lang::pick(
+        let ask = lang::say(
             "Say exactly that in English, and nothing else.",
             "Ucapkan persis itu dalam bahasa Indonesia, tanpa tambahan apa pun.",
+            "请把刚才的话原样用中文说一遍，不要添加别的内容。",
         );
         self.history.push(json!({"role": "user", "content": ask}));
         let again = self.complete(false);

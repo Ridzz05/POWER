@@ -173,7 +173,8 @@ impl Ears {
     /// Has the owner started talking again? Never for a recording: all of it is already there.
     pub fn resumed(&mut self) -> bool {
         self.poll();
-        self.live && (!self.ready.is_empty() || self.segmenter.surely_speaking())
+        // A finished utterance this short (with its lead-in and closing pause) is a blip, not more words.
+        self.live && (self.ready.iter().any(|u| u.len() > RATE as usize * 14 / 10) || self.segmenter.surely_speaking())
     }
 
     /// The last moments of audio, if anything in them is loud enough to be speech.

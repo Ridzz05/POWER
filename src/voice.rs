@@ -1,5 +1,6 @@
 //! Power's voice, made on this PC and streamed: Supertonic, else Pocket TTS, else Windows' own.
 
+mod melo;
 mod playback;
 mod pocket;
 mod supertonic;
@@ -10,7 +11,7 @@ use sherpa_onnx::OfflineTts;
 
 use self::{playback::play, pocket::Pocket};
 use crate::{
-    log,
+    lang, log,
     widget::{self, State},
 };
 
@@ -20,6 +21,8 @@ pub struct Voice {
     rested: bool,
     loading: Option<thread::JoinHandle<Result<OfflineTts, String>>>,
     pocket: Option<Pocket>,
+    // shortcut: stays loaded while asleep, about 200 MB; unload it like Supertonic if memory gets tight.
+    mandarin: Option<Arc<OfflineTts>>,
     windows: Option<tts::Tts>,
 }
 
@@ -38,7 +41,16 @@ impl Voice {
             }
             tts
         });
-        Self { supertonic, rested: false, loading: None, pocket, windows: windows.map_err(|e| eprintln!("no Windows voice: {e}")).ok() }
+        let mandarin =
+            lang::chinese_enabled().then(|| melo::load().map_err(|e| log!("no Mandarin voice: {e}")).ok().map(Arc::new)).flatten();
+        Self {
+            supertonic,
+            rested: false,
+            loading: None,
+            pocket,
+            mandarin,
+            windows: windows.map_err(|e| eprintln!("no Windows voice: {e}")).ok(),
+        }
     }
 
     /// Asleep: the voice model leaves the memory.
@@ -68,7 +80,16 @@ impl Voice {
         self.wake();
         self.ready();
         let before = widget::set(State::Speaking);
+        let mandarin = self.mandarin.as_ref().filter(|_| lang::has_han(text));
         let spoken = match (&self.supertonic, &self.pocket) {
+            _ if mandarin.is_some() => mandarin.map(|tts| {
+                let (tts, text, rate) = (tts.clone(), text.to_string(), f64::from(tts.sample_rate()));
+                play(&mut stop, rate, move |clip| {
+                    let weak = Arc::downgrade(&clip);
+                    drop(clip); // so that being cut off ends the work
+                    melo::fill(&tts, &text, &weak);
+                })
+            }),
             (Some(tts), _) => {
                 let (tts, text) = (tts.clone(), text.to_string());
                 Some(play(&mut stop, supertonic::RATE, move |clip| {

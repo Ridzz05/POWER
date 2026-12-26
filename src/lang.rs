@@ -1,31 +1,62 @@
-//! The language of the conversation: English, and Indonesian too when POWER_LANGUAGE is "id".
+//! The language of the conversation: English, and one more when POWER_LANGUAGE is "id" or "zh".
 
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 
-static BOTH: AtomicBool = AtomicBool::new(false);
-static INDONESIAN: AtomicBool = AtomicBool::new(false);
+const ID: u8 = 1;
+const ZH: u8 = 2;
+
+/// The second language, if any, and whether it is the one being spoken.
+static EXTRA: AtomicU8 = AtomicU8::new(0);
+static OTHER: AtomicBool = AtomicBool::new(false);
 
 /// Indonesian until English is heard.
 pub fn speak_both() {
-    BOTH.store(true, Relaxed);
-    INDONESIAN.store(true, Relaxed);
+    EXTRA.store(ID, Relaxed);
+    OTHER.store(true, Relaxed);
+}
+
+/// English until Mandarin is heard.
+pub fn speak_chinese_too() {
+    EXTRA.store(ZH, Relaxed);
 }
 
 pub fn both() -> bool {
-    BOTH.load(Relaxed)
+    EXTRA.load(Relaxed) != 0
+}
+
+pub fn chinese_enabled() -> bool {
+    EXTRA.load(Relaxed) == ZH
 }
 
 pub fn indonesian() -> bool {
-    INDONESIAN.load(Relaxed)
+    OTHER.load(Relaxed) && EXTRA.load(Relaxed) == ID
 }
 
-pub fn set(indonesian: bool) {
-    INDONESIAN.store(both() && indonesian, Relaxed);
+pub fn chinese() -> bool {
+    OTHER.load(Relaxed) && chinese_enabled()
+}
+
+/// Speaking the second language.
+pub fn other() -> bool {
+    OTHER.load(Relaxed)
+}
+
+pub fn set(other: bool) {
+    OTHER.store(both() && other, Relaxed);
+}
+
+pub fn is_han(c: char) -> bool {
+    matches!(c, '\u{3400}'..='\u{9fff}')
+}
+
+pub fn has_han(text: &str) -> bool {
+    text.chars().any(is_han)
 }
 
 /// Follow the owner's request. `sound`: what its sound was taken for, None when it was typed.
 pub fn follow(request: &str, sound: Option<bool>) {
-    set(language_of(request, sound, indonesian()));
+    // English comes first: only Chinese characters make it Mandarin, and only for that request.
+    set(if chinese_enabled() { has_han(request) } else { language_of(request, sound, indonesian()) });
 }
 
 /// The words decide; one stray word or the name of a website does not change the language, however it sounded.
@@ -40,6 +71,15 @@ fn language_of(request: &str, sound: Option<bool>, now: bool) -> bool {
         0 => sound.filter(|_| length >= 4).unwrap_or(now),
         one if sound.is_none_or(|s| s == (one > 0)) => one > 0,
         _ => now,
+    }
+}
+
+/// Like `pick`, for the few sentences that are also written in Mandarin.
+pub fn say<'a>(english: &'a str, indonesian: &'a str, mandarin: &'a str) -> &'a str {
+    if chinese() {
+        mandarin
+    } else {
+        pick(english, indonesian)
     }
 }
 
@@ -75,6 +115,12 @@ pub fn evidence(text: &str) -> i32 {
 
 /// Is this answer in the other language? Not when the owner asked about that language; quotations do not count.
 pub fn is_wrong(reply: &str, request: &str) -> bool {
+    if chinese_enabled() {
+        let asked = request.split("\n(").next().unwrap_or_default().to_lowercase();
+        let about = ["english", "chinese", "mandarin", "英语", "英文", "中文"].iter().any(|w| asked.contains(w));
+        let own: String = reply.split(['"', '“', '”']).step_by(2).collect::<Vec<_>>().join(" ");
+        return !about && !own.trim().is_empty() && has_han(&own) != chinese();
+    }
     let (other, sign) = if indonesian() { (["inggris", "english"], -1) } else { (["indonesia", "indonesian"], 1) };
     let request = request.split("\n(").next().unwrap_or_default().to_lowercase();
     let own: String = reply.split(['"', '“', '”']).step_by(2).collect::<Vec<_>>().join(" ");
@@ -288,6 +334,11 @@ mod tests {
         }
         assert!(evidence("I've opened the YouTube website for you, sir.") <= -2);
         assert!(evidence("Saya sudah klik playlist dengan gambar smile, Tuan.") >= 2);
+    }
+
+    #[test]
+    fn mandarin_is_told_by_its_characters() {
+        assert!(has_han("打开 YouTube") && !has_han("open YouTube, please"));
     }
 
     #[test]

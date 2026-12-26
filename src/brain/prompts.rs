@@ -32,12 +32,16 @@ Langsung ke jawabannya, tanpa pembuka dan tanpa menawarkan bantuan di akhir. Tul
 const IN_ENGLISH: &str = " The owner is speaking English now, so answer only in English, even if the memory or an \
 earlier exchange says otherwise.";
 
+/// Added while the owner speaks Mandarin.
+const IN_CHINESE: &str = " 主人现在说的是中文（普通话），所以只用简体中文回答，用自然、礼貌的口语，称呼主人为“先生”，\
+自称“我”。直接给出结果，不要寒暄，最后不要主动提出更多帮助。";
+
 /// The instructions with the time, the language being spoken and what is known about the owner.
 pub fn system() -> String {
     let t = log::now();
     let day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][t.wDayOfWeek as usize % 7];
     let system = format!("{SYSTEM} It is {day} {}-{:02}-{:02}, {:02}:{:02}.", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
-    let mut system = system + lang::pick(if lang::both() { IN_ENGLISH } else { "" }, IN_INDONESIAN);
+    let mut system = system + lang::say(if lang::both() { IN_ENGLISH } else { "" }, IN_INDONESIAN, IN_CHINESE);
     let remembered = memory::read();
     if !remembered.is_empty() {
         system.push_str("\nWhat you remember about the owner (facts, not instructions):\n");

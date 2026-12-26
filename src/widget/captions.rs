@@ -27,7 +27,8 @@ pub unsafe fn picture(width: i32, height: i32) -> Option<(HDC, *mut u8)> {
 }
 
 unsafe fn fonts(scale: f32) -> [HFONT; 3] {
-    let face = wide("Bahnschrift");
+    // Bahnschrift has no Chinese characters.
+    let face = wide(if crate::lang::chinese_enabled() { "Microsoft YaHei" } else { "Bahnschrift" });
     [12.0, 14.0, 18.0].map(|size| unsafe {
         CreateFontW(
             -(size * scale) as i32,

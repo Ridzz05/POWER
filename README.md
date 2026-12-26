@@ -38,7 +38,7 @@ Power uses the first voice it finds:
 | `POWER_API_KEY` | Key for that API; any value, such as `local`, for a model on this PC |
 | `POWER_MODEL` | Model name |
 | `POWER_VISION_MODEL` | Optional: a different model to read the screen |
-| `POWER_LANGUAGE` | Optional: `id` to use Indonesian as well as English |
+| `POWER_LANGUAGE` | Optional: `id` for Indonesian or `zh` for Mandarin, as well as English |
 | `POWER_SERVER` | Optional: the command that starts a model server on this PC |
 | `POWER_MIC` | Optional: part of a microphone's name, such as `AudioRelay`; else the Windows default |
 
@@ -78,6 +78,10 @@ The choice is kept in `settings.json`.
 Say "open your settings", or run `power settings`, for a page with sliders for the resting orb, the open orb
 and the caption text, the colours, and captions on or off. It listens on `127.0.0.1:8179` only, so no other
 machine can reach it, and needs a token made at each start.
+
+With `POWER_LANGUAGE=zh`, Power also understands Mandarin ("嘿 Power，打开记事本") and answers in the language you
+used. Its Mandarin voice is Melo: unpack `vits-melo-tts-zh_en` (sherpa-onnx release `tts-models`) to
+`%LOCALAPPDATA%\power-voice`. Say "停" to interrupt and "再见" to send it to sleep.
 
 ### Reminders and battery
 "Remind me at 7 pm to call the bank", "set a timer for ten minutes", "what reminders do I have?" and "cancel the
