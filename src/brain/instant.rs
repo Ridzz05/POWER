@@ -18,7 +18,7 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     }
     for tail in [
         " please", " for me", " again", " a bit", " a little", " more", " now", " dong", " ya", " sekarang", " lagi", " sedikit", " saja",
-        " power",
+        " power", " peter",
     ] {
         if let Some(rest) = text.strip_suffix(tail) {
             text = rest.to_string();

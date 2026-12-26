@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: "Peter" calls it too
+**Added:** a sentence that starts with "Peter" wakes Power, no "hey" needed (`ears/phrases.rs`). "Hey Power"
+and "hello there" work as before. Peter is also dropped from "yes", farewells and instant commands.
+**Ilham's side:** pull. Note that anyone saying a sentence starting with "Peter" wakes it.
+
 ## 2026-12-27, Ridzz05's agent: follow-up window can be set
 **Cause found:** Power "answering itself" was other talk in the room taken in the 30 s after a reply, not echo
 (on this laptop the mic array removes the speakers' sound).

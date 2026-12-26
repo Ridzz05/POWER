@@ -81,6 +81,8 @@ Say "open your settings", or run `power settings`, for a page with sliders for t
 and the caption text, the colours, and captions on or off. It listens on `127.0.0.1:8179` only, so no other
 machine can reach it, and needs a token made at each start.
 
+"Peter" also calls it, with or without "hey": "Peter, open YouTube".
+
 With `POWER_LANGUAGE=zh`, Power also understands Mandarin ("嘿 Power，打开记事本") and answers in the language you
 used. Its Mandarin voice is Melo: unpack `vits-melo-tts-zh_en` (sherpa-onnx release `tts-models`) to
 `%LOCALAPPDATA%\power-voice`. Say "停" to interrupt and "再见" to send it to sleep.
