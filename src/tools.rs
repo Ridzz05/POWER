@@ -81,9 +81,8 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         }
         "press_key" => {
             let key = arg("key");
-            // Enter in Claude's window runs whatever was typed there, so it counts as a terminal.
-            let runs = matches!(key.as_str(), "enter" | "paste") && screen::terminal_in_front()
-                || key == "enter" && screen::claude_in_front();
+            // Enter in Claude's window or a terminal workspace runs what is there, too.
+            let runs = matches!(key.as_str(), "enter" | "paste") && (screen::terminal_in_front() || screen::agent_in_front());
             if runs && !confirm(&format!("That can run commands. Should I press {key} there?")) {
                 Err("The owner did not say yes.".into())
             } else {

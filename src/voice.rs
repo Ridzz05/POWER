@@ -53,7 +53,9 @@ impl Voice {
             p.play(text, &mut stop).map_err(|e| log!("local voice failed: {e}")).ok()
         });
         let cut = spoken.unwrap_or_else(|| self.say_windows(text, stop));
-        if !cut {
+        if cut {
+            captions::cut();
+        } else {
             captions::spoken();
         }
         widget::set(before);
@@ -90,6 +92,11 @@ struct Clip {
     failed: Option<String>,
     started: bool,
     done: bool,
+    /// Samples received and played, to keep the captions in step.
+    received: usize,
+    played: usize,
+    /// The length of the reply, guessed from its text until all the audio is here.
+    guess: usize,
 }
 
 impl Clip {
@@ -99,6 +106,7 @@ impl Clip {
         for pair in self.bytes.drain(..whole).collect::<Vec<_>>().chunks(2) {
             self.samples.push_back(i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0);
             self.started = true;
+            self.received += 1;
         }
     }
 }
@@ -148,7 +156,8 @@ impl Pocket {
     /// True when cut off. An error means nothing was heard.
     fn play(&self, text: &str, stop: &mut impl FnMut() -> bool) -> Result<bool, String> {
         let asked = Instant::now();
-        let clip = Arc::new(Mutex::new(Clip::default()));
+        let guess = (text.chars().count() as f64 / 15.0 * RATE) as usize;
+        let clip = Arc::new(Mutex::new(Clip { guess, ..Clip::default() }));
         let _speaker = speaker(clip.clone())?;
         let (agent, asked_for, filled) = (self.agent.clone(), text.to_string(), clip.clone());
         thread::spawn(move || fetch(&agent, &asked_for, &filled));
@@ -236,6 +245,7 @@ where
                 for frame in data.chunks_mut(channels) {
                     while at >= 1.0 {
                         let Some(next) = clip.samples.pop_front() else { break };
+                        clip.played += 1;
                         (from, to, at) = (to, next, at - 1.0);
                     }
                     let mut sample = 0.0;
@@ -244,6 +254,10 @@ where
                         at += step;
                     }
                     frame.fill(T::from_sample(sample));
+                }
+                let whole = if clip.done { clip.received } else { clip.received.max(clip.guess) };
+                if whole > 0 {
+                    captions::progress(clip.played as f32 / whole as f32);
                 }
             },
             |e| {

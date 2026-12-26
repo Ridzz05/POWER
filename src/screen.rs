@@ -5,6 +5,10 @@ use std::ptr::null_mut;
 
 use base64::Engine;
 use windows_sys::Win32::{
+    Foundation::CloseHandle,
+    System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION},
+};
+use windows_sys::Win32::{
     Graphics::Gdi::*,
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
@@ -133,11 +137,35 @@ pub fn terminal_in_front() -> bool {
     ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "PseudoConsoleWindow"].contains(&class.as_str())
 }
 
-/// The Claude app or a claude.ai tab: what is sent there may be run on this PC.
-pub fn claude_in_front() -> bool {
+/// Claude (the app or a tab) or a terminal workspace: what is sent there may be run on this PC.
+pub fn agent_in_front() -> bool {
     let mut title = [0u16; 256];
-    let length = unsafe { GetWindowTextW(GetForegroundWindow(), title.as_mut_ptr(), title.len() as i32) };
-    String::from_utf16_lossy(&title[..length.max(0) as usize]).to_lowercase().contains("claude")
+    let mut path = [0u16; 512];
+    let (title, program) = unsafe {
+        let window = GetForegroundWindow();
+        let length = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
+        let mut id = 0;
+        GetWindowThreadProcessId(window, &mut id);
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id);
+        let mut size = path.len() as u32;
+        if process.is_null() || QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut size) == 0 {
+            size = 0;
+        }
+        if !process.is_null() {
+            CloseHandle(process);
+        }
+        (
+            String::from_utf16_lossy(&title[..length.max(0) as usize]),
+            String::from_utf16_lossy(&path[..size as usize]),
+        )
+    };
+    runs_commands(&title, &program)
+}
+
+fn runs_commands(title: &str, program: &str) -> bool {
+    let name = program.rsplit('\\').next().unwrap_or_default().to_lowercase();
+    title.to_lowercase().contains("claude")
+        || matches!(name.as_str(), "tern.exe" | "claude.exe" | "windowsterminal.exe" | "wezterm-gui.exe" | "alacritty.exe" | "warp.exe")
 }
 
 /// Clicking these may send, delete or spend something.
@@ -150,6 +178,13 @@ pub fn is_risky(target: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn places_that_run_what_is_sent() {
+        assert!(runs_commands("Default", r"C:\Apps\Tern\tern.exe"));
+        assert!(runs_commands("Claude", r"C:\x\chrome.exe"));
+        assert!(!runs_commands("YouTube", r"C:\x\chrome.exe"));
+    }
 
     #[test]
     fn sending_and_deleting_are_risky() {

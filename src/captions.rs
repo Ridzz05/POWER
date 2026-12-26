@@ -2,7 +2,10 @@
 
 use std::{
     ptr::{null, null_mut},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        Mutex,
+    },
     time::{Duration, Instant},
 };
 
@@ -41,11 +44,42 @@ pub fn you(text: &str) {
     words.reply.clear();
 }
 
+/// How far through the reply the audio is, in thousandths; NOT_KNOWN to go by the clock.
+static PLAYED: AtomicU32 = AtomicU32::new(NOT_KNOWN);
+const NOT_KNOWN: u32 = u32::MAX;
+
+/// Told by the speaker as it plays. No lock: it is called from the audio thread.
+pub fn progress(fraction: f32) {
+    PLAYED.store((fraction.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
+}
+
+/// Cut off: keep only the words that were reached.
+pub fn cut() {
+    let mut words = WORDS.lock().unwrap();
+    words.reply = revealed(&words.reply, budget(&words.reply, words.reply_since));
+    words.reply_since = None;
+}
+
+/// A word takes its letters' time, and the voice rests at punctuation.
+fn weight(word: &str) -> usize {
+    word.chars().count() + 1 + if word.ends_with(['.', ',', '!', '?', ':', ';']) { 5 } else { 0 }
+}
+
+/// How much of the reply the voice has reached.
+fn budget(reply: &str, since: Option<Instant>) -> usize {
+    let Some(since) = since else { return usize::MAX };
+    match PLAYED.load(Ordering::Relaxed) {
+        NOT_KNOWN => (since.elapsed().as_secs_f32() * SPOKEN) as usize,
+        played => reply.split_whitespace().map(weight).sum::<usize>() * played as usize / 1000,
+    }
+}
+
 /// The voice has started on this.
 pub fn reply(text: &str) {
     let mut words = WORDS.lock().unwrap();
     words.reply = text.to_string();
     words.reply_since = Some(Instant::now());
+    PLAYED.store(NOT_KNOWN, Ordering::Relaxed);
 }
 
 /// The voice reached the end: nothing is left to hold back.
@@ -53,16 +87,15 @@ pub fn spoken() {
     WORDS.lock().unwrap().reply_since = None;
 }
 
-/// The words begun after `seconds`, and only the latest of them.
-fn revealed(text: &str, since: Option<Instant>, speed: f32) -> String {
-    let budget = since.map_or(usize::MAX, |s| (s.elapsed().as_secs_f32() * speed) as usize);
+/// The words begun within `budget`, and only the latest of them.
+fn revealed(text: &str, budget: usize) -> String {
     let mut shown: Vec<&str> = Vec::new();
     let mut used = 0;
     for word in text.split_whitespace() {
         if used > budget {
             break;
         }
-        used += word.chars().count() + 1;
+        used += weight(word);
         shown.push(word);
     }
     let mut length = 0;
@@ -113,8 +146,9 @@ impl Captions {
     pub unsafe fn tick(&mut self, orb: RECT, up: f32, enabled: bool, busy: bool, accent: [f32; 3]) -> bool {
         let (you, reply, appearing) = {
             let words = WORDS.lock().unwrap();
-            let you = revealed(&words.you, words.you_since, HEARD);
-            let reply = revealed(&words.reply, words.reply_since, SPOKEN);
+            let heard = words.you_since.map_or(usize::MAX, |s| (s.elapsed().as_secs_f32() * HEARD) as usize);
+            let you = revealed(&words.you, heard);
+            let reply = revealed(&words.reply, budget(&words.reply, words.reply_since));
             let whole = |shown: &str, all: &str| all.split_whitespace().last().is_none_or(|w| shown.ends_with(w));
             let appearing = !whole(&you, &words.you) || !whole(&reply, &words.reply);
             (you, reply, appearing)
@@ -275,13 +309,17 @@ mod tests {
     #[test]
     fn words_appear_one_after_another_and_scroll() {
         let text = "one two three four five";
-        assert_eq!(revealed(text, Some(Instant::now()), SPOKEN), "one");
-        let later = Instant::now() - Duration::from_millis(600);
-        assert_eq!(revealed(text, Some(later), SPOKEN), "one two three");
-        assert_eq!(revealed(text, None, SPOKEN), text);
-        let long = revealed(&"word ".repeat(100), None, SPOKEN);
+        assert_eq!(revealed(text, 0), "one");
+        assert_eq!(revealed(text, 9), "one two three");
+        assert_eq!(revealed(text, usize::MAX), text);
+        // Halfway through the audio is halfway through the words, and a cut keeps only those.
+        reply(text);
+        progress(0.5);
+        cut();
+        assert_eq!(WORDS.lock().unwrap().reply, "one two three");
+        let long = revealed(&"word ".repeat(100), usize::MAX);
         assert!(long.starts_with("… word") && long.chars().count() <= LONGEST + 2);
-        assert_eq!(revealed("", None, SPOKEN), "");
+        assert_eq!(revealed("", usize::MAX), "");
     }
 
     /// Also writes a sample to `%TEMP%\dude-captions.png`, over black and over white.

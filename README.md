@@ -28,7 +28,7 @@ While Dude looks at the screen or clicks, its orb and captions are hidden, so it
 
 ## What needs a "yes"
 Installed apps and web pages open straight away. Dude asks first before: running a command; opening a
-terminal or a file that can run; typing or pressing Enter in a terminal; pressing Enter in a Claude
+terminal or a file that can run; typing or pressing Enter in a terminal; pressing Enter or pasting in a Claude or Tern
 window; and clicking things that send, delete or spend.
 
 ## Waking and sleeping
