@@ -28,9 +28,9 @@ speaks, with captions, the time and the PC's load; clicks then pass through it.
 
 ## What needs a "yes"
 Installed apps and web pages open straight away. Power asks first before: running a command; opening a
-terminal or a file that can run; typing in a terminal; pressing Enter there, in a Claude window or,
-unless you asked for it, anywhere but the address bar (it may send a message); and clicking things that
-send, delete or spend.
+terminal or a file that can run; typing in a terminal; pressing Enter or pasting there or in a Claude or
+Tern window; pressing Enter anywhere else but the address bar, unless you asked for it (it may send a
+message); and clicking things that send, delete or spend.
 
 ## Waking and sleeping
 `power autostart on` installs a copy to `%LOCALAPPDATA%\power` and starts it at logon, hidden and asleep.
