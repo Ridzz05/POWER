@@ -71,7 +71,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
     let arg = |key: &str| args[key].as_str().unwrap_or_default().trim().to_string();
     let result = match name {
         "open" => {
-            let target = arg("target");
+            let target = web_address(&arg("target"));
             if needs_confirmation(&target) && !confirm(&if lang::indonesian() {
                 format!("Boleh saya buka {target}? Ini bisa menjalankan program.")
             } else {
@@ -224,6 +224,15 @@ fn needs_confirmation(target: &str) -> bool {
         Some(e) => !safe.contains(&e),
         None => !(apps.contains(&t.as_str()) || Path::new(&expand(&t)).is_dir()),
     }
+}
+
+/// "youtube.com" is a website, though Windows would take it for a program.
+fn web_address(target: &str) -> String {
+    let host = target.split('/').next().unwrap_or_default().to_lowercase();
+    let known = ["com", "id", "org", "net", "io", "dev", "ai", "co", "tv", "app", "edu", "gov"];
+    let is_web = host.rsplit_once('.').is_some_and(|(name, end)| !name.is_empty() && known.contains(&end))
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'));
+    if is_web { format!("https://{target}") } else { target.into() }
 }
 
 fn expand(path: &str) -> String {
@@ -389,6 +398,15 @@ mod tests {
         assert!(is_yes("Yes please, Power."));
         for no in ["no", "yes no", "I said yesterday", "do not", ""] {
             assert!(!is_yes(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_bare_web_address_is_a_website() {
+        assert_eq!(web_address("youtube.com"), "https://youtube.com");
+        assert_eq!(web_address("www.tokopedia.co.id/cart"), "https://www.tokopedia.co.id/cart");
+        for other in ["notepad", "report.pdf", r"C:\tools\format.com", "https://x.com", "setup.exe", r"..\run.com", ".com"] {
+            assert_eq!(web_address(other), other);
         }
     }
 

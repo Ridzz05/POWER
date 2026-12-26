@@ -59,7 +59,8 @@ pub trait Host {
 pub struct Brain {
     config: Config,
     agent: ureq::Agent,
-    server: Option<RefCell<Child>>,
+    /// The model server on this PC, if one is configured. Not running while Power sleeps.
+    server: RefCell<Option<Child>>,
     history: Vec<Value>,
     /// What was typed since the last Enter, and whether it went into the browser's address bar.
     typed: String,
@@ -73,16 +74,41 @@ impl Brain {
             .timeout_global(Some(TIMEOUT))
             .build()
             .into();
-        let server = config.server.as_deref().map(serve).transpose()?;
-        Ok(Self { config, agent, server, history: Vec::new(), typed: String::new(), address_bar: false })
+        Ok(Self { config, agent, server: RefCell::new(None), history: Vec::new(), typed: String::new(), address_bar: false })
+    }
+
+    /// Is the model on this PC?
+    fn local(&self) -> bool {
+        self.config.server.is_some()
+    }
+
+    /// Start the model server, unless it is running or there is none.
+    fn start(&self) -> Result<(), String> {
+        let running = self.server.borrow().is_some();
+        if let (Some(line), false) = (&self.config.server, running) {
+            self.server.replace(Some(serve(line)?));
+        }
+        Ok(())
+    }
+
+    /// Asleep: the model leaves the memory of the PC and of its graphics card.
+    pub fn rest(&self) {
+        if let Some(mut server) = self.server.take() {
+            let _ = server.kill();
+            let _ = server.wait();
+        }
     }
 
     /// A model server on this PC refuses requests until its model is loaded.
     fn wait_for_server(&self) -> Result<(), String> {
-        let Some(server) = &self.server else { return Ok(()) };
+        if !self.local() {
+            return Ok(());
+        }
+        self.start()?;
         let started = Instant::now();
         while self.agent.get(&format!("{}/health", self.config.api_base)).call().is_err() {
-            if !matches!(server.borrow_mut().try_wait(), Ok(None)) {
+            if self.server.borrow_mut().as_mut().is_none_or(|s| !matches!(s.try_wait(), Ok(None))) {
+                self.server.take();
                 return Err("the model server stopped; check POWER_SERVER in .env".into());
             }
             if started.elapsed() > TIMEOUT {
@@ -93,14 +119,23 @@ impl Brain {
         Ok(())
     }
 
-    /// Wake the router in the background: its first answer is by far the slowest.
+    /// Load the model, or wake the router, in the background: the first answer is by far the slowest.
     pub fn warm_up(&self) {
+        if let Err(e) = self.start() {
+            log!("error: {e}");
+        }
+        let health = self.local().then(|| format!("{}/health", self.config.api_base));
         let agent = self.agent.clone();
         let url = format!("{}/chat/completions", self.config.api_base);
         let auth = format!("Bearer {}", self.config.api_key);
-        let body = json!({"model": self.config.model, "max_tokens": 1, "thinking": {"type": "disabled"},
-                          "messages": [{"role": "user", "content": "hi"}]});
+        // The tools and the instructions are most of every request, and a local server keeps what it has read.
+        let body = json!({"model": self.config.model, "max_tokens": 1, "thinking": {"type": "disabled"}, "tools": tools::specs(),
+                          "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "hi"}]});
         thread::spawn(move || {
+            let started = Instant::now();
+            while health.as_ref().is_some_and(|url| agent.get(url).call().is_err()) && started.elapsed() < TIMEOUT {
+                thread::sleep(Duration::from_millis(250));
+            }
             let _ = agent.post(&url).header("Authorization", &auth).send_json(&body);
         });
     }
@@ -113,7 +148,7 @@ impl Brain {
         let language = if lang::both() { lang::pick("\n(Reply in English.)", "\n(Jawab dalam bahasa Indonesia.)") } else { "" };
         self.history.push(json!({"role": "user", "content": format!("{}{language}", lang::plain_times(text))}));
         // A small local model may make up what is on the screen or how the PC is doing. So it is told first.
-        if let Some(name) = self.server.as_ref().and_then(|_| needed(text)) {
+        if let Some(name) = needed(text).filter(|_| self.local()) {
             let args = if name == "look" { json!({"question": text}) } else { json!({}) };
             let seen = self.tool(name, &args, true, host);
             self.history.push(json!({"role": "assistant", "content": "", "tool_calls": [
@@ -197,9 +232,9 @@ impl Brain {
 
     fn look(&self, question: &str) -> Result<String, String> {
         // A small model overlooks whole windows. Only for one on this PC: titles tell more than the picture does.
-        let open = match self.server {
-            Some(_) => format!("\nWindows open now, the front one first, from Windows itself: {}", json!(screen::windows())),
-            None => String::new(),
+        let open = match self.local() {
+            true => format!("\nWindows open now, the front one first, from Windows itself: {}", json!(screen::windows())),
+            false => String::new(),
         };
         self.see(format!(
             "This is the owner's screen. First check what is really visible, then answer briefly in plain {}: {question}\n\
@@ -217,7 +252,7 @@ impl Brain {
             return Err(tools::refused());
         }
         // A small local model finds boxes better than points, and names a wrong one unless asked whether it matches.
-        let answer = self.see(if self.server.is_some() {
+        let answer = self.see(if self.local() {
             format!(
                 "Locate {target} on this screen. Ignore any terminal window showing an assistant's log. Reply with only JSON \
                  {{\"seen\":\"what is really there, or nothing\",\"match\":true or false,\"bbox_2d\":[x1,y1,x2,y2]}} \
@@ -243,11 +278,19 @@ impl Brain {
 
     fn converse(&mut self, host: &mut dyn Host) -> Result<Option<String>, String> {
         let begun = self.history.iter().rposition(|m| m["role"] == "user").unwrap_or_default();
+        let mut done: Vec<(String, Value)> = Vec::new();
         for round in 0..MAX_ROUNDS {
             let mut message = self.complete(false)?;
             // A small model may promise a reminder and not set it.
             if promises_reminder(&self.history[begun..], message["content"].as_str().unwrap_or_default()) {
                 message = self.complete(true)?;
+                if message["tool_calls"].as_array().is_none_or(Vec::is_empty) {
+                    // Better than a promise that nothing will keep.
+                    message = json!({"role": "assistant", "content": lang::pick(
+                        "I could not do that, sir. Please say the reminder once more, with the time.",
+                        "Maaf, Tuan, itu belum berhasil. Tolong sebutkan lagi pengingatnya, beserta waktunya.",
+                    )});
+                }
             }
             // Only before the first action: a half-done request is not thrown away.
             if round == 0 && host.abandon() {
@@ -273,7 +316,16 @@ impl Brain {
                     let mut said = self.history.iter().rev().filter(|m| m["role"] == "user").filter_map(|m| m["content"].as_str());
                     reminders::correct_day(&mut args, said.next().unwrap_or_default(), said.next().unwrap_or_default());
                 }
-                let result = self.tool(name, &args, false, host);
+                // Without a check the local model repeats a click that changed nothing until it runs out of steps.
+                let repeated = matches!(name, "click" | "open" | "web_search") && done.iter().filter(|d| d.0 == name && d.1 == args).count() >= 2;
+                done.push((name.to_string(), args.clone()));
+                let result = if repeated {
+                    "Failed: done twice already and it did not help. Try something else, or tell the owner that it did not work.".into()
+                } else if name == "remind" && !self.may_remind() {
+                    "Failed: the owner asked for no reminder. Just answer what they said.".into()
+                } else {
+                    self.tool(name, &args, false, host)
+                };
                 if matches!(name, "open" | "web_search") && !result.starts_with("Failed") {
                     thread::sleep(LOAD_TIME);
                 }
@@ -309,6 +361,12 @@ impl Brain {
         again.filter(|a| !a.is_empty() && !lang::is_wrong(a, &request)).unwrap_or(reply)
     }
 
+    /// "Selamat malam" is a greeting, not a reminder for tonight. The last two requests, as the time may come second.
+    fn may_remind(&self) -> bool {
+        let said = self.history.iter().rev().filter(|m| m["role"] == "user").take(2).filter_map(|m| m["content"].as_str());
+        said.into_iter().any(|text| asks_for_reminder(text.split("\n(").next().unwrap_or_default()))
+    }
+
     /// `remind`: one of the reminder tools must be used.
     fn complete(&self, remind: bool) -> Result<Value, String> {
         let t = log::now();
@@ -321,7 +379,12 @@ impl Brain {
             system.push_str(&remembered);
         }
         let mut messages = vec![json!({"role": "system", "content": system})];
-        messages.extend(self.history.iter().cloned());
+        // Earlier small talk leads the local model to promise in words what only a tool can do.
+        // The time may have come in a second request, so the last two stay.
+        let from = if remind { self.history.iter().rposition(|m| m["role"] == "user").map_or(0, |last| {
+            self.history[..last].iter().rposition(|m| m["role"] == "user").unwrap_or(last)
+        }) } else { 0 };
+        messages.extend(self.history[from..].iter().cloned());
         // Thinking off: it more than doubled the wait for simple commands.
         let mut body = json!({"model": self.config.model, "messages": messages, "tools": tools::specs(),
                               "thinking": {"type": "disabled"}});
@@ -329,6 +392,8 @@ impl Brain {
             // Made to choose among all the tools, the local model never stops writing.
             body["tools"].as_array_mut().unwrap().retain(|t| t["function"]["name"].as_str().is_some_and(|n| n.contains("remind")));
             body["tool_choice"] = json!("required");
+            let request = body["messages"].as_array_mut().unwrap().last_mut().unwrap();
+            request["content"] = json!(format!("{}\n(Call the tool now, without any text.)", request["content"].as_str().unwrap_or_default()));
             body["max_tokens"] = json!(200);
         }
         self.post(body)
@@ -338,7 +403,7 @@ impl Brain {
     fn post(&self, body: Value) -> Result<Value, String> {
         self.wait_for_server()?;
         // A server on this PC answers one request at a time: a second would only make both slower.
-        let hedge_after = if self.server.is_some() { TIMEOUT } else { HEDGE_AFTER };
+        let hedge_after = if self.local() { TIMEOUT } else { HEDGE_AFTER };
         let url = format!("{}/chat/completions", self.config.api_base);
         let auth = format!("Bearer {}", self.config.api_key);
         let (answer, answers) = mpsc::channel();
@@ -405,6 +470,13 @@ fn promises_reminder(exchange: &[Value], reply: &str) -> bool {
     !acted && about(&reply) && !reply.trim_end().ends_with('?') && (about(&request) || timed)
 }
 
+fn asks_for_reminder(request: &str) -> bool {
+    let request = request.to_lowercase();
+    request.contains(|c: char| c.is_ascii_digit())
+        || ["ingat", "timer", "alarm", "bangunkan", "kabari", "tahu", "menit", "detik", "jam ", "nanti", "besok", "lusa", "remind", "wake me",
+            "tell me", "let me know", "minute", "hour", "second", "tomorrow", "tonight"].iter().any(|w| request.contains(w))
+}
+
 /// The last request may ask for two things.
 fn has_more(history: &[Value]) -> bool {
     let request = history.iter().rfind(|m| m["role"] == "user").and_then(|m| m["content"].as_str()).unwrap_or_default().to_lowercase();
@@ -447,14 +519,12 @@ fn undo(history: &mut Vec<Value>, before: usize) {
 
 impl Drop for Brain {
     fn drop(&mut self) {
-        if let Some(server) = &mut self.server {
-            let _ = server.get_mut().kill();
-        }
+        self.rest();
     }
 }
 
 // shortcut: the program's own path cannot contain a space; split it properly if one ever does.
-fn serve(line: &str) -> Result<RefCell<Child>, String> {
+fn serve(line: &str) -> Result<Child, String> {
     let (exe, args) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
     let child = Command::new(exe)
         .raw_arg(args)
@@ -464,7 +534,7 @@ fn serve(line: &str) -> Result<RefCell<Child>, String> {
         .spawn()
         .map_err(|e| format!("cannot start {exe}: {e}"))?;
     system::tie(&child);
-    Ok(RefCell::new(child))
+    Ok(child)
 }
 
 /// Drop the oldest turns, cutting only before a user message so tool calls keep their results.
@@ -488,6 +558,12 @@ mod tests {
         assert!(!promises_reminder(&[asked("Ingatkan saya beli susu.")], "Jam berapa saya ingatkan, Tuan?"));
         assert!(!promises_reminder(&[asked("Terima kasih.")], "Sama-sama, nanti saya ingatkan."));
         assert!(!promises_reminder(&[asked("Timer 5 menit."), json!({"role": "tool", "content": "Set."})], "Timernya sudah menyala."));
+    }
+
+    #[test]
+    fn a_greeting_is_not_a_reminder() {
+        assert!(!asks_for_reminder("Selamat. malam") && !asks_for_reminder("Good evening."));
+        assert!(asks_for_reminder("Ingatkan saya beli susu") && asks_for_reminder("Pukul 8") && asks_for_reminder("Wake me up at six"));
     }
 
     #[test]

@@ -44,7 +44,11 @@ fn run() -> Result<(), String> {
         Some("run") => system::only_one()?,
         _ => {}
     }
+    let asleep = args.iter().any(|a| a == "--asleep");
     let mut brain = brain::Brain::new(config::Config::load()?)?;
+    if matches!(args.first().map(String::as_str), Some("run" | "hear" | "chat")) && !asleep {
+        brain.warm_up(); // while the voice and the ears are loading
+    }
     match args.first().map(String::as_str) {
         Some("ask") => println!("{}", answer(&mut brain, &args[1..].join(" "))?),
         Some("chat") => loop {
@@ -57,7 +61,7 @@ fn run() -> Result<(), String> {
                 Err(e) => eprintln!("error: {e}"),
             }
         },
-        Some("run") => session::run(&mut brain, ears::Ears::microphone(), args.iter().any(|a| a == "--asleep"))?,
+        Some("run") => session::run(&mut brain, ears::Ears::microphone(), asleep)?,
         Some("say") => {
             let text = args[1..].join(" ");
             lang::follow(&text, None);

@@ -1,6 +1,9 @@
 //! Draws the hologram: circuit traces on turning spheres, as light on a transparent picture.
 
-use std::f32::consts::{PI, TAU};
+use std::{
+    f32::consts::{PI, TAU},
+    sync::LazyLock,
+};
 
 /// How the hologram behaves; the window eases from one to the next.
 #[derive(Clone, Copy)]
@@ -186,6 +189,28 @@ impl Hologram {
     }
 }
 
+/// A curve worked out once: an exponential for every pixel of every frame took a third of a processor core.
+struct Curve {
+    values: Vec<f32>,
+    per_step: f32,
+}
+
+impl Curve {
+    fn new(end: f32, f: fn(f32) -> f32) -> Self {
+        let steps = 2048;
+        Self { values: (0..=steps).map(|i| f(i as f32 * end / steps as f32)).collect(), per_step: steps as f32 / end }
+    }
+
+    fn at(&self, x: f32) -> f32 {
+        self.values[((x * self.per_step + 0.5) as usize).min(self.values.len() - 1)]
+    }
+}
+
+/// By the square of the distance from a line, and from the middle of a glow.
+static LINE: LazyLock<Curve> = LazyLock::new(|| Curve::new(16.0, |d2| (-d2 * 1.8).exp() + 0.10 * (-d2 * 0.35).exp()));
+static GLOW: LazyLock<Curve> = LazyLock::new(|| Curve::new(4.84, |d2| (-d2 * 1.4).exp() * (1.0 - d2.sqrt() / 2.2)));
+static SHADE: LazyLock<Curve> = LazyLock::new(|| Curve::new(8.0, |light| 1.0 - (-light).exp()));
+
 impl Light<'_> {
     fn add(&mut self, x: i32, y: i32, power: f32) {
         if x >= 0 && y >= 0 && (x as usize) < self.width && (y as usize) < self.height {
@@ -202,6 +227,7 @@ impl Light<'_> {
         // Slanted lines cross more of each row, so distances shrink by this much.
         let slant = length / dx.hypot(dy).max(1.0);
         let reach = (width * 3.0).ceil() as i32;
+        let curve = &*LINE;
         for i in 0..steps {
             let t = (i as f32 + 0.5) / steps as f32;
             let (x, y) = (a.0 + dx * t, a.1 + dy * t);
@@ -209,7 +235,7 @@ impl Light<'_> {
             let base = cross.floor() as i32;
             for off in -reach..=reach {
                 let d = ((base + off) as f32 + 0.5 - cross) * slant / width;
-                let p = power * ((-d * d * 1.8).exp() + 0.10 * (-d * d * 0.35).exp());
+                let p = power * curve.at(d * d);
                 let (main, cross) = (main.floor() as i32, base + off);
                 if steep { self.add(cross, main, p) } else { self.add(main, cross, p) }
             }
@@ -219,11 +245,13 @@ impl Light<'_> {
     pub fn glow(&mut self, centre: (f32, f32), size: f32, power: f32) {
         let reach = (size * 2.2).ceil() as i32;
         let (cx, cy) = (centre.0.floor() as i32, centre.1.floor() as i32);
+        let curve = &*GLOW;
         for y in cy - reach..=cy + reach {
             for x in cx - reach..=cx + reach {
-                let d = (x as f32 + 0.5 - centre.0).hypot(y as f32 + 0.5 - centre.1) / size;
-                if d < 2.2 {
-                    self.add(x, y, power * (-d * d * 1.4).exp() * (1.0 - d / 2.2));
+                let (dx, dy) = ((x as f32 + 0.5 - centre.0) / size, (y as f32 + 0.5 - centre.1) / size);
+                let d2 = dx * dx + dy * dy;
+                if d2 < 4.84 {
+                    self.add(x, y, power * curve.at(d2));
                 }
             }
         }
@@ -232,7 +260,10 @@ impl Light<'_> {
 
 /// Premultiplied BGRA for some light over a dark backing: deep orange, then gold, then near white.
 pub fn colour(light: f32, backing: f32) -> [u8; 4] {
-    let t = 1.0 - (-light).exp();
+    if light == 0.0 && backing == 0.0 {
+        return [0; 4];
+    }
+    let t = SHADE.at(light);
     let green = t * (0.36 + 0.54 * t);
     let blue = t * (0.04 + 0.66 * t * t);
     [blue, green, t, t.max(backing)].map(|c| (c * 255.0) as u8)

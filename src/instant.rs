@@ -15,10 +15,13 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         text = rest.to_string();
     }
     for tail in [" please", " for me", " again", " a bit", " a little", " more", " now",
-        " dong", " ya", " sekarang", " lagi", " sedikit", " saja"] {
+        " dong", " ya", " sekarang", " lagi", " sedikit", " saja", " power"] {
         if let Some(rest) = text.strip_suffix(tail) {
             text = rest.to_string();
         }
+    }
+    if let Some(what) = ["bukakan saya ", "bukakan ", "buka website ", "buka situs "].iter().find_map(|lead| text.strip_prefix(lead)) {
+        text = format!("buka {}", what.trim_start_matches("website ").trim_start_matches("situs "));
     }
     let scroll = |d: &str| Some(("scroll", json!({"direction": d})));
     let key = |k: &str| Some(("press_key", json!({"key": k})));
@@ -99,6 +102,9 @@ mod tests {
         assert_eq!(parse("Tolong gulir ke bawah lagi, ya.").unwrap().1["direction"], "down");
         assert_eq!(parse("Klik tombol Subscribe").unwrap().1["target"], "tombol Subscribe");
         assert!(parse("Buka YouTube dan cari kucing lucu").unwrap().1["target"].as_str().unwrap().ends_with("=kucing%20lucu"));
+        for text in ["Bukakan saya YouTube Power.", "Bukakan saya website YouTube.", "Buka situs YouTube"] {
+            assert_eq!(parse(text).unwrap().1["target"], "https://www.youtube.com", "{text}");
+        }
         assert_eq!(parse("Search for SpongeBob movies").unwrap().1["query"], "SpongeBob movies");
     }
 

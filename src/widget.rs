@@ -265,6 +265,7 @@ unsafe fn window() {
         let mut mood = Mood { spin: 0.0, pulse: 0.0, bright: 0.0, gather: 0.5 };
         let (mut open, mut level, mut present) = (0.0f32, 0.0f32, 0.0f32);
         let mut light = vec![0.0f32; (stride * rows) as usize];
+        let mut sides = Vec::new();
         let mut system = sysinfo::System::new().ok();
         let (mut vitals, mut vitals_at) = (String::new(), None::<Instant>);
         let mut last = Instant::now();
@@ -347,20 +348,21 @@ unsafe fn window() {
             // A dark backing keeps thin light readable over a white page.
             let bottom = (text_top + text.end) as f32 + 18.0 * scale;
             let out = std::slice::from_raw_parts_mut(bits, (stride * rows * 4) as usize);
+            // Fades out over 24 px at the edges of the captions.
+            let soft = |inside: f32| {
+                let t = (inside / (24.0 * scale)).clamp(0.0, 1.0);
+                t * t * (3.0 - 2.0 * t)
+            };
+            sides.clear();
+            sides.extend((0..width).map(|x| 0.78 * shown * soft((x as f32).min(width as f32 - x as f32))));
             for y in 0..height {
+                let fy = y as f32;
+                let edge = soft((fy - text_top as f32 + 24.0 * scale).min(bottom - fy));
                 for x in 0..width {
-                    let away = (x as f32 - centre.0).hypot(y as f32 - centre.1) / (radius * 1.36);
-                    let mut backing = 0.8 * (1.0 - away * away * away).max(0.0);
-                    if shown > 0.0 {
-                        // Fades out over 24 px at the edges of the captions.
-                        let (fx, fy) = (x as f32, y as f32);
-                        let soft = |inside: f32| {
-                            let t = (inside / (24.0 * scale)).clamp(0.0, 1.0);
-                            t * t * (3.0 - 2.0 * t)
-                        };
-                        let edge = soft(fx.min(width as f32 - fx)) * soft((fy - text_top as f32 + 24.0 * scale).min(bottom - fy));
-                        backing = backing.max(0.78 * edge * shown);
-                    }
+                    let (dx, dy) = ((x as f32 - centre.0) / (radius * 1.36), (fy - centre.1) / (radius * 1.36));
+                    let away2 = dx * dx + dy * dy;
+                    let round = if away2 < 1.0 { 0.8 * (1.0 - away2 * away2.sqrt()) } else { 0.0 };
+                    let backing = round.max(edge * sides[x as usize]);
                     let to = ((y * stride + x) * 4) as usize;
                     out[to..to + 4].copy_from_slice(&colour(used[(y * width + x) as usize], backing));
                 }
@@ -369,7 +371,9 @@ unsafe fn window() {
             let (corner, origin) = (POINT { x: at.left, y: at.top }, POINT { x: 0, y: 0 });
             let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (present * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
             UpdateLayeredWindow(hwnd, null_mut(), &corner, &size, dc, &origin, 0, &blend, ULW_ALPHA);
-            thread::sleep(Duration::from_millis(33).saturating_sub(last.elapsed()));
+            // Small and idle it only turns slowly: half the frames look the same.
+            let resting = open == 0.0 && goal == 0.0 && level < 0.02;
+            thread::sleep(Duration::from_millis(if resting { 66 } else { 33 }).saturating_sub(last.elapsed()));
         }
     }
 }

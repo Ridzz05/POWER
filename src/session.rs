@@ -125,8 +125,9 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
     let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true, indonesian: false };
     widget::show();
     widget::awake(!asleep);
-    brain.warm_up();
-    if !asleep {
+    if asleep {
+        room.voice.rest();
+    } else {
         room.say(&greeting());
     }
     let mut follow_until: Option<Instant> = None;
@@ -151,7 +152,9 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
                 }
                 lang::set(language);
                 widget::awake(awake);
-                if awake {
+                if !awake {
+                    room.voice.rest();
+                } else {
                     follow_until = Some(Instant::now() + FOLLOW_UP);
                     widget::listen_for(FOLLOW_UP);
                 }
@@ -175,6 +178,8 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
                 continue;
             }
             widget::awake(true);
+            brain.warm_up();
+            room.voice.wake();
             log!("(woken)");
         }
         let interrupted = room.interrupted.take();
@@ -228,6 +233,8 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
             widget::heard(&request);
             room.say(lang::pick("Goodbye, sir.", "Sampai nanti, Tuan."));
             widget::awake(false);
+            brain.rest();
+            room.voice.rest();
             follow_until = None;
             continue;
         }

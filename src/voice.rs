@@ -30,6 +30,9 @@ const HEADER: usize = 44; // of the WAV it streams
 
 pub struct Voice {
     supertonic: Option<Arc<OfflineTts>>,
+    /// Supertonic was unloaded, and what is loading it again.
+    rested: bool,
+    loading: Option<thread::JoinHandle<Result<OfflineTts, String>>>,
     pocket: Option<Pocket>,
     windows: Option<tts::Tts>,
 }
@@ -49,13 +52,35 @@ impl Voice {
             }
             tts
         });
-        Self { supertonic, pocket, windows: windows.map_err(|e| eprintln!("no Windows voice: {e}")).ok() }
+        Self { supertonic, rested: false, loading: None, pocket, windows: windows.map_err(|e| eprintln!("no Windows voice: {e}")).ok() }
+    }
+
+    /// Asleep: the voice model leaves the memory.
+    pub fn rest(&mut self) {
+        self.ready();
+        self.rested = self.supertonic.take().is_some();
+    }
+
+    /// Load it again in the background; whoever speaks first waits for it.
+    pub fn wake(&mut self) {
+        if std::mem::take(&mut self.rested) {
+            self.loading = Some(thread::spawn(supertonic::load));
+        }
+    }
+
+    fn ready(&mut self) {
+        if let Some(loading) = self.loading.take() {
+            let loaded = loading.join().unwrap_or_else(|_| Err("it stopped while loading".into()));
+            self.supertonic = loaded.map_err(|e| log!("no Supertonic voice: {e}")).ok().map(Arc::new);
+        }
     }
 
     /// Speaks until done, or until `stop` says so. Returns true when it was cut off.
     pub fn say(&mut self, text: &str, mut stop: impl FnMut() -> bool) -> bool {
         log!("power> {text}");
         widget::saying(text);
+        self.wake();
+        self.ready();
         let before = widget::set(State::Speaking);
         let spoken = match (&self.supertonic, &self.pocket) {
             (Some(tts), _) => {

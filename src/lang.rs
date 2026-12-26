@@ -49,13 +49,14 @@ pub fn pick<'a>(english: &'a str, indonesian: &'a str) -> &'a str {
 
 /// Common words counted: above zero it is Indonesian, below zero English.
 pub fn evidence(text: &str) -> i32 {
-    const INDONESIAN: [&str; 95] = [
+    const INDONESIAN: [&str; 103] = [
         "ada", "adalah", "akan", "aku", "anda", "apa", "apakah", "bagaimana", "bahasa", "baik", "batalkan", "belum", "benar", "berapa", "bisa", "buatkan",
         "buka", "bukakan", "bukan", "cari", "carikan", "coba", "dan", "dari", "dengan", "di", "gulir", "hapus", "hari", "ingat", "ingatkan", "ini", "itu", "jam",
         "jangan", "kalau", "kamu", "kasih", "ke", "kenapa", "ketik", "klik", "lagi", "lagu", "layar", "lihat", "maaf", "malam", "mana", "matikan",
         "menurutmu", "nanti", "pagi", "pakai", "pasang", "pengingat", "putar", "saja", "saya", "sekarang", "selalu", "selamat", "semua", "siang", "siapa",
         "sore", "sudah", "telah", "terima", "tidak", "tolong", "tuan", "tuliskan", "tutup", "untuk", "ya", "yang", "karena", "atau",
         "dalam", "pada", "juga", "sangat", "oleh", "seperti", "lebih", "dapat", "memiliki", "sekitar", "siap", "terbuka", "kota", "menit", "bahwa", "mau",
+        "masuk", "lanjut", "lanjutkan", "ganti", "cek", "lagunya", "tutupkan", "cukup",
     ];
     const ENGLISH: [&str; 67] = [
         "a", "about", "all", "am", "an", "and", "any", "are", "be", "been", "can", "cancel", "close", "do", "for", "from", "good", "has", "have", "how",
@@ -258,6 +259,7 @@ mod tests {
             ("Website YouTube", Some(EN), ID, ID),
             ("Putar lagu The Sound of Silence", Some(ID), ID, ID),
             ("Hmm.", Some(EN), ID, ID),
+            ("Masuk. Pass it.", Some(EN), ID, ID),
             ("Aku lagi capek", None, EN, ID),
             ("Terima kasih", Some(ID), EN, ID),
             // And the other way round.

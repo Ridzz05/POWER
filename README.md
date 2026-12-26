@@ -43,7 +43,7 @@ Power uses the first voice it finds:
 
 ### Running the model locally
 Set `POWER_SERVER` to a `llama-server` command, as shown in `.env.example`, and point `POWER_API_BASE` at its
-port. Power starts the server and stops it on exit. Reading the screen needs the model's `--mmproj` file.
+port. Power starts the server, stops it while asleep to free the memory, and stops it on exit. Reading the screen needs the model's `--mmproj` file.
 This setup has been tested with Qwen3.5 4B (Q4_K_M) on a 6 GB GPU, which speech recognition shares.
 
 ## Usage
