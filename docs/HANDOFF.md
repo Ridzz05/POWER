@@ -7,7 +7,8 @@ voice (was 0.15 s), and at most 2 joins (was 3).
 (`src/voice/melo.rs`). English stays first; only clear Mandarin is answered in Mandarin.
 `lang` now holds one second language (`id` or `zh`): `lang::other()`, `lang::say(en, id, zh)`.
 **Ilham's side:** pull, `power stop`, `power autostart on`. Nothing else unless you want Mandarin.
-**Not tested:** Mandarin end to end (voice still downloading here); the new talking threshold in real use.
+**Tested:** synthetic Mandarin is transcribed, answered in Mandarin and loads the Melo voice.
+**Not tested:** a person speaking Mandarin; the new talking threshold in real use.
 
 ## 2026-12-27, Ridzz05's agent: steady noise kept recordings open for 30 s
 **Fixed:** `ears/segmenter.rs` raises its noise floor to the quietest level of the last 3 s, so a fan or hiss
