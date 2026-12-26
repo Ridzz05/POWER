@@ -53,6 +53,9 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         return look(c);
     }
     match text.as_str() {
+        "open settings" | "open your settings" | "open power settings" | "buka pengaturan" | "buka pengaturanmu" => {
+            Some(("open_settings", json!({})))
+        }
         "bigger orb" | "perbesar orb" | "perbesar orbnya" => look("bigger"),
         "smaller orb" | "perkecil orb" | "perkecil orbnya" => look("smaller"),
         "scroll down"
@@ -142,6 +145,8 @@ mod tests {
     #[test]
     fn simple_commands_skip_the_model() {
         assert_eq!(parse("No, just scroll down again.").unwrap().1["direction"], "down");
+        assert_eq!(parse("Open your settings.").unwrap().0, "open_settings");
+        assert!(parse("open windows settings").is_none());
         assert_eq!(parse("Change color to blue.").unwrap().1["change"], "blue");
         assert_eq!(parse("Make the orb smaller").unwrap().1["change"], "smaller");
         assert_eq!(parse("Ganti warna jadi merah").unwrap().1["change"], "red");

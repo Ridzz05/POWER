@@ -1,5 +1,15 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: settings page on localhost
+**Added:** `src/panel.rs` + `src/panel.html`, served by `power run` on `127.0.0.1:8179` with a per-start token
+(`%LOCALAPPDATA%\power\panel.token`). Opened by `power settings` or "open your settings".
+**Changed:** settings moved to `src/widget/settings.rs`; `zoom` became `idle` and `open` (old files still read),
+plus `text` and `captions`. `widget::Text::new` lost its scale argument; `Text::fit` sets it.
+Defaults are unchanged (100%), so the hologram looks as before until someone moves a slider.
+New windows-sys feature: `Win32_Security_Cryptography`.
+**Ilham's side:** pull, then `power stop` and `power autostart on` to update the installed copy.
+**Not tested:** the sizes judged by eye on the desktop; a second display or other DPI scaling.
+
 ## 2026-12-27, Ridzz05's agent: orb colour and size
 **Changed:** the orb's colour and size can be chosen by voice (`appearance` tool and instant commands),
 kept in `settings.json`. `hologram::colour` takes a tint; gold, the default, looks exactly as before.

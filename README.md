@@ -74,6 +74,10 @@ captions, the time and the PC's load, and clicks pass through it.
 Say "change color to blue" (gold, blue, red, green, purple or white) or "make the orb smaller" or "bigger".
 The choice is kept in `settings.json`.
 
+Say "open your settings", or run `power settings`, for a page with sliders for the resting orb, the open orb
+and the caption text, the colours, and captions on or off. It listens on `127.0.0.1:8179` only, so no other
+machine can reach it, and needs a token made at each start.
+
 ### Reminders and battery
 "Remind me at 7 pm to call the bank", "set a timer for ten minutes", "what reminders do I have?" and "cancel the
 timer" all work, as do their Indonesian equivalents ("ingatkan saya besok jam 7 pagi untuk rapat"). Power

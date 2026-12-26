@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power: settings</title>
+<style>
+  :root { --accent: #ffb43c; --ink: #d9dde0; --dim: #737c83; --line: #232a30; --back: #080a0c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--back); color: var(--ink); font: 15px/1.5 Bahnschrift, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 24px 48px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0 40px; }
+  header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+  h1 { font-size: 18px; font-weight: 400; letter-spacing: .32em; margin: 0; }
+  #state { color: var(--dim); font: 12px Consolas, monospace; }
+  #state.bad { color: #ff7a6b; }
+  figure { margin: 24px 0 0; }
+  svg { width: 100%; height: auto; display: block; }
+  figcaption { color: var(--dim); font-size: 13px; margin-top: 8px; }
+  form { margin-top: 24px; }
+  fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; padding: 14px 0 6px; }
+  legend { color: var(--dim); padding: 0 10px 0 0; font-size: 13px; }
+  label.row { display: grid; grid-template-columns: 1fr auto; row-gap: 6px; margin-bottom: 14px; }
+  output { font-family: Consolas, monospace; color: var(--accent); }
+  input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 0; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatches label { cursor: pointer; }
+  .swatches input { position: absolute; opacity: 0; }
+  .swatches span { display: block; padding: 5px 12px 5px 10px; border: 1px solid var(--line); border-left: 3px solid var(--swatch); text-transform: capitalize; }
+  .swatches input:checked + span { border-color: var(--swatch); color: #fff; }
+  input:focus-visible + span, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); padding: 8px 16px; cursor: pointer; margin: 6px 8px 0 0; }
+  button:hover { border-color: var(--accent); }
+  .ring { transform-origin: 0 0; animation: turn 40s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>POWER</h1><span id="state" role="status">connecting…</span></header>
+
+  <figure>
+    <svg viewBox="0 0 640 560" aria-hidden="true">
+      <g id="scale" fill="none" stroke="var(--line)"></g>
+      <g id="resting" transform="translate(96 462)"></g>
+      <g id="opened" transform="translate(390 200)"></g>
+    </svg>
+    <figcaption>Left: resting. Right: open, with captions. Drawn to the same scale as each other.</figcaption>
+  </figure>
+
+  <form id="form">
+    <fieldset>
+      <legend>Size</legend>
+      <label class="row"><span>Resting orb</span><output id="idle-out"></output><input type="range" name="idle" step="5"></label>
+      <label class="row"><span>Open orb</span><output id="open-out"></output><input type="range" name="open" step="5"></label>
+      <label class="row"><span>Caption text</span><output id="text-out"></output><input type="range" name="text" step="5"></label>
+    </fieldset>
+    <fieldset>
+      <legend>Colour</legend>
+      <div class="swatches" id="colours"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Captions</legend>
+      <label><input type="checkbox" name="captions"> Show what was said</label>
+    </fieldset>
+    <button type="button" id="preview">Show on the desktop</button>
+    <button type="button" id="reset">Reset sizes</button>
+  </form>
+</main>
+<script>
+const SWATCH = { gold: "#ffb43c", blue: "#3aa0ff", red: "#ff4a3a", green: "#34d072", purple: "#a866ff", white: "#c9d3e0" };
+const token = location.hash.slice(1) || sessionStorage.getItem("token") || "";
+if (token) sessionStorage.setItem("token", token);
+history.replaceState(null, "", "/");
+
+const form = document.getElementById("form");
+const state = document.getElementById("state");
+let look = null;
+
+async function call(path, body) {
+  try {
+    const reply = await fetch(path, { method: body ? "POST" : "GET", headers: { "X-Power-Token": token }, body: body && JSON.stringify(body) });
+    if (!reply.ok) throw new Error(reply.status === 403 ? "expired: say “open your settings” again" : "error " + reply.status);
+    show(await reply.json());
+    say("saved on this PC", false);
+  } catch (error) {
+    say(error instanceof TypeError ? "Power is not running" : error.message, true);
+  }
+}
+
+function say(text, bad) { state.textContent = text; state.classList.toggle("bad", bad); }
+
+function show(next) {
+  if (!look) build(next);
+  look = next;
+  for (const name of ["idle", "open", "text"]) {
+    const input = form.elements[name];
+    if (document.activeElement !== input) input.value = look[name];
+    document.getElementById(name + "-out").textContent = input.value + "%";
+  }
+  form.elements.captions.checked = look.captions;
+  for (const radio of form.querySelectorAll("[name=colour]")) radio.checked = radio.value === look.colour;
+  document.documentElement.style.setProperty("--accent", SWATCH[look.colour]);
+  draw();
+}
+
+function build(first) {
+  for (const name of ["idle", "open", "text"]) {
+    const [low, high] = first.limits[name === "text" ? "text" : "orb"];
+    Object.assign(form.elements[name], { min: low, max: high });
+  }
+  document.getElementById("colours").innerHTML = first.colours.map(c =>
+    `<label><input type="radio" name="colour" value="${c}"><span style="--swatch:${SWATCH[c]}">${c}</span></label>`).join("");
+}
+
+// A dial: rings, ticks and spokes in the chosen colour.
+function orb(radius) {
+  let ticks = "";
+  for (let i = 0; i < 72; i++) {
+    const a = i * Math.PI / 36, out = i % 6 ? 1.06 : 1.14;
+    ticks += `M${Math.cos(a) * radius} ${Math.sin(a) * radius}L${Math.cos(a) * radius * out} ${Math.sin(a) * radius * out}`;
+  }
+  return `<g fill="none" stroke="var(--accent)">
+    <g class="ring"><path d="${ticks}" opacity=".55"/><circle r="${radius * .78}" stroke-dasharray="${radius * .9} ${radius * .25}"/></g>
+    <ellipse rx="${radius * .72}" ry="${radius * .26}" opacity=".8"/>
+    <circle r="${radius}" opacity=".35"/><circle r="${radius * .2}" stroke-width="2"/>
+    <circle r="${radius * .06}" fill="var(--accent)" stroke="none"/></g>`;
+}
+
+function draw() {
+  // The desktop sizes at 100 % scaling: a 120 px resting orb, a 330 px open one, 380 px of captions.
+  const idle = 120 * .36 * look.idle / 100, open = 330 * .36 * look.open / 100;
+  document.getElementById("resting").innerHTML = orb(idle);
+  let words = "";
+  if (look.captions) {
+    const size = look.text / 100, top = open * 1.45;
+    words = `<g text-anchor="middle" font-family="Bahnschrift, Segoe UI" fill="var(--accent)">
+      <text y="${top}" font-size="${12 * size}" opacity=".6">SPEAKING</text>
+      <text y="${top + 22 * size}" font-size="${14 * size}" opacity=".75">What time is it?</text>
+      <text y="${top + 46 * size}" font-size="${18 * size}">It is almost three, sir.</text></g>`;
+  }
+  document.getElementById("opened").innerHTML = orb(open) + words;
+}
+
+// The faint measuring grid behind.
+let grid = "";
+for (let x = 0; x <= 640; x += 20) grid += `M${x} 552v${x % 100 ? 4 : 8}`;
+for (let y = 0; y <= 560; y += 20) grid += `M8 ${y}h${y % 100 ? 4 : 8}`;
+document.getElementById("scale").innerHTML = `<path d="${grid}"/><path d="M8 560H640M8 0V560"/>`;
+
+form.addEventListener("input", event => {
+  const input = event.target;
+  const value = input.type === "checkbox" ? input.checked : input.type === "range" ? Number(input.value) : input.value;
+  call("/settings", { [input.name]: value });
+});
+form.addEventListener("submit", event => event.preventDefault());
+document.getElementById("preview").onclick = () => call("/preview", {});
+document.getElementById("reset").onclick = () => call("/settings", { idle: 100, open: 100, text: 100 });
+
+call("/settings");
+// Voice commands change the look too.
+setInterval(() => { if (!document.hidden) call("/settings"); }, 3000);
+</script>
+</body>
+</html>

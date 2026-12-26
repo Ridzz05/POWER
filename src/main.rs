@@ -6,6 +6,7 @@ mod ears;
 mod lang;
 mod log;
 mod memory;
+mod panel;
 mod reminders;
 mod screen;
 mod session;
@@ -33,6 +34,7 @@ fn run() -> Result<(), String> {
     let command = args.first().map(String::as_str);
     match command {
         Some("stop") => return system::stop(),
+        Some("settings") => return panel::open(),
         Some("autostart") => {
             return match args.get(1).map(String::as_str) {
                 Some("on") => system::autostart(true),
@@ -41,7 +43,10 @@ fn run() -> Result<(), String> {
             }
         }
         // Before the model server starts: a second one would take the memory of the first.
-        Some("run") => system::only_one()?,
+        Some("run") => {
+            system::only_one()?;
+            panel::serve();
+        }
         _ => {}
     }
     let asleep = args.iter().any(|a| a == "--asleep");
@@ -72,7 +77,9 @@ fn run() -> Result<(), String> {
             let path = args.get(1).ok_or("usage: power hear <file.wav>")?;
             session::run(&mut brain, ears::Ears::file(Path::new(path))?, false)?
         }
-        _ => println!("usage: power run [--asleep] | stop | autostart on|off | chat | ask <request> | hear <file.wav> | say <text>"),
+        _ => println!(
+            "usage: power run [--asleep] | settings | stop | autostart on|off | chat | ask <request> | hear <file.wav> | say <text>"
+        ),
     }
     Ok(())
 }

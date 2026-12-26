@@ -3,6 +3,7 @@
 
 mod captions;
 mod hologram;
+mod settings;
 
 use std::{
     ptr::{null, null_mut},
@@ -21,12 +22,15 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 
-pub use self::hologram::TINTS;
 use self::{
     captions::{picture, Text},
     hologram::{colour, Hologram, Light, Mood},
 };
-use crate::{config, log, system::wide};
+pub use self::{
+    hologram::TINTS,
+    settings::{adjust, apply, look, Look, ORB_RANGE, TEXT_RANGE},
+};
+use crate::{log, system::wide};
 
 #[derive(Clone, Copy)]
 pub enum State {
@@ -43,13 +47,8 @@ const SMALL: f32 = 120.0;
 const WIDE: f32 = 380.0;
 const TALL: f32 = 520.0;
 const ORB: f32 = 330.0;
-// How big the orb may be, in percent. The captions keep their size.
-const SMALLEST: u8 = 60;
-const LARGEST: u8 = 140;
-
-/// The owner's choice of colour (an index into TINTS) and size, kept in `settings.json`.
-static TINT: AtomicU8 = AtomicU8::new(0);
-static ZOOM: AtomicU8 = AtomicU8::new(100);
+/// Until when the settings page wants the hologram shown, open.
+static PREVIEW_UNTIL: AtomicU64 = AtomicU64::new(0);
 
 static STATE: AtomicU8 = AtomicU8::new(0);
 static LISTEN_UNTIL: AtomicU64 = AtomicU64::new(0);
@@ -122,40 +121,13 @@ pub fn unseen<T>(work: impl FnOnce() -> T) -> T {
     result
 }
 
-fn restore(text: &str) {
-    let file: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
-    let tint = TINTS.iter().position(|t| file["colour"].as_str() == Some(t.0)).unwrap_or(0);
-    TINT.store(tint as u8, Ordering::Relaxed);
-    let zoom = file["zoom"].as_u64().unwrap_or(100).clamp(SMALLEST.into(), LARGEST.into());
-    ZOOM.store(zoom as u8, Ordering::Relaxed);
-}
-
-/// "bigger", "smaller" or the name of a colour.
-fn change(to: &str) -> Result<(), String> {
-    let zoom = ZOOM.load(Ordering::Relaxed);
-    match to {
-        "bigger" => ZOOM.store((zoom + 20).min(LARGEST), Ordering::Relaxed),
-        "smaller" => ZOOM.store((zoom - 20).max(SMALLEST), Ordering::Relaxed),
-        name => {
-            let tint = TINTS.iter().position(|t| t.0 == name).ok_or(format!("I cannot make the orb {name}."))?;
-            TINT.store(tint as u8, Ordering::Relaxed);
-        }
-    }
-    Ok(())
-}
-
-/// Change the look and remember it.
-pub fn adjust(to: &str) -> Result<(), String> {
-    change(&to.trim().to_lowercase())?;
-    let file = serde_json::json!({"colour": TINTS[TINT.load(Ordering::Relaxed) as usize].0, "zoom": ZOOM.load(Ordering::Relaxed)});
-    if let Err(e) = std::fs::write(config::root().join("settings.json"), format!("{file:#}\n")) {
-        log!("error: settings not saved: {e}");
-    }
-    Ok(())
+/// Show the hologram open for a moment, awake or not, to judge its size.
+pub fn preview() {
+    PREVIEW_UNTIL.store(millis() + 4000, Ordering::Relaxed);
 }
 
 pub fn show() {
-    restore(&std::fs::read_to_string(config::root().join("settings.json")).unwrap_or_default());
+    settings::restore();
     thread::spawn(|| unsafe { window() });
 }
 
@@ -171,10 +143,16 @@ fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
+/// The resting orb, the open orb and the text, as shares of their designed sizes.
+fn shares(look: Look) -> (f32, f32, f32) {
+    (look.idle as f32 / 100.0, look.open as f32 / 100.0, look.text as f32 / 100.0)
+}
+
 /// Where the window goes: from the corner spot (`home`) to the open size, kept on the screen.
-fn place(home: POINT, area: RECT, scale: f32, zoom: f32, open: f32) -> RECT {
-    let small = SMALL * zoom * scale;
-    let (w, h) = (WIDE.max(ORB * zoom) * scale, (TALL + ORB * (zoom - 1.0)) * scale);
+fn place(home: POINT, area: RECT, scale: f32, look: Look, open: f32) -> RECT {
+    let (idle, big, text) = shares(look);
+    let small = SMALL * idle * scale;
+    let (w, h) = ((WIDE * text).max(ORB * big) * scale, (ORB * big + (TALL - ORB) * text) * scale);
     let keep = |middle: f32, size: f32, low: i32, high: i32| (middle - size / 2.0).min(high as f32 - size).max(low as f32);
     let x = keep(home.x as f32 + small / 2.0, w, area.left, area.right);
     let y = keep(home.y as f32 + small / 2.0, h, area.top, area.bottom);
@@ -214,8 +192,8 @@ unsafe fn window() {
         SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &mut lively as *mut _ as _, 0);
         let calm = if lively == 0 { 0.15 } else { 1.0 };
 
-        let mut zoom = ZOOM.load(Ordering::Relaxed) as f32 / 100.0;
-        let small = (SMALL * zoom * scale) as i32;
+        let mut idle = shares(look()).0;
+        let small = (SMALL * idle * scale) as i32;
         let gap = (12.0 * scale) as i32;
         let mut home = POINT { x: area.right - small - gap, y: area.bottom - small - gap };
         let resting = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
@@ -233,13 +211,11 @@ unsafe fn window() {
             instance,
             null(),
         );
-        // Room for the largest size.
-        let most = LARGEST as f32 / 100.0;
-        let (stride, rows) = ((WIDE.max(ORB * most) * scale) as i32, ((TALL + ORB * (most - 1.0)) * scale) as i32);
-        let margin = (18.0 * scale) as i32;
-        let below = ((TALL - ORB) * scale) as i32;
+        // Room for the largest sizes.
+        let (orb, words) = (ORB_RANGE.1 as f32 / 100.0, TEXT_RANGE.1 as f32 / 100.0);
+        let (stride, rows) = (((WIDE * words).max(ORB * orb) * scale) as i32, ((ORB * orb + (TALL - ORB) * words) * scale) as i32);
         let (Some((dc, bits)), Some(mut text)) =
-            (picture(stride, rows), Text::new((WIDE * scale) as i32 - margin * 2, below - margin / 2, scale))
+            (picture(stride, rows), Text::new((WIDE * words * scale) as i32, ((TALL - ORB) * words * scale) as i32))
         else {
             return eprintln!("hologram not shown: no picture");
         };
@@ -264,7 +240,8 @@ unsafe fn window() {
             let seconds = last.elapsed().as_secs_f32().min(0.1);
             last = Instant::now();
 
-            present = (present + if is_awake() { seconds } else { -seconds } / 0.6).clamp(0.0, 1.0);
+            let previewing = millis() < PREVIEW_UNTIL.load(Ordering::Relaxed);
+            present = (present + if is_awake() || previewing { seconds } else { -seconds } / 0.6).clamp(0.0, 1.0);
             ShowWindow(hwnd, if present > 0.0 { SW_SHOWNOACTIVATE } else { SW_HIDE });
             if present == 0.0 {
                 thread::sleep(Duration::from_millis(100));
@@ -288,19 +265,22 @@ unsafe fn window() {
                 home = POINT { x: at.left, y: at.top };
                 SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut _ as _, 0);
             }
-            let chosen = ZOOM.load(Ordering::Relaxed) as f32 / 100.0;
-            if chosen != zoom {
+            let look = look();
+            let (rest, big, size) = shares(look);
+            if rest != idle {
                 // Grow from the middle, and stay on the screen.
-                let (size, grown) = ((SMALL * chosen * scale) as i32, (SMALL * (chosen - zoom) * scale / 2.0) as i32);
-                home.x = (home.x - grown).min(area.right - size).max(area.left);
-                home.y = (home.y - grown).min(area.bottom - size).max(area.top);
-                zoom = chosen;
+                let (side, grown) = ((SMALL * rest * scale) as i32, (SMALL * (rest - idle) * scale / 2.0) as i32);
+                home.x = (home.x - grown).min(area.right - side).max(area.left);
+                home.y = (home.y - grown).min(area.bottom - side).max(area.top);
+                idle = rest;
             }
-            let text_top = (ORB * zoom * scale) as i32;
-            let tint = TINTS[TINT.load(Ordering::Relaxed) as usize].1;
+            let text_top = (ORB * big * scale) as i32;
+            let margin = (18.0 * scale * size) as i32;
+            text.fit((WIDE * size * scale) as i32 - margin * 2, scale * size);
+            let tint = TINTS[look.tint].1;
 
             let before = open;
-            let goal = if now < OPEN_UNTIL.load(Ordering::Relaxed) { 1.0 } else { 0.0 };
+            let goal = if previewing || now < OPEN_UNTIL.load(Ordering::Relaxed) { 1.0 } else { 0.0 };
             open += (goal - open) * if lively == 0 { 1.0 } else { (seconds * 9.0).min(1.0) };
             if (goal - open).abs() < 0.004 {
                 open = goal;
@@ -310,27 +290,34 @@ unsafe fn window() {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, if open > 0.0 { resting | WS_EX_TRANSPARENT } else { resting } as isize);
             }
 
-            let at = place(home, area, scale, zoom, open);
+            let at = place(home, area, scale, look, open);
             let (width, height) = ((at.right - at.left).min(stride), (at.bottom - at.top).min(rows));
-            let radius = mix(SMALL * 0.36, ORB * 0.36, open) * zoom * scale;
-            let centre = (width as f32 / 2.0, mix(SMALL / 2.0, ORB / 2.0, open) * zoom * scale);
+            let radius = mix(SMALL * rest, ORB * big, open) * 0.36 * scale;
+            let centre = (width as f32 / 2.0, mix(SMALL * rest, ORB * big, open) / 2.0 * scale);
             hologram.advance(seconds * calm, &mood);
             let used = &mut light[..(width * height) as usize];
             used.fill(0.0);
             hologram.draw(&mut Light { pixels: used, width: width as usize, height: height as usize }, centre, radius, &mood, level);
 
-            let shown = ((open - 0.7) / 0.3).clamp(0.0, 1.0);
+            let shown = if look.captions { ((open - 0.7) / 0.3).clamp(0.0, 1.0) } else { 0.0 };
             if shown > 0.0 {
                 if vitals_at.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
                     vitals_at = Some(Instant::now());
                     vitals = system.as_mut().map(measure).unwrap_or_default();
                 }
                 let t = log::now();
-                let (you, power) = CAPTION.lock().unwrap().clone();
+                let (mut you, mut power) = CAPTION.lock().unwrap().clone();
+                if previewing && you.is_empty() {
+                    (you, power) = ("Show me how big you are.".into(), "This is my size when I am listening or talking.".into());
+                }
                 text.update([format!("{name}   {:02}:{:02}{vitals}", t.wHour, t.wMinute), you, power]);
                 let left = (width - text.width) / 2;
                 for (i, pixel) in text.coverage().as_chunks::<4>().0.iter().enumerate() {
-                    let (x, y) = (i as i32 % text.width + left, i as i32 / text.width + text_top);
+                    let (x, y) = (i as i32 % text.stride, i as i32 / text.stride + text_top);
+                    if x >= text.width {
+                        continue;
+                    }
+                    let x = x + left;
                     if pixel[1] > 0 && x >= 0 && x < width && y < height {
                         used[(y * width + x) as usize] += pixel[1] as f32 / 255.0 * 2.2 * shown;
                     }
@@ -387,24 +374,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn colour_and_size_can_be_chosen() {
-        restore("{\"colour\": \"mauve\", \"zoom\": 900}");
-        assert_eq!((TINT.load(Ordering::Relaxed), ZOOM.load(Ordering::Relaxed)), (0, LARGEST));
-        for _ in 0..9 {
-            change("smaller").unwrap();
-        }
-        change("blue").unwrap();
-        assert_eq!((TINTS[TINT.load(Ordering::Relaxed) as usize].0, ZOOM.load(Ordering::Relaxed)), ("blue", SMALLEST));
-        assert!(change("sideways").is_err());
-    }
-
-    #[test]
     fn it_opens_without_leaving_the_screen() {
         let area = RECT { left: 0, top: 0, right: 2560, bottom: 1380 };
         for home in [POINT { x: 2360, y: 1180 }, POINT { x: 0, y: 0 }, POINT { x: 1200, y: 600 }] {
-            let small = place(home, area, 1.5, 1.0, 0.0);
+            let small = place(home, area, 1.5, look(), 0.0);
             assert_eq!((small.left, small.top, small.right - small.left), (home.x, home.y, 180));
-            let open = place(home, area, 1.5, 1.0, 1.0);
+            let open = place(home, area, 1.5, look(), 1.0);
             assert!(open.left >= 0 && open.top >= 0 && open.right <= 2560 && open.bottom <= 1380);
             assert_eq!(open.right - open.left, 570);
         }

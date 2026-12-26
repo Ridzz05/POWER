@@ -26,12 +26,36 @@ pub unsafe fn picture(width: i32, height: i32) -> Option<(HDC, *mut u8)> {
     }
 }
 
+unsafe fn fonts(scale: f32) -> [HFONT; 3] {
+    let face = wide("Bahnschrift");
+    [12.0, 14.0, 18.0].map(|size| unsafe {
+        CreateFontW(
+            -(size * scale) as i32,
+            0,
+            0,
+            0,
+            FW_NORMAL as i32,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET as u32,
+            0,
+            0,
+            ANTIALIASED_QUALITY as u32,
+            0,
+            face.as_ptr(),
+        )
+    })
+}
+
 /// The captions: white on black, read back as how much light each pixel gets.
 pub struct Text {
     dc: HDC,
     bits: *mut u8,
     fonts: [HFONT; 3],
     scale: f32,
+    /// The picture is this wide; the words are laid out within `width` of it.
+    pub stride: i32,
     pub width: i32,
     height: i32,
     /// Where the last line ends.
@@ -40,32 +64,30 @@ pub struct Text {
 }
 
 impl Text {
-    pub unsafe fn new(width: i32, height: i32, scale: f32) -> Option<Self> {
+    pub unsafe fn new(width: i32, height: i32) -> Option<Self> {
         unsafe {
             let (dc, bits) = picture(width, height)?;
             SetBkMode(dc, TRANSPARENT as i32);
             SetTextColor(dc, 0x00FF_FFFF);
-            let face = wide("Bahnschrift");
-            let fonts = [12.0, 14.0, 18.0].map(|size| {
-                CreateFontW(
-                    -(size * scale) as i32,
-                    0,
-                    0,
-                    0,
-                    FW_NORMAL as i32,
-                    0,
-                    0,
-                    0,
-                    DEFAULT_CHARSET as u32,
-                    0,
-                    0,
-                    ANTIALIASED_QUALITY as u32,
-                    0,
-                    face.as_ptr(),
-                )
-            });
-            Some(Self { dc, bits, fonts, scale, width, height, end: 0, drawn: Default::default() })
+            Some(Self { dc, bits, fonts: fonts(1.0), scale: 0.0, stride: width, width, height, end: 0, drawn: Default::default() })
         }
+    }
+
+    /// Lay the words out again for another size.
+    pub unsafe fn fit(&mut self, width: i32, scale: f32) {
+        let width = width.min(self.stride);
+        if (width, scale) == (self.width, self.scale) {
+            return;
+        }
+        unsafe {
+            // A font that is selected cannot be deleted, so put a stock one in its place.
+            SelectObject(self.dc, GetStockObject(SYSTEM_FONT));
+            for font in self.fonts {
+                DeleteObject(font);
+            }
+            self.fonts = fonts(scale);
+        }
+        (self.width, self.scale, self.drawn) = (width, scale, Default::default());
     }
 
     /// Status, the owner's words, Power's words, from top to bottom.
@@ -74,7 +96,7 @@ impl Text {
             return;
         }
         unsafe {
-            std::ptr::write_bytes(self.bits, 0, (self.width * self.height * 4) as usize);
+            std::ptr::write_bytes(self.bits, 0, (self.stride * self.height * 4) as usize);
             let mut top = 0;
             // The most each part may take, so that a long answer cannot push the rest out.
             for ((line, font), most) in lines.iter().zip(self.fonts).zip([18.0, 38.0, 114.0]) {
@@ -98,6 +120,6 @@ impl Text {
     }
 
     pub fn coverage(&self) -> &[u8] {
-        unsafe { std::slice::from_raw_parts(self.bits, (self.width * self.height * 4) as usize) }
+        unsafe { std::slice::from_raw_parts(self.bits, (self.stride * self.height * 4) as usize) }
     }
 }

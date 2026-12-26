@@ -1,0 +1,101 @@
+//! How the owner likes the hologram: colour, sizes and captions, kept in `settings.json`.
+
+use std::sync::Mutex;
+
+use serde_json::{json, Value};
+
+use super::hologram::TINTS;
+use crate::{config, log};
+
+/// The orbs, at rest and open, in percent of the designed size.
+pub const ORB_RANGE: (u32, u32) = (40, 140);
+/// The captions.
+pub const TEXT_RANGE: (u32, u32) = (70, 130);
+const STEP: u32 = 20;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Look {
+    /// An index into TINTS.
+    pub tint: usize,
+    pub idle: u32,
+    pub open: u32,
+    pub text: u32,
+    pub captions: bool,
+}
+
+const DEFAULT: Look = Look { tint: 0, idle: 100, open: 100, text: 100, captions: true };
+
+static LOOK: Mutex<Look> = Mutex::new(DEFAULT);
+
+pub fn look() -> Look {
+    *LOOK.lock().unwrap()
+}
+
+impl Look {
+    /// The same look with whatever `change` names, kept within limits. Unknown values are ignored.
+    fn with(mut self, change: &Value) -> Self {
+        let percent = |key: &str, (low, high): (u32, u32)| change[key].as_u64().map(|v| v.clamp(low.into(), high.into()) as u32);
+        if let Some(tint) = TINTS.iter().position(|t| change["colour"].as_str() == Some(t.0)) {
+            self.tint = tint;
+        }
+        // "zoom" is what an earlier version wrote for both orbs.
+        self.idle = percent("idle", ORB_RANGE).or_else(|| percent("zoom", ORB_RANGE)).unwrap_or(self.idle);
+        self.open = percent("open", ORB_RANGE).or_else(|| percent("zoom", ORB_RANGE)).unwrap_or(self.open);
+        self.text = percent("text", TEXT_RANGE).unwrap_or(self.text);
+        self.captions = change["captions"].as_bool().unwrap_or(self.captions);
+        self
+    }
+
+    pub fn json(&self) -> Value {
+        json!({"colour": TINTS[self.tint].0, "idle": self.idle, "open": self.open, "text": self.text, "captions": self.captions})
+    }
+}
+
+pub fn restore() {
+    let text = std::fs::read_to_string(config::root().join("settings.json")).unwrap_or_default();
+    *LOOK.lock().unwrap() = DEFAULT.with(&serde_json::from_str(&text).unwrap_or_default());
+}
+
+fn keep(look: Look) {
+    *LOOK.lock().unwrap() = look;
+    if let Err(e) = std::fs::write(config::root().join("settings.json"), format!("{:#}\n", look.json())) {
+        log!("error: settings not saved: {e}");
+    }
+}
+
+/// Apply part of a look, from the settings page.
+pub fn apply(change: &Value) -> Look {
+    let new = look().with(change);
+    keep(new);
+    new
+}
+
+/// "bigger", "smaller" or the name of a colour, as spoken.
+fn spoken(look: Look, to: &str) -> Result<Look, String> {
+    Ok(match to {
+        "bigger" => look.with(&json!({"idle": look.idle + STEP, "open": look.open + STEP})),
+        "smaller" => look.with(&json!({"idle": look.idle.saturating_sub(STEP), "open": look.open.saturating_sub(STEP)})),
+        name if TINTS.iter().any(|t| t.0 == name) => look.with(&json!({"colour": name})),
+        other => return Err(format!("I cannot make the orb {other}.")),
+    })
+}
+
+pub fn adjust(to: &str) -> Result<(), String> {
+    keep(spoken(look(), &to.trim().to_lowercase())?);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looks_stay_within_limits() {
+        let look = DEFAULT.with(&json!({"colour": "mauve", "idle": 900, "open": 1, "text": "big"}));
+        assert_eq!(look, Look { idle: 140, open: 40, ..DEFAULT });
+        assert_eq!(DEFAULT.with(&json!({"zoom": 80})), Look { idle: 80, open: 80, ..DEFAULT });
+        let small = spoken(spoken(DEFAULT, "smaller").unwrap(), "blue").unwrap();
+        assert_eq!((TINTS[small.tint].0, small.idle, small.open), ("blue", 80, 80));
+        assert!(spoken(DEFAULT, "sideways").is_err());
+    }
+}
