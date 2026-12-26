@@ -1,0 +1,103 @@
+//! The words under the hologram, drawn with GDI.
+
+use std::ptr::null_mut;
+
+use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
+
+use crate::system::wide;
+
+/// A picture GDI can draw on, top row first.
+pub unsafe fn picture(width: i32, height: i32) -> Option<(HDC, *mut u8)> {
+    unsafe {
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
+        info.bmiHeader.biWidth = width;
+        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        let dc = CreateCompatibleDC(null_mut());
+        let mut bits = null_mut();
+        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if bitmap.is_null() {
+            return None;
+        }
+        SelectObject(dc, bitmap);
+        Some((dc, bits as *mut u8))
+    }
+}
+
+/// The captions: white on black, read back as how much light each pixel gets.
+pub struct Text {
+    dc: HDC,
+    bits: *mut u8,
+    fonts: [HFONT; 3],
+    scale: f32,
+    pub width: i32,
+    height: i32,
+    /// Where the last line ends.
+    pub end: i32,
+    drawn: [String; 3],
+}
+
+impl Text {
+    pub unsafe fn new(width: i32, height: i32, scale: f32) -> Option<Self> {
+        unsafe {
+            let (dc, bits) = picture(width, height)?;
+            SetBkMode(dc, TRANSPARENT as i32);
+            SetTextColor(dc, 0x00FF_FFFF);
+            let face = wide("Bahnschrift");
+            let fonts = [12.0, 14.0, 18.0].map(|size| {
+                CreateFontW(
+                    -(size * scale) as i32,
+                    0,
+                    0,
+                    0,
+                    FW_NORMAL as i32,
+                    0,
+                    0,
+                    0,
+                    DEFAULT_CHARSET as u32,
+                    0,
+                    0,
+                    ANTIALIASED_QUALITY as u32,
+                    0,
+                    face.as_ptr(),
+                )
+            });
+            Some(Self { dc, bits, fonts, scale, width, height, end: 0, drawn: Default::default() })
+        }
+    }
+
+    /// Status, the owner's words, Power's words, from top to bottom.
+    pub unsafe fn update(&mut self, lines: [String; 3]) {
+        if self.drawn == lines {
+            return;
+        }
+        unsafe {
+            std::ptr::write_bytes(self.bits, 0, (self.width * self.height * 4) as usize);
+            let mut top = 0;
+            // The most each part may take, so that a long answer cannot push the rest out.
+            for ((line, font), most) in lines.iter().zip(self.fonts).zip([18.0, 38.0, 114.0]) {
+                if line.is_empty() {
+                    continue;
+                }
+                SelectObject(self.dc, font);
+                let text = wide(line);
+                let style = DT_CENTER | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL | DT_END_ELLIPSIS;
+                let bottom = (top + (most * self.scale) as i32).min(self.height);
+                let mut area = RECT { left: 0, top, right: self.width, bottom };
+                DrawTextW(self.dc, text.as_ptr(), -1, &mut area, style);
+                let mut used = RECT { left: 0, top, right: self.width, bottom };
+                DrawTextW(self.dc, text.as_ptr(), -1, &mut used, style | DT_CALCRECT);
+                top = used.bottom.min(bottom) + (5.0 * self.scale) as i32;
+            }
+            self.end = top;
+            GdiFlush();
+        }
+        self.drawn = lines;
+    }
+
+    pub fn coverage(&self) -> &[u8] {
+        unsafe { std::slice::from_raw_parts(self.bits, (self.width * self.height * 4) as usize) }
+    }
+}

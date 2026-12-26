@@ -1,0 +1,108 @@
+//! Cuts the sound of a room into utterances.
+
+use std::collections::VecDeque;
+
+use super::RATE;
+
+const FRAME: usize = 480; // 30 ms
+const PREROLL: usize = 13; // 0.4 s: the soft start of a word is under the threshold
+const END_SILENCE: usize = 20; // 0.6 s: a longer pause is handled by joining, not by waiting
+const MIN_VOICED: usize = 5;
+const MAX_FRAMES: usize = 1000; // 30 s
+
+/// Splits a 16 kHz stream into utterances by loudness.
+pub struct Segmenter {
+    noise: f32,
+    pending: Vec<f32>,
+    recent: VecDeque<Vec<f32>>,
+    utterance: Vec<f32>,
+    voiced: usize,
+    silent: usize,
+}
+
+impl Segmenter {
+    pub fn new() -> Self {
+        Self { noise: 0.003, pending: Vec::new(), recent: VecDeque::new(), utterance: Vec::new(), voiced: 0, silent: 0 }
+    }
+
+    pub fn speaking(&self) -> bool {
+        !self.utterance.is_empty()
+    }
+
+    /// Speaking for long enough to be sure that it is speech.
+    pub fn surely_speaking(&self) -> bool {
+        self.voiced >= MIN_VOICED && self.speaking()
+    }
+
+    pub fn push(&mut self, samples: &[f32], out: &mut VecDeque<Vec<f32>>) {
+        self.pending.extend_from_slice(samples);
+        while self.pending.len() >= FRAME {
+            let frame: Vec<f32> = self.pending.drain(..FRAME).collect();
+            let level = (frame.iter().map(|s| s * s).sum::<f32>() / FRAME as f32).sqrt();
+            let loud = level > (self.noise * 3.0).max(0.008);
+            if !self.speaking() {
+                if !loud {
+                    self.noise = self.noise * 0.95 + level * 0.05;
+                    self.recent.push_back(frame);
+                    if self.recent.len() > PREROLL {
+                        self.recent.pop_front();
+                    }
+                    continue;
+                }
+                self.utterance.extend(self.recent.drain(..).flatten());
+                (self.voiced, self.silent) = (0, 0);
+            }
+            self.utterance.extend(frame);
+            if loud {
+                self.voiced += 1;
+                self.silent = 0;
+            } else {
+                self.silent += 1;
+            }
+            if self.silent >= END_SILENCE || self.utterance.len() >= MAX_FRAMES * FRAME {
+                let done = std::mem::take(&mut self.utterance);
+                if self.voiced >= MIN_VOICED {
+                    out.push_back(done);
+                }
+            }
+        }
+    }
+}
+
+/// Downsample by averaging each window, which also filters out most aliasing.
+pub fn resample(input: &[f32], from: u32) -> Vec<f32> {
+    let step = from as f64 / RATE as f64;
+    let length = (input.len() as f64 / step) as usize;
+    (0..length)
+        .map(|i| {
+            let start = (i as f64 * step) as usize;
+            let end = (((i + 1) as f64 * step) as usize).clamp(start + 1, input.len());
+            input[start..end].iter().sum::<f32>() / (end - start) as f32
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sentence_followed_by_a_pause_is_one_utterance() {
+        let mut segmenter = Segmenter::new();
+        let mut out = VecDeque::new();
+        segmenter.push(&vec![0.0; 16_000], &mut out);
+        segmenter.push(&vec![0.1; 16_000], &mut out);
+        assert!(out.is_empty());
+        segmenter.push(&vec![0.0; 16_000], &mut out);
+        assert_eq!(out.len(), 1);
+        segmenter.push(&vec![0.1; FRAME], &mut out); // a click, not speech
+        segmenter.push(&vec![0.0; 16_000], &mut out);
+        assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn resampling_keeps_the_duration() {
+        assert_eq!(resample(&vec![0.5; 48_000], 48_000).len(), 16_000);
+        assert_eq!(resample(&vec![0.5; 44_100], 44_100).len(), 16_000);
+    }
+}

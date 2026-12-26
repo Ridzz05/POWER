@@ -1,0 +1,4 @@
+# Wide lines and packed word lists: this code is full of both.
+max_width = 140
+use_small_heuristics = "Max"
+short_array_element_width_threshold = 30

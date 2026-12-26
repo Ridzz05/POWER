@@ -113,6 +113,22 @@ meant for Power is not written to them.
 ## Development
 Run the tests with `cargo test`. The design is described in `docs/superpowers/specs`.
 
+### Code layout
+A module with parts of its own keeps them in a folder of the same name, for example `ears.rs` and `ears/`.
+
+| Path in `src` | Contents |
+|---|---|
+| `main.rs`, `config.rs`, `log.rs`, `system.rs` | Command line, `.env`, log file, processes and autostart |
+| `session.rs` | The hands-free loop: wake phrase, pauses, interruptions, sleep |
+| `ears/` | Microphone, splitting speech into utterances, whisper.cpp, wake and stop phrases |
+| `brain/` | The conversation, model calls, instructions, instant commands, finding things on the screen |
+| `tools/`, `screen.rs` | What the model can do: open, search, click, type, run commands |
+| `voice/` | Supertonic, Pocket TTS, playback |
+| `widget/` | The hologram window, its drawing and its captions |
+| `memory.rs`, `reminders.rs`, `lang.rs` | Long-term memory, reminders and battery, English and Indonesian |
+
+Before a commit, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`.
+
 ### Backlog
 - Phone app and phone-to-PC link; waking a sleeping PC.
 - Echo cancellation, so interrupting works with loud speakers.

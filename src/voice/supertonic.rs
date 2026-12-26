@@ -4,7 +4,8 @@ use std::{collections::HashMap, path::Path, sync::Weak};
 
 use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsModelConfig, OfflineTtsSupertonicModelConfig};
 
-use crate::{lang, voice::SharedClip};
+use super::playback::SharedClip;
+use crate::lang;
 
 pub const RATE: f64 = 44_100.0;
 /// The deepest of its five men, and the clearest in both languages.

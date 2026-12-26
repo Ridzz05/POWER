@@ -23,8 +23,39 @@ use crate::{log, widget};
 const PORT: u16 = 8177;
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
+/// Start a server that Power ends with itself.
+pub fn start_server(command: &mut Command) -> Result<Child, String> {
+    let child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("cannot start {}: {e}", command.get_program().display()))?;
+    tie(&child);
+    Ok(child)
+}
+
+/// Wait until a server that was just started answers on its port.
+pub fn wait_for_port(name: &str, server: &mut Child, port: u16) -> Result<(), String> {
+    for _ in 0..120 {
+        thread::sleep(Duration::from_millis(500));
+        if !matches!(server.try_wait(), Ok(None)) {
+            return Err(format!("{name} stopped at once; is port {port} taken?"));
+        }
+        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            return Ok(());
+        }
+    }
+    Err(format!("{name} did not come up within 60 s"))
+}
+
+/// Text the way Windows takes it: UTF-16, ending in a zero.
+pub fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain([0]).collect()
+}
+
 /// Kill a server we started when Power goes, however it goes. Apps opened for the owner are not tied.
-pub fn tie(child: &Child) {
+fn tie(child: &Child) {
     static JOB: OnceLock<usize> = OnceLock::new();
     unsafe {
         let job = *JOB.get_or_init(|| {
@@ -53,9 +84,7 @@ pub fn only_one() -> Result<(), String> {
 }
 
 pub fn stop() -> Result<(), String> {
-    TcpStream::connect(("127.0.0.1", PORT))
-        .and_then(|mut s| s.write_all(b"stop"))
-        .map_err(|_| "Power is not running".into())
+    TcpStream::connect(("127.0.0.1", PORT)).and_then(|mut s| s.write_all(b"stop")).map_err(|_| "Power is not running".into())
 }
 
 /// Start hidden and asleep at logon, from a copy that a rebuild does not touch.

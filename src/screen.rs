@@ -7,7 +7,10 @@ use crate::lang;
 use base64::Engine;
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HWND, LPARAM, RECT},
-    Graphics::{Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED}, Gdi::*},
+    Graphics::{
+        Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
+        Gdi::*,
+    },
     System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION},
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
@@ -38,7 +41,7 @@ pub fn capture() -> Result<String, String> {
             SetStretchBltMode(memory, HALFTONE);
             if StretchBlt(memory, 0, 0, width, height, screen, 0, 0, full_w, full_h, SRCCOPY) != 0 {
                 let bgra = std::slice::from_raw_parts(bits as *const u8, (width * height * 4) as usize);
-                pixels = bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
+                pixels = bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]).collect();
             }
             SelectObject(memory, old);
             DeleteObject(bitmap);
@@ -46,16 +49,17 @@ pub fn capture() -> Result<String, String> {
         DeleteDC(memory);
         ReleaseDC(null_mut(), screen);
         if pixels.is_empty() {
-            return Err(lang::pick("the screen could not be captured; is it locked?", "Layarnya tidak bisa saya lihat, Tuan. Mungkin terkunci.").into());
+            return Err(lang::pick(
+                "the screen could not be captured; is it locked?",
+                "Layarnya tidak bisa saya lihat, Tuan. Mungkin terkunci.",
+            )
+            .into());
         }
         let mut file = Vec::new();
         let mut encoder = png::Encoder::new(&mut file, width as u32, height as u32);
         encoder.set_color(png::ColorType::Rgb);
         encoder.set_compression(png::Compression::Fast);
-        encoder
-            .write_header()
-            .and_then(|mut w| w.write_image_data(&pixels))
-            .map_err(|e| e.to_string())?;
+        encoder.write_header().and_then(|mut w| w.write_image_data(&pixels)).map_err(|e| e.to_string())?;
         Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(file)))
     }
 }
@@ -103,11 +107,17 @@ pub fn click(x: f64, y: f64) -> Result<(), String> {
 }
 
 fn mouse(flags: u32) -> INPUT {
-    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+    INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+    }
 }
 
 fn key(vk: u16, scan: u16, flags: u32) -> INPUT {
-    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+    }
 }
 
 fn send(inputs: &[INPUT]) -> Result<(), String> {
@@ -118,7 +128,8 @@ fn send(inputs: &[INPUT]) -> Result<(), String> {
         Err(lang::pick(
             "Windows refused the input; the window in front may be running as administrator",
             "Windows menolaknya, Tuan. Mungkin jendela di depan berjalan sebagai administrator.",
-        ).into())
+        )
+        .into())
     }
 }
 
@@ -183,10 +194,7 @@ pub fn agent_in_front() -> bool {
         if !process.is_null() {
             CloseHandle(process);
         }
-        (
-            String::from_utf16_lossy(&title[..length.max(0) as usize]),
-            String::from_utf16_lossy(&path[..size as usize]),
-        )
+        (String::from_utf16_lossy(&title[..length.max(0) as usize]), String::from_utf16_lossy(&path[..size as usize]))
     };
     runs_commands(&title, &program)
 }
@@ -200,8 +208,39 @@ fn runs_commands(title: &str, program: &str) -> bool {
 /// Clicking these may send, delete or spend something.
 pub fn is_risky(target: &str) -> bool {
     target.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|w| {
-        matches!(w, "send" | "delete" | "remove" | "buy" | "pay" | "purchase" | "order" | "submit" | "post" | "publish" | "confirm" | "transfer" | "install" | "uninstall" | "run"
-            | "kirim" | "kirimkan" | "hapus" | "buang" | "beli" | "bayar" | "pesan" | "posting" | "terbitkan" | "konfirmasi" | "setuju" | "pasang" | "instal" | "copot" | "jalankan")
+        matches!(
+            w,
+            "send"
+                | "delete"
+                | "remove"
+                | "buy"
+                | "pay"
+                | "purchase"
+                | "order"
+                | "submit"
+                | "post"
+                | "publish"
+                | "confirm"
+                | "transfer"
+                | "install"
+                | "uninstall"
+                | "run"
+                | "kirim"
+                | "kirimkan"
+                | "hapus"
+                | "buang"
+                | "beli"
+                | "bayar"
+                | "pesan"
+                | "posting"
+                | "terbitkan"
+                | "konfirmasi"
+                | "setuju"
+                | "pasang"
+                | "instal"
+                | "copot"
+                | "jalankan"
+        )
     })
 }
 

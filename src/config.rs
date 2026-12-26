@@ -1,3 +1,5 @@
+//! Settings, read from `.env`.
+
 use std::path::PathBuf;
 
 use crate::lang;
@@ -26,10 +28,7 @@ impl Config {
         let file = root().join(".env");
         dotenvy::from_path(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         let get = |name: &str| {
-            std::env::var(name)
-                .ok()
-                .filter(|v| !v.trim().is_empty())
-                .ok_or(format!("{name} is missing in {}", file.display()))
+            std::env::var(name).ok().filter(|v| !v.trim().is_empty()).ok_or(format!("{name} is missing in {}", file.display()))
         };
         if get("POWER_LANGUAGE").is_ok_and(|l| l == "id") {
             lang::speak_both();

@@ -17,12 +17,9 @@ pub struct Mood {
 
 impl Mood {
     pub fn ease(&mut self, to: Mood, by: f32) {
-        for (now, to) in [
-            (&mut self.spin, to.spin),
-            (&mut self.pulse, to.pulse),
-            (&mut self.bright, to.bright),
-            (&mut self.gather, to.gather),
-        ] {
+        for (now, to) in
+            [(&mut self.spin, to.spin), (&mut self.pulse, to.pulse), (&mut self.bright, to.bright), (&mut self.gather, to.gather)]
+        {
             *now += (to - *now) * by;
         }
     }
@@ -237,7 +234,11 @@ impl Light<'_> {
                 let d = ((base + off) as f32 + 0.5 - cross) * slant / width;
                 let p = power * curve.at(d * d);
                 let (main, cross) = (main.floor() as i32, base + off);
-                if steep { self.add(cross, main, p) } else { self.add(main, cross, p) }
+                if steep {
+                    self.add(cross, main, p)
+                } else {
+                    self.add(main, cross, p)
+                }
             }
         }
     }

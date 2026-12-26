@@ -1,0 +1,48 @@
+//! The tools as the model is told about them.
+
+use serde_json::{json, Value};
+
+pub fn specs() -> Value {
+    let tool = |name: &str, about: &str, arg: &str, note: &str| {
+        let mut properties = json!({});
+        let mut required = Vec::new();
+        if !arg.is_empty() {
+            properties[arg] = json!({"type": "string", "description": note});
+            required.push(arg);
+        }
+        json!({"type": "function", "function": {"name": name, "description": about,
+               "parameters": {"type": "object", "properties": properties, "required": required}}})
+    };
+    json!([
+        tool("open", "Open an app, website, folder or file.", "target", "App name such as notepad, an https URL, or a full path"),
+        tool("web_search", "Show web search results in the browser.", "query", "What to search for"),
+        tool("media", "Press a media or volume key.", "action", "play_pause, next, previous, volume_up, volume_down or mute"),
+        tool("scroll", "Scroll the window in front, such as a web page. Call again to go further.", "direction", "down, up, top or bottom"),
+        tool("look", "Look at the screen and answer a question about it. The only way to know what is on it.", "question", "What to find out"),
+        tool("click", "Find something on the screen by sight and click it.", "target", "What to click, described as seen, for example: the second video thumbnail"),
+        tool("type_text", "Type into the focused field. Does not press Enter.", "text", "The text"),
+        tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, close_tab, new_tab, address_bar, select_all, copy, paste, refresh or fullscreen"),
+        tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),
+        tool("system_status", "CPU, memory, battery and uptime.", "", ""),
+        {"type": "function", "function": {
+            "name": "remind",
+            "description": "Set a reminder or a timer, to be said aloud when the time comes. Only when the owner names a time or a duration, never to remember a fact. Give in_minutes, or time.",
+            "parameters": {"type": "object", "properties": {
+                "text": {"type": "string", "description": "What to be reminded of, in a few words of the owner's language, for example: take your medicine. Leave it out for a plain timer"},
+                "in_minutes": {"type": "number", "description": "Minutes from now, for example 10, or 0.5 for 30 seconds"},
+                "time": {"type": "string", "description": "Clock time, 24 hours, HH:MM"},
+                "day": {"type": "string", "description": "With time: today, tomorrow, a weekday in English such as friday, or YYYY-MM-DD. Leave it out for the next time the clock shows it"}
+            }}
+        }},
+        tool("list_reminders", "The reminders and timers that are set.", "", ""),
+        tool("cancel_reminder", "Cancel a reminder or timer.", "which", "A word from its text, timer for a plain timer, or all"),
+        {"type": "function", "function": {
+            "name": "run_command",
+            "description": "Run a PowerShell command, only when no other tool can do it. The owner is asked to say yes first.",
+            "parameters": {"type": "object", "required": ["command", "purpose"], "properties": {
+                "command": {"type": "string"},
+                "purpose": {"type": "string", "description": "What it does, in a few plain words of the language you reply in, with no code, for example: delete the old log files"}
+            }}
+        }},
+    ])
+}

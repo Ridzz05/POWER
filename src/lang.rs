@@ -44,30 +44,33 @@ fn language_of(request: &str, sound: Option<bool>, now: bool) -> bool {
 }
 
 pub fn pick<'a>(english: &'a str, indonesian: &'a str) -> &'a str {
-    if self::indonesian() { indonesian } else { english }
+    if self::indonesian() {
+        indonesian
+    } else {
+        english
+    }
 }
 
 /// Common words counted: above zero it is Indonesian, below zero English.
 pub fn evidence(text: &str) -> i32 {
     const INDONESIAN: [&str; 103] = [
-        "ada", "adalah", "akan", "aku", "anda", "apa", "apakah", "bagaimana", "bahasa", "baik", "batalkan", "belum", "benar", "berapa", "bisa", "buatkan",
-        "buka", "bukakan", "bukan", "cari", "carikan", "coba", "dan", "dari", "dengan", "di", "gulir", "hapus", "hari", "ingat", "ingatkan", "ini", "itu", "jam",
-        "jangan", "kalau", "kamu", "kasih", "ke", "kenapa", "ketik", "klik", "lagi", "lagu", "layar", "lihat", "maaf", "malam", "mana", "matikan",
-        "menurutmu", "nanti", "pagi", "pakai", "pasang", "pengingat", "putar", "saja", "saya", "sekarang", "selalu", "selamat", "semua", "siang", "siapa",
-        "sore", "sudah", "telah", "terima", "tidak", "tolong", "tuan", "tuliskan", "tutup", "untuk", "ya", "yang", "karena", "atau",
-        "dalam", "pada", "juga", "sangat", "oleh", "seperti", "lebih", "dapat", "memiliki", "sekitar", "siap", "terbuka", "kota", "menit", "bahwa", "mau",
-        "masuk", "lanjut", "lanjutkan", "ganti", "cek", "lagunya", "tutupkan", "cukup",
+        "ada", "adalah", "akan", "aku", "anda", "apa", "apakah", "bagaimana", "bahasa", "baik", "batalkan", "belum", "benar", "berapa",
+        "bisa", "buatkan", "buka", "bukakan", "bukan", "cari", "carikan", "coba", "dan", "dari", "dengan", "di", "gulir", "hapus", "hari",
+        "ingat", "ingatkan", "ini", "itu", "jam", "jangan", "kalau", "kamu", "kasih", "ke", "kenapa", "ketik", "klik", "lagi", "lagu",
+        "layar", "lihat", "maaf", "malam", "mana", "matikan", "menurutmu", "nanti", "pagi", "pakai", "pasang", "pengingat", "putar",
+        "saja", "saya", "sekarang", "selalu", "selamat", "semua", "siang", "siapa", "sore", "sudah", "telah", "terima", "tidak", "tolong",
+        "tuan", "tuliskan", "tutup", "untuk", "ya", "yang", "karena", "atau", "dalam", "pada", "juga", "sangat", "oleh", "seperti",
+        "lebih", "dapat", "memiliki", "sekitar", "siap", "terbuka", "kota", "menit", "bahwa", "mau", "masuk", "lanjut", "lanjutkan",
+        "ganti", "cek", "lagunya", "tutupkan", "cukup",
     ];
     const ENGLISH: [&str; 67] = [
-        "a", "about", "all", "am", "an", "and", "any", "are", "be", "been", "can", "cancel", "close", "do", "for", "from", "good", "has", "have", "how",
-        "i", "in", "is", "it", "me", "morning", "my", "not", "now", "of", "off", "on", "open", "or", "please", "read", "remind", "reminders", "right",
-        "scroll", "search", "set", "show", "sir", "tell", "thank", "thanks", "that", "the", "there", "this", "to", "turn", "was", "what", "when",
-        "where", "which", "who", "why", "will", "with", "would", "yes", "you", "your", "evening",
+        "a", "about", "all", "am", "an", "and", "any", "are", "be", "been", "can", "cancel", "close", "do", "for", "from", "good", "has",
+        "have", "how", "i", "in", "is", "it", "me", "morning", "my", "not", "now", "of", "off", "on", "open", "or", "please", "read",
+        "remind", "reminders", "right", "scroll", "search", "set", "show", "sir", "tell", "thank", "thanks", "that", "the", "there",
+        "this", "to", "turn", "was", "what", "when", "where", "which", "who", "why", "will", "with", "would", "yes", "you", "your",
+        "evening",
     ];
-    text.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .map(|w| INDONESIAN.contains(&w) as i32 - ENGLISH.contains(&w) as i32)
-        .sum()
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).map(|w| INDONESIAN.contains(&w) as i32 - ENGLISH.contains(&w) as i32).sum()
 }
 
 /// Is this answer in the other language? Not when the owner asked about that language; quotations do not count.
@@ -80,7 +83,8 @@ pub fn is_wrong(reply: &str, request: &str) -> bool {
 
 /// "Jam setengah enam" is 05:30 and "sejam" 60 minutes; a small model takes them for 06:30 and one minute.
 pub fn plain_times(text: &str) -> String {
-    const HOURS: [&str; 12] = ["satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas", "dua belas"];
+    const HOURS: [&str; 12] =
+        ["satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas", "dua belas"];
     let mut words: Vec<String> = text.split(' ').map(str::to_string).collect();
     let bare = |w: &str| w.trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
     let mut at = 0;
@@ -157,7 +161,9 @@ pub fn read_out(text: &str) -> String {
         }
         rest = &rest[end..];
         let unit = rest.trim_start();
-        for (short, long) in [("%", " persen"), ("GB", " gigabyte"), ("MB", " megabyte"), ("KB", " kilobyte"), ("°C", " derajat Celsius"), ("°", " derajat")] {
+        for (short, long) in
+            [("%", " persen"), ("GB", " gigabyte"), ("MB", " megabyte"), ("KB", " kilobyte"), ("°C", " derajat Celsius"), ("°", " derajat")]
+        {
             let Some(after) = unit.strip_prefix(short) else { continue };
             if !after.starts_with(|c: char| c.is_alphanumeric()) {
                 out += long;
@@ -209,7 +215,11 @@ fn words(n: u64) -> String {
         _ => (1_000_000_000, "miliar"),
     };
     let head = if n / size == 1 && size < 1_000_000 { format!("se{name}") } else { format!("{} {name}", words(n / size)) };
-    if n % size == 0 { head } else { format!("{head} {}", words(n % size)) }
+    if n.is_multiple_of(size) {
+        head
+    } else {
+        format!("{head} {}", words(n % size))
+    }
 }
 
 #[cfg(test)]
@@ -235,7 +245,10 @@ mod tests {
             ("Jam 09:00 tepat", "Jam sembilan tepat"),
             ("Ada 1.250 file, 101 di antaranya baru.", "Ada seribu dua ratus lima puluh file, seratus satu di antaranya baru."),
             ("Tahun 2026", "Tahun dua ribu dua puluh enam"),
-            ("Harganya Rp 1.000.000, bukan Rp487.250.", "Harganya satu juta rupiah, bukan empat ratus delapan puluh tujuh ribu dua ratus lima puluh rupiah."),
+            (
+                "Harganya Rp 1.000.000, bukan Rp487.250.",
+                "Harganya satu juta rupiah, bukan empat ratus delapan puluh tujuh ribu dua ratus lima puluh rupiah.",
+            ),
             ("0812", "nol delapan satu dua"),
             ("Versi 1.2.3, MP3", "Versi satu titik dua titik tiga, MP tiga"),
             ("Tidak ada angka.", "Tidak ada angka."),

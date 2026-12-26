@@ -1,6 +1,9 @@
 //! The floating hologram: a transparent always-on-top window with no buttons.
 //! Small in the corner while idle; it opens up, with captions, while Power is busy.
 
+mod captions;
+mod hologram;
+
 use std::{
     ptr::{null, null_mut},
     sync::{
@@ -18,10 +21,11 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 
-use crate::{
+use self::{
+    captions::{picture, Text},
     hologram::{colour, Hologram, Light, Mood},
-    log,
 };
+use crate::{log, system::wide};
 
 #[derive(Clone, Copy)]
 pub enum State {
@@ -122,92 +126,6 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
     unsafe { DefWindowProcW(hwnd, message, w, l) }
 }
 
-/// A picture GDI can draw on, top row first.
-unsafe fn picture(width: i32, height: i32) -> Option<(HDC, *mut u8)> {
-    unsafe {
-        let mut info: BITMAPINFO = std::mem::zeroed();
-        info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
-        info.bmiHeader.biWidth = width;
-        info.bmiHeader.biHeight = -height;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-        let dc = CreateCompatibleDC(null_mut());
-        let mut bits = null_mut();
-        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-        if bitmap.is_null() {
-            return None;
-        }
-        SelectObject(dc, bitmap);
-        Some((dc, bits as *mut u8))
-    }
-}
-
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain([0]).collect()
-}
-
-/// The captions: white on black, read back as how much light each pixel gets.
-struct Text {
-    dc: HDC,
-    bits: *mut u8,
-    fonts: [HFONT; 3],
-    scale: f32,
-    width: i32,
-    height: i32,
-    /// Where the last line ends.
-    end: i32,
-    drawn: [String; 3],
-}
-
-impl Text {
-    unsafe fn new(width: i32, height: i32, scale: f32) -> Option<Self> {
-        unsafe {
-            let (dc, bits) = picture(width, height)?;
-            SetBkMode(dc, TRANSPARENT as i32);
-            SetTextColor(dc, 0x00FF_FFFF);
-            let face = wide("Bahnschrift");
-            let fonts = [12.0, 14.0, 18.0].map(|size| {
-                CreateFontW(-(size * scale) as i32, 0, 0, 0, FW_NORMAL as i32, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0,
-                    ANTIALIASED_QUALITY as u32, 0, face.as_ptr())
-            });
-            Some(Self { dc, bits, fonts, scale, width, height, end: 0, drawn: Default::default() })
-        }
-    }
-
-    /// Status, the owner's words, Power's words, from top to bottom.
-    unsafe fn update(&mut self, lines: [String; 3]) {
-        if self.drawn == lines {
-            return;
-        }
-        unsafe {
-            std::ptr::write_bytes(self.bits, 0, (self.width * self.height * 4) as usize);
-            let mut top = 0;
-            // The most each part may take, so that a long answer cannot push the rest out.
-            for ((line, font), most) in lines.iter().zip(self.fonts).zip([18.0, 38.0, 114.0]) {
-                if line.is_empty() {
-                    continue;
-                }
-                SelectObject(self.dc, font);
-                let text = wide(line);
-                let style = DT_CENTER | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL | DT_END_ELLIPSIS;
-                let bottom = (top + (most * self.scale) as i32).min(self.height);
-                let mut area = RECT { left: 0, top, right: self.width, bottom };
-                DrawTextW(self.dc, text.as_ptr(), -1, &mut area, style);
-                let mut used = RECT { left: 0, top, right: self.width, bottom };
-                DrawTextW(self.dc, text.as_ptr(), -1, &mut used, style | DT_CALCRECT);
-                top = used.bottom.min(bottom) + (5.0 * self.scale) as i32;
-            }
-            self.end = top;
-            GdiFlush();
-        }
-        self.drawn = lines;
-    }
-
-    fn coverage(&self) -> &[u8] {
-        unsafe { std::slice::from_raw_parts(self.bits, (self.width * self.height * 4) as usize) }
-    }
-}
-
 fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
@@ -221,6 +139,17 @@ fn place(home: POINT, area: RECT, scale: f32, open: f32) -> RECT {
     let y = keep(home.y as f32 + small / 2.0, h, area.top, area.bottom);
     let (left, top) = (mix(home.x as f32, x, open) as i32, mix(home.y as f32, y, open) as i32);
     RECT { left, top, right: left + mix(small, w, open) as i32, bottom: top + mix(small, h, open) as i32 }
+}
+
+/// The word and the mood that go with a state. `listening`: idle, but follow-ups need no wake phrase.
+fn appearance(state: u8, listening: bool) -> (&'static str, Mood) {
+    match state {
+        2 => ("THINKING", Mood { spin: 1.9, pulse: 2.6, bright: 1.0, gather: 0.14 }),
+        3 => ("SPEAKING", Mood { spin: 0.55, pulse: 1.1, bright: 1.1, gather: 0.0 }),
+        1 => ("LISTENING", Mood { spin: 0.3, pulse: 0.7, bright: 0.95, gather: 0.05 }),
+        _ if listening => ("LISTENING", Mood { spin: 0.3, pulse: 0.7, bright: 0.9, gather: 0.05 }),
+        _ => ("ONLINE", Mood { spin: 0.16, pulse: 0.3, bright: 0.6, gather: 0.0 }),
+    }
 }
 
 unsafe fn window() {
@@ -248,12 +177,26 @@ unsafe fn window() {
         let gap = (12.0 * scale) as i32;
         let mut home = POINT { x: area.right - small - gap, y: area.bottom - small - gap };
         let resting = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        let hwnd = CreateWindowExW(resting, class.as_ptr(), class.as_ptr(), WS_POPUP, home.x, home.y, small, small,
-            null_mut(), null_mut(), instance, null());
+        let hwnd = CreateWindowExW(
+            resting,
+            class.as_ptr(),
+            class.as_ptr(),
+            WS_POPUP,
+            home.x,
+            home.y,
+            small,
+            small,
+            null_mut(),
+            null_mut(),
+            instance,
+            null(),
+        );
         let (stride, rows) = ((WIDE * scale) as i32, (TALL * scale) as i32);
         let margin = (18.0 * scale) as i32;
         let text_top = (ORB * scale) as i32;
-        let (Some((dc, bits)), Some(mut text)) = (picture(stride, rows), Text::new(stride - margin * 2, rows - text_top - margin / 2, scale)) else {
+        let (Some((dc, bits)), Some(mut text)) =
+            (picture(stride, rows), Text::new(stride - margin * 2, rows - text_top - margin / 2, scale))
+        else {
             return eprintln!("hologram not shown: no picture");
         };
         if hwnd.is_null() {
@@ -289,13 +232,7 @@ unsafe fn window() {
             if state != 0 {
                 OPEN_UNTIL.store(now + LINGER.as_millis() as u64, Ordering::Relaxed);
             }
-            let (name, target) = match state {
-                2 => ("THINKING", Mood { spin: 1.9, pulse: 2.6, bright: 1.0, gather: 0.14 }),
-                3 => ("SPEAKING", Mood { spin: 0.55, pulse: 1.1, bright: 1.1, gather: 0.0 }),
-                1 => ("LISTENING", Mood { spin: 0.3, pulse: 0.7, bright: 0.95, gather: 0.05 }),
-                _ if now < LISTEN_UNTIL.load(Ordering::Relaxed) => ("LISTENING", Mood { spin: 0.3, pulse: 0.7, bright: 0.9, gather: 0.05 }),
-                _ => ("ONLINE", Mood { spin: 0.16, pulse: 0.3, bright: 0.6, gather: 0.0 }),
-            };
+            let (name, target) = appearance(state, now < LISTEN_UNTIL.load(Ordering::Relaxed));
             mood.ease(target, (seconds * 5.0).min(1.0));
             let loud = f32::from_bits(LEVEL.swap(0, Ordering::Relaxed)) * if state == 0 { 0.3 } else { 1.0 };
             level += (loud - level) * (seconds * if loud > level { 25.0 } else { 7.0 }).min(1.0);
@@ -337,7 +274,7 @@ unsafe fn window() {
                 let (you, power) = CAPTION.lock().unwrap().clone();
                 text.update([format!("{name}   {:02}:{:02}{vitals}", t.wHour, t.wMinute), you, power]);
                 let left = (width - text.width) / 2;
-                for (i, pixel) in text.coverage().chunks_exact(4).enumerate() {
+                for (i, pixel) in text.coverage().as_chunks::<4>().0.iter().enumerate() {
                     let (x, y) = (i as i32 % text.width + left, i as i32 / text.width + text_top);
                     if pixel[1] > 0 && x >= 0 && x < width && y < height {
                         used[(y * width + x) as usize] += pixel[1] as f32 / 255.0 * 2.2 * shown;
@@ -369,7 +306,12 @@ unsafe fn window() {
             }
             let size = SIZE { cx: width, cy: height };
             let (corner, origin) = (POINT { x: at.left, y: at.top }, POINT { x: 0, y: 0 });
-            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (present * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
+            let blend = BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: (present * 255.0) as u8,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            };
             UpdateLayeredWindow(hwnd, null_mut(), &corner, &size, dc, &origin, 0, &blend, ULW_ALPHA);
             // Small and idle it only turns slowly: half the frames look the same.
             let resting = open == 0.0 && goal == 0.0 && level < 0.02;

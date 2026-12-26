@@ -1,15 +1,14 @@
+//! Power, a voice assistant for Windows: the command line.
+
 mod brain;
 mod config;
 mod ears;
-mod hologram;
-mod instant;
 mod lang;
 mod log;
 mod memory;
 mod reminders;
 mod screen;
 mod session;
-mod supertonic;
 mod system;
 mod tools;
 mod voice;
@@ -31,7 +30,8 @@ fn run() -> Result<(), String> {
     // Screen coordinates must be real pixels for clicks to land.
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetProcessDPIAware() };
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
+    let command = args.first().map(String::as_str);
+    match command {
         Some("stop") => return system::stop(),
         Some("autostart") => {
             return match args.get(1).map(String::as_str) {
@@ -45,22 +45,23 @@ fn run() -> Result<(), String> {
         _ => {}
     }
     let asleep = args.iter().any(|a| a == "--asleep");
-    let mut brain = brain::Brain::new(config::Config::load()?)?;
-    if matches!(args.first().map(String::as_str), Some("run" | "hear" | "chat")) && !asleep {
+    let mut brain = brain::Brain::new(config::Config::load()?);
+    if matches!(command, Some("run" | "hear" | "chat")) && !asleep {
         brain.warm_up(); // while the voice and the ears are loading
     }
-    match args.first().map(String::as_str) {
+    match command {
         Some("ask") => println!("{}", answer(&mut brain, &args[1..].join(" "))?),
-        Some("chat") => loop {
-            let Some(line) = prompt("you> ") else { break };
-            if line.is_empty() {
-                continue;
+        Some("chat") => {
+            while let Some(line) = prompt("you> ") {
+                if line.is_empty() {
+                    continue;
+                }
+                match answer(&mut brain, &line) {
+                    Ok(reply) => println!("power> {reply}"),
+                    Err(e) => eprintln!("error: {e}"),
+                }
             }
-            match answer(&mut brain, &line) {
-                Ok(reply) => println!("power> {reply}"),
-                Err(e) => eprintln!("error: {e}"),
-            }
-        },
+        }
         Some("run") => session::run(&mut brain, ears::Ears::microphone(), asleep)?,
         Some("say") => {
             let text = args[1..].join(" ");

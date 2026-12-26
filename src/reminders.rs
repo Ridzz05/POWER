@@ -13,11 +13,29 @@ use windows_sys::Win32::{
 use crate::{config, lang, log};
 
 const DAY: i64 = 24 * 60 * 60;
-const WEEKDAYS: [(&str, &str); 7] = [("sunday", "Minggu"), ("monday", "Senin"), ("tuesday", "Selasa"), ("wednesday", "Rabu"),
-    ("thursday", "Kamis"), ("friday", "Jumat"), ("saturday", "Sabtu")];
-const MONTHS: [(&str, &str); 12] = [("January", "Januari"), ("February", "Februari"), ("March", "Maret"), ("April", "April"), ("May", "Mei"),
-    ("June", "Juni"), ("July", "Juli"), ("August", "Agustus"), ("September", "September"), ("October", "Oktober"), ("November", "November"),
-    ("December", "Desember")];
+const WEEKDAYS: [(&str, &str); 7] = [
+    ("sunday", "Minggu"),
+    ("monday", "Senin"),
+    ("tuesday", "Selasa"),
+    ("wednesday", "Rabu"),
+    ("thursday", "Kamis"),
+    ("friday", "Jumat"),
+    ("saturday", "Sabtu"),
+];
+const MONTHS: [(&str, &str); 12] = [
+    ("January", "Januari"),
+    ("February", "Februari"),
+    ("March", "Maret"),
+    ("April", "April"),
+    ("May", "Mei"),
+    ("June", "Juni"),
+    ("July", "Juli"),
+    ("August", "Agustus"),
+    ("September", "September"),
+    ("October", "Oktober"),
+    ("November", "November"),
+    ("December", "Desember"),
+];
 /// Later than this, say when it was meant for: the PC was off or asleep.
 const LATE: i64 = 2 * 60;
 
@@ -65,34 +83,42 @@ fn when(args: &Value, now: i64) -> Result<i64, String> {
     let time = args["time"].as_str().unwrap_or_default().trim();
     // Some models put the date in here too.
     let (date, time) = time.split_once([' ', 'T']).unwrap_or(("", time));
-    let (hour, minute) = time.split_once([':', '.']).ok_or("no time was given. If the owner stated a fact to remember, that is already done: just say so. Otherwise ask when")?;
+    let (hour, minute) = time
+        .split_once([':', '.'])
+        .ok_or("no time was given. If the owner stated a fact to remember, that is already done: just say so. Otherwise ask when")?;
     let number = |s: &str, most: i64| s.parse::<i64>().ok().filter(|n| (0..=most).contains(n)).ok_or(format!("{time} is not a time"));
     let of_day = number(hour, 23)? * 3600 + number(minute, 59)? * 60;
     let today = now - now % DAY;
     let day = args["day"].as_str().unwrap_or(date).trim().to_lowercase();
-    let at = of_day + match day.as_str() {
-        "" => today + if today + of_day <= now { DAY } else { 0 },
-        "today" | "hari ini" => today,
-        "tomorrow" | "besok" => today + DAY,
-        "day after tomorrow" | "lusa" => today + 2 * DAY,
-        // The next one: a week from now when it is today and the time has passed.
-        name if WEEKDAYS.iter().any(|d| d.0 == name) => {
-            let wanted = WEEKDAYS.iter().position(|d| d.0 == name).unwrap_or_default() as i64;
-            let ahead = (wanted - clock(now).wDayOfWeek as i64).rem_euclid(7);
-            today + DAY * if ahead == 0 && today + of_day <= now { 7 } else { ahead }
-        }
-        date => {
-            let parts: Vec<u16> = date.split('-').filter_map(|p| p.parse().ok()).collect();
-            let [year, month, day] = parts[..] else { return Err(format!("{date} is not a date; use YYYY-MM-DD")) };
-            let start = |year| seconds(&SYSTEMTIME { wYear: year, wMonth: month, wDay: day, ..clock(0) }).ok_or(format!("there is no {date}"));
-            // Late in the year a small model gives "3 January" the year that is ending.
-            match start(year)? {
-                long_past if long_past < now - 30 * DAY => start(clock(now).wYear + 1)?,
-                start => start,
+    let at = of_day
+        + match day.as_str() {
+            "" => today + if today + of_day <= now { DAY } else { 0 },
+            "today" | "hari ini" => today,
+            "tomorrow" | "besok" => today + DAY,
+            "day after tomorrow" | "lusa" => today + 2 * DAY,
+            // The next one: a week from now when it is today and the time has passed.
+            name if WEEKDAYS.iter().any(|d| d.0 == name) => {
+                let wanted = WEEKDAYS.iter().position(|d| d.0 == name).unwrap_or_default() as i64;
+                let ahead = (wanted - clock(now).wDayOfWeek as i64).rem_euclid(7);
+                today + DAY * if ahead == 0 && today + of_day <= now { 7 } else { ahead }
             }
-        }
-    };
-    if at <= now { Err("that time has already passed".into()) } else { Ok(at) }
+            date => {
+                let parts: Vec<u16> = date.split('-').filter_map(|p| p.parse().ok()).collect();
+                let [year, month, day] = parts[..] else { return Err(format!("{date} is not a date; use YYYY-MM-DD")) };
+                let start =
+                    |year| seconds(&SYSTEMTIME { wYear: year, wMonth: month, wDay: day, ..clock(0) }).ok_or(format!("there is no {date}"));
+                // Late in the year a small model gives "3 January" the year that is ending.
+                match start(year)? {
+                    long_past if long_past < now - 30 * DAY => start(clock(now).wYear + 1)?,
+                    start => start,
+                }
+            }
+        };
+    if at <= now {
+        Err("that time has already passed".into())
+    } else {
+        Ok(at)
+    }
 }
 
 /// "in 10 minutes", "at 19:00", "tomorrow at 07:00", as it is said.
@@ -126,12 +152,14 @@ fn moment(at: i64, now: i64) -> String {
 /// Hold the model to the day the owner named: a small one makes up "tomorrow", or takes "lusa" for it.
 /// `before` is what the owner said last, where the day may have been given.
 pub fn correct_day(args: &mut Value, request: &str, before: &str) {
-    let names = |text: &str, days: &[&str]| {
-        text.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| days.contains(&w))
-    };
+    let names = |text: &str, days: &[&str]| text.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| days.contains(&w));
     let some_day = |text: &str| {
         let months = MONTHS.iter().chain(&WEEKDAYS).any(|(en, id)| names(text, &[&en.to_lowercase(), &id.to_lowercase()]));
-        months || names(text, &["besok", "lusa", "tomorrow", "tanggal", "hari", "minggu", "bulan", "days", "week", "month", "date", "st", "th"])
+        months
+            || names(
+                text,
+                &["besok", "lusa", "tomorrow", "tanggal", "hari", "minggu", "bulan", "days", "week", "month", "date", "st", "th"],
+            )
     };
     if names(request, &["lusa"]) || request.to_lowercase().contains("day after tomorrow") {
         args["day"] = json!("lusa");
@@ -198,7 +226,8 @@ pub fn cancel(which: &str) -> Result<String, String> {
 /// What to say for the reminders whose time has come, and whether in Indonesian; they are then forgotten.
 pub fn due() -> Vec<(String, bool)> {
     let now = now();
-    let (due, waiting): (Vec<Value>, Vec<Value>) = read().unwrap_or_default().into_iter().partition(|r| r["at"].as_i64().is_some_and(|at| at <= now));
+    let (due, waiting): (Vec<Value>, Vec<Value>) =
+        read().unwrap_or_default().into_iter().partition(|r| r["at"].as_i64().is_some_and(|at| at <= now));
     if due.is_empty() {
         return Vec::new();
     }
@@ -275,7 +304,13 @@ mod tests {
         ] {
             assert_eq!(when(&args, now), Ok(at), "{args}");
         }
-        for bad in [json!({}), json!({"time": "25:00"}), json!({"time": "20:00", "day": "today"}), json!({"time": "9:00", "day": "2027-02-30"}), json!({"time": "9:00", "day": "2026-12-25"})] {
+        for bad in [
+            json!({}),
+            json!({"time": "25:00"}),
+            json!({"time": "20:00", "day": "today"}),
+            json!({"time": "9:00", "day": "2027-02-30"}),
+            json!({"time": "9:00", "day": "2026-12-25"}),
+        ] {
             assert!(when(&bad, now).is_err(), "{bad}");
         }
     }
@@ -296,7 +331,9 @@ mod tests {
     #[test]
     fn moments_are_said_plainly() {
         let now = 13_442_760_000 / DAY * DAY + 20 * 3600;
-        for (ahead, said) in [(30, "in 30 seconds"), (60, "in 1 minute"), (600, "in 10 minutes"), (7200, "at 22:00"), (11 * 3600, "tomorrow at 07:00")] {
+        for (ahead, said) in
+            [(30, "in 30 seconds"), (60, "in 1 minute"), (600, "in 10 minutes"), (7200, "at 22:00"), (11 * 3600, "tomorrow at 07:00")]
+        {
             assert_eq!(moment(now + ahead, now), said);
         }
     }

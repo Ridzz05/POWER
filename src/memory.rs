@@ -38,11 +38,8 @@ pub fn learn(agent: ureq::Agent, url: String, auth: String, model: String, said:
             {"role": "system", "content": REVIEW},
             {"role": "user", "content": format!("Memory ({} of {LIMIT} characters):\n{memory}\nThe owner said: {said}", memory.len())}
         ]});
-        let Ok(reply) = agent
-            .post(&url)
-            .header("Authorization", &auth)
-            .send_json(&body)
-            .and_then(|mut r| r.body_mut().read_json::<Value>())
+        let Ok(reply) =
+            agent.post(&url).header("Authorization", &auth).send_json(&body).and_then(|mut r| r.body_mut().read_json::<Value>())
         else {
             return;
         };
@@ -70,7 +67,9 @@ fn safe(fact: &str) -> bool {
     let lower = fact.to_lowercase();
     !["password", "kata sandi", "api key", "api_key", "token", "secret"].iter().any(|w| lower.contains(w))
         && !fact.split_whitespace().any(|w| w.len() > 24 && w.chars().any(|c| c.is_ascii_digit()) && !w.starts_with("http"))
-        && !fact.chars().any(|c| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}'))
+        && !fact.chars().any(|c| {
+            c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
+        })
 }
 
 /// The memory after the reviewer's JSON, or None when nothing changes.

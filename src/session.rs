@@ -59,15 +59,13 @@ impl Room {
             checked = Instant::now();
             // shortcut: no echo cancellation; speech is told apart from Power's own by its words,
             // so loud speakers can hide it.
-            cut = ears.tail()
-                .and_then(|audio| whisper.transcribe(&audio, false).ok())
-                .and_then(|(heard, _)| {
-                    let cut = ears::cut_in(&heard, text);
-                    if cut.is_some() {
-                        log!("(heard over the reply: {heard})");
-                    }
-                    cut
-                });
+            cut = ears.tail().and_then(|audio| whisper.transcribe(&audio, false).ok()).and_then(|(heard, _)| {
+                let cut = ears::cut_in(&heard, text);
+                if cut.is_some() {
+                    log!("(heard over the reply: {heard})");
+                }
+                cut
+            });
             cut.is_some()
         });
         *interrupted = cut_off.then(|| text.to_string());
@@ -208,11 +206,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
             }
         };
 
-        let wait = if request.is_empty() {
-            Some(AFTER_WAKE)
-        } else {
-            ears::is_unfinished(&request).then_some(CONTINUATION)
-        };
+        let wait = if request.is_empty() { Some(AFTER_WAKE) } else { ears::is_unfinished(&request).then_some(CONTINUATION) };
         if let Some(wait) = wait {
             widget::set(State::Listening);
             if let Some(rest) = room.ears.next(Some(Instant::now() + wait)).and_then(|a| room.hear(&a, true)) {

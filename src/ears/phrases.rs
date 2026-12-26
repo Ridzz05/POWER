@@ -1,0 +1,240 @@
+//! What was said to Power, judged by its words: the wake phrase, "stop", a farewell, an unfinished sentence.
+
+fn is_greeting(word: &str) -> bool {
+    // "High" is what whisper makes of "hai".
+    matches!(word, "hey" | "hi" | "high" | "hay" | "okay" | "ok" | "hai" | "hei" | "halo" | "oke")
+}
+
+fn is_stop(word: &str) -> bool {
+    matches!(word, "stop" | "berhenti" | "diam" | "setop")
+}
+
+/// The request after "hey Power" or "hello there", or None when the wake phrase is not there.
+pub fn strip_wake(text: &str) -> Option<String> {
+    let mut words = text.split_whitespace();
+    let mut next = || words.next().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase());
+    let greeting = next()?;
+    // Sometimes written as one word.
+    if greeting.strip_suffix("power").is_some_and(is_greeting) {
+        return Some(words.collect::<Vec<_>>().join(" "));
+    }
+    let name = next()?;
+    let hello = matches!(greeting.as_str(), "hello" | "hallo") && name == "there";
+    if !hello && !(is_greeting(&greeting) && name == "power") {
+        return None;
+    }
+    Some(words.collect::<Vec<_>>().join(" "))
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Cut {
+    Stop,
+    Wake,
+}
+
+/// Said over Power. Only "stop" and "hey Power" count: without echo cancellation any other speech
+/// may be Power's own voice, misheard, and it would cut itself off.
+pub fn cut_in(heard: &str, saying: &str) -> Option<Cut> {
+    let (heard, saying) = (words(heard), words(saying));
+    let mine = |w: &str| saying.iter().any(|s| s == w);
+    if !mine("power") && heard.windows(2).any(|p| matches!(p[0].as_str(), "hey" | "hai" | "hei" | "high") && p[1] == "power") {
+        return Some(Cut::Wake);
+    }
+    heard.iter().any(|w| is_stop(w) && !mine(w)).then_some(Cut::Stop)
+}
+
+/// The recording of an interruption may begin with what Power was saying: the last few words of
+/// it, or whole sentences heard back slightly wrong. Those are dropped.
+pub fn strip_echo(text: &str, saying: &str) -> String {
+    let saying = words(saying);
+    let mut rest = text.trim();
+    // Never the last sentence: that is the one the owner is most likely to have said.
+    while let Some(end) = rest.find(['.', '!', '?']) {
+        let (first, after) = rest.split_at(end + 1);
+        let said = words(first);
+        let echoed = said.iter().filter(|w| saying.contains(w)).count();
+        if after.trim().is_empty() || said.len() < 3 || echoed * 10 < said.len() * 7 {
+            break;
+        }
+        rest = after.trim_start();
+    }
+    rest.split_whitespace().skip_while(|w| words(w).iter().all(|w| saying.contains(w))).collect::<Vec<_>>().join(" ")
+}
+
+/// Said to send Power to sleep until the wake phrase. Nothing said aloud ends the program: with
+/// nobody listening there would be no way to call it back.
+pub fn is_farewell(request: &str) -> bool {
+    let mut all = words(request);
+    all.pop_if(|w| w == "power");
+    if all.first().is_some_and(|w| w == "power") {
+        all.remove(0);
+    }
+    matches!(
+        all.join(" ").as_str(),
+        "goodbye"
+            | "good bye"
+            | "bye"
+            | "bye bye"
+            | "go to sleep"
+            | "sleep"
+            | "go away"
+            | "turn off"
+            | "shut down"
+            | "shut yourself down"
+            | "turn yourself off"
+            | "selamat tinggal"
+            | "sampai jumpa"
+            | "sampai nanti"
+            | "dadah"
+            | "tidur"
+            | "tidurlah"
+            | "tidur dulu"
+            | "istirahat"
+            | "istirahatlah"
+            | "istirahat dulu"
+            | "matikan dirimu"
+    )
+}
+
+pub fn is_only_stop(request: &str) -> bool {
+    let all = words(request);
+    !all.is_empty() && all.iter().all(|w| is_stop(w))
+}
+
+/// Like `strip_wake`, but the wake phrase may follow the tail end of Power's own sentence.
+pub fn after_wake(text: &str) -> Option<String> {
+    let all: Vec<&str> = text.split_whitespace().collect();
+    (0..all.len()).rev().find_map(|i| strip_wake(&all[i..].join(" ")))
+}
+
+/// A pause after "and", "to" or a comma is not the end of the request.
+pub fn is_unfinished(text: &str) -> bool {
+    let t = text.trim();
+    t.ends_with([',', '-'])
+        || t.ends_with("...")
+        || words(t).last().is_some_and(|w| {
+            matches!(
+                w.as_str(),
+                "and"
+                    | "or"
+                    | "but"
+                    | "then"
+                    | "the"
+                    | "a"
+                    | "an"
+                    | "to"
+                    | "for"
+                    | "with"
+                    | "of"
+                    | "my"
+                    | "dan"
+                    | "atau"
+                    | "tapi"
+                    | "lalu"
+                    | "terus"
+                    | "yang"
+                    | "untuk"
+                    | "ke"
+                    | "di"
+                    | "dari"
+                    | "dengan"
+            )
+        })
+}
+
+/// Whisper writes these for silence and background noise.
+pub fn is_noise(text: &str) -> bool {
+    let t = text.trim();
+    if t.starts_with(['[', '(', '*']) && t.ends_with([']', ')', '*']) {
+        return true;
+    }
+    // Noise is sometimes written as a stray character of another script.
+    if !t.chars().any(|c| c.is_ascii_alphanumeric()) {
+        return true;
+    }
+    let bare: String = t.to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
+    matches!(
+        bare.trim(),
+        "" | "you"
+            | "bye"
+            | "thank you"
+            | "thanks for watching"
+            | "thank you for watching"
+            | "terima kasih"
+            | "terima kasih telah menonton"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wake_phrase_is_required() {
+        assert_eq!(strip_wake("Hey, Power. Open Notepad."), Some("Open Notepad.".into()));
+        assert_eq!(strip_wake("Okay Power"), Some(String::new()));
+        assert_eq!(strip_wake("Hai Power, buka YouTube."), Some("buka YouTube.".into()));
+        assert_eq!(strip_wake("Hello there."), Some(String::new()));
+        assert_eq!(strip_wake("High power, buka YouTube."), Some("buka YouTube.".into()));
+        assert_eq!(strip_wake("HeyPower, open YouTube."), Some("open YouTube.".into()));
+        for other in ["the power is out", "Power off the computer", "hey there", "hey powerful friend", ""] {
+            assert_eq!(strip_wake(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn silence_fillers_are_not_requests() {
+        for noise in ["[BLANK_AUDIO]", "(upbeat music)", "Thank you.", "Bye.", " . "] {
+            assert!(is_noise(noise), "{noise}");
+        }
+        assert!(!is_noise("yes"));
+        assert!(!is_noise("open my files"));
+    }
+
+    #[test]
+    fn stop_interrupts_but_powers_own_words_do_not() {
+        assert_eq!(cut_in("Stop.", "Your computer is fine."), Some(Cut::Stop));
+        assert_eq!(cut_in("is fine hey, Power", "Your computer is fine."), Some(Cut::Wake));
+        assert_eq!(cut_in("the bus stop", "Turn left at the bus stop."), None);
+        assert_eq!(cut_in("your computer is fine", "Your computer is fine."), None);
+        assert_eq!(after_wake("is fine. Hey Power, open Chrome."), Some("open Chrome.".into()));
+        assert!(is_only_stop("Stop. Stop."));
+        assert_eq!(cut_in("Berhenti.", "Kondisi komputer Tuan baik."), Some(Cut::Stop));
+        assert!(is_only_stop("Berhenti."));
+        assert_eq!(cut_in("Microsoft's Windows Terminal app store", "It is the Windows Terminal app."), None);
+        let said = "Happy to help with the Roblox Studio project, or the robot image.";
+        assert_eq!(strip_echo("I'm happy to help with the Roblox Studio project. Show captions.", said), "Show captions.");
+        assert_eq!(strip_echo("Open the Roblox Studio project.", said), "Open the Roblox Studio project.");
+        assert_eq!(strip_echo("is fine. Open Chrome.", "Your computer is fine."), "Open Chrome.");
+        assert!(!is_only_stop("stop the music"));
+    }
+
+    #[test]
+    fn stray_characters_are_noise() {
+        assert!(is_noise("\u{96f6}") && is_noise("...") && !is_noise("Stop."));
+    }
+
+    #[test]
+    fn farewells_are_whole_sentences() {
+        for text in ["Goodbye, Power.", "Bye, Power.", "Go to sleep", "Power, shut down.", "Sampai nanti, Power."] {
+            assert!(is_farewell(text), "{text}");
+        }
+        for text in ["shut down the computer", "say goodbye to him", "matikan komputer"] {
+            assert!(!is_farewell(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_dangling_word_means_more_is_coming() {
+        for more in ["open Chrome and", "search for,", "I want to"] {
+            assert!(is_unfinished(more), "{more}");
+        }
+        for done in ["open Chrome.", "what time is it?", ""] {
+            assert!(!is_unfinished(done), "{done}");
+        }
+    }
+}
