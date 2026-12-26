@@ -69,7 +69,7 @@ parts as one request. To interrupt a reply, say "stop" or "hey Power". Simple co
 With `POWER_LANGUAGE=id`, Power also understands Indonesian ("Hai Power, buka YouTube") and answers in the
 language you used.
 
-The hologram rests in a corner and can be dragged. While Power listens, thinks or speaks, it opens to show
+The hologram rests in a corner and can be dragged, also while open: rest the pointer on the orb, then drag. While Power listens, thinks or speaks, it opens to show
 captions, the time and the PC's load, and clicks pass through it.
 
 Say "change color to blue" (gold, blue, red, green, purple or white) or "make the orb smaller" or "bigger".

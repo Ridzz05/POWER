@@ -103,6 +103,7 @@ impl Voice {
         };
         let spoken = spoken.and_then(|s| s.map_err(|e| log!("local voice failed: {e}")).ok());
         let cut = spoken.unwrap_or_else(|| self.say_windows(text, stop));
+        widget::said(cut);
         widget::set(before);
         cut
     }

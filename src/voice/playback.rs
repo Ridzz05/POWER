@@ -89,6 +89,7 @@ where
     let step = rate / config.sample_rate as f64;
     let (mut from, mut to, mut at) = (0.0f32, 0.0f32, 1.0f64);
     let mut played = Vec::new();
+    let mut taken = 0usize;
     let stream = device
         .build_output_stream(
             config,
@@ -98,6 +99,7 @@ where
                     while at >= 1.0 {
                         let Some(next) = clip.samples.pop_front() else { break };
                         (from, to, at) = (to, next, at - 1.0);
+                        taken += 1;
                     }
                     let mut sample = 0.0;
                     if at < 1.0 {
@@ -108,6 +110,8 @@ where
                     played.push(sample);
                 }
                 widget::sound(&played);
+                // For the captions to keep step with.
+                widget::progress((taken as f64 / rate) as f32, clip.done.then(|| ((taken + clip.samples.len()) as f64 / rate) as f32));
                 played.clear();
             },
             |e| {

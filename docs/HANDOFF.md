@@ -1,5 +1,14 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: movable orb, two caption colours, captions follow the voice
+**Changed:** the open hologram can be picked up by resting the pointer on the orb for 0.3 s (it was click-through,
+so it could hardly ever be dragged); the place is kept in `settings.json` (`x`, `y`). The owner's words are pale,
+Power's are in the orb's colour. Power's words now appear one by one with the audio and stop when cut off.
+**Code:** new `src/widget/words.rs` holds the caption state (`heard`, `saying`, `progress`, `said`);
+`playback.rs` reports how far it has played. `Text::part` says which caption a row belongs to.
+**Ilham's side:** pull, `power stop`, `power autostart on`.
+**Not tested:** step with the Windows fallback voice and Chinese captions, judged by eye.
+
 ## 2026-12-27, Ridzz05's agent: fewer thrown-away answers; Mandarin as a fallback
 **Changed:** nearly half of model calls were being abandoned as "you were still talking". It now takes 0.45 s of
 voice (was 0.15 s), and at most 2 joins (was 3).

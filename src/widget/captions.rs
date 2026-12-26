@@ -58,7 +58,9 @@ pub struct Text {
     /// The picture is this wide; the words are laid out within `width` of it.
     pub stride: i32,
     pub width: i32,
-    height: i32,
+    pub height: i32,
+    /// Where the status and the owner's words end.
+    bands: [i32; 2],
     /// Where the last line ends.
     pub end: i32,
     drawn: [String; 3],
@@ -70,7 +72,18 @@ impl Text {
             let (dc, bits) = picture(width, height)?;
             SetBkMode(dc, TRANSPARENT as i32);
             SetTextColor(dc, 0x00FF_FFFF);
-            Some(Self { dc, bits, fonts: fonts(1.0), scale: 0.0, stride: width, width, height, end: 0, drawn: Default::default() })
+            Some(Self {
+                dc,
+                bits,
+                fonts: fonts(1.0),
+                scale: 0.0,
+                stride: width,
+                width,
+                height,
+                bands: [0; 2],
+                end: 0,
+                drawn: Default::default(),
+            })
         }
     }
 
@@ -99,8 +112,10 @@ impl Text {
         unsafe {
             std::ptr::write_bytes(self.bits, 0, (self.stride * self.height * 4) as usize);
             let mut top = 0;
+            let mut bottoms = [0; 3];
             // The most each part may take, so that a long answer cannot push the rest out.
-            for ((line, font), most) in lines.iter().zip(self.fonts).zip([18.0, 38.0, 114.0]) {
+            for (i, ((line, font), most)) in lines.iter().zip(self.fonts).zip([18.0, 38.0, 114.0]).enumerate() {
+                bottoms[i] = top;
                 if line.is_empty() {
                     continue;
                 }
@@ -113,11 +128,18 @@ impl Text {
                 let mut used = RECT { left: 0, top, right: self.width, bottom };
                 DrawTextW(self.dc, text.as_ptr(), -1, &mut used, style | DT_CALCRECT);
                 top = used.bottom.min(bottom) + (5.0 * self.scale) as i32;
+                bottoms[i] = top;
             }
             self.end = top;
+            self.bands = [bottoms[0], bottoms[1]];
             GdiFlush();
         }
         self.drawn = lines;
+    }
+
+    /// Which part a row of the picture belongs to: 0 the status, 1 the owner's words, 2 Power's.
+    pub fn part(&self, row: i32) -> usize {
+        self.bands.iter().filter(|end| row >= **end).count()
     }
 
     pub fn coverage(&self) -> &[u8] {

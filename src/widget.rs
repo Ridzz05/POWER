@@ -4,13 +4,11 @@
 mod captions;
 mod hologram;
 mod settings;
+mod words;
 
 use std::{
     ptr::{null, null_mut},
-    sync::{
-        atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, AtomicU8, Ordering},
-        Mutex,
-    },
+    sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, AtomicU8, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -29,8 +27,12 @@ use self::{
 pub use self::{
     hologram::TINTS,
     settings::{adjust, apply, look, Look, ORB_RANGE, TEXT_RANGE},
+    words::{heard, progress, said, saying},
 };
 use crate::{log, system::wide};
+
+/// How long the pointer rests on the open orb before it can be picked up: a click of Power's own is quicker.
+const HOVER: Duration = Duration::from_millis(300);
 
 #[derive(Clone, Copy)]
 pub enum State {
@@ -56,9 +58,6 @@ static AWAKE: AtomicBool = AtomicBool::new(false);
 static OPEN_UNTIL: AtomicU64 = AtomicU64::new(0);
 static LEVEL: AtomicU32 = AtomicU32::new(0);
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
-/// What the owner said, and what Power answers.
-static CAPTION: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
-
 /// Awake the hologram fades in; asleep it fades out and is gone.
 pub fn awake(awake: bool) {
     AWAKE.store(awake, Ordering::Relaxed);
@@ -86,15 +85,6 @@ pub fn set(state: State) -> State {
 /// Show "listening" instead of "idle" while follow-ups need no wake phrase.
 pub fn listen_for(duration: Duration) {
     LISTEN_UNTIL.store(millis() + duration.as_millis() as u64, Ordering::Relaxed);
-}
-
-/// The owner's words; they start a new exchange.
-pub fn heard(text: &str) {
-    *CAPTION.lock().unwrap() = (text.to_string(), String::new());
-}
-
-pub fn saying(text: &str) {
-    CAPTION.lock().unwrap().1 = text.to_string();
 }
 
 /// Sound passing by, Power's or the owner's: the hologram moves with the loudest since the last frame.
@@ -160,6 +150,11 @@ fn place(home: POINT, area: RECT, scale: f32, look: Look, open: f32) -> RECT {
     RECT { left, top, right: left + mix(small, w, open) as i32, bottom: top + mix(small, h, open) as i32 }
 }
 
+/// The colour words are written in to go with a tint.
+fn accent(tint: hologram::Tint) -> [f32; 3] {
+    tint.map_or([1.0, 0.74, 0.28], |[faint, bright]| std::array::from_fn(|i| (faint[i] + bright[i]) / 2.0))
+}
+
 /// The word and the mood that go with a state. `listening`: idle, but follow-ups need no wake phrase.
 fn appearance(state: u8, listening: bool) -> (&'static str, Mood) {
     match state {
@@ -195,7 +190,11 @@ unsafe fn window() {
         let mut idle = shares(look()).0;
         let small = (SMALL * idle * scale) as i32;
         let gap = (12.0 * scale) as i32;
-        let mut home = POINT { x: area.right - small - gap, y: area.bottom - small - gap };
+        let corner = POINT { x: area.right - small - gap, y: area.bottom - small - gap };
+        // Where it was left, if that is still on the screen.
+        let mut home = look()
+            .at
+            .map_or(corner, |(x, y)| POINT { x: x.min(area.right - small).max(area.left), y: y.min(area.bottom - small).max(area.top) });
         let resting = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let hwnd = CreateWindowExW(
             resting,
@@ -232,6 +231,9 @@ unsafe fn window() {
         let mut system = sysinfo::System::new().ok();
         let (mut vitals, mut vitals_at) = (String::new(), None::<Instant>);
         let mut last = Instant::now();
+        // Where the window was last put, the orb's place in it, and the pointer resting there.
+        let mut placed: Option<(i32, i32)> = None;
+        let (mut orb_at, mut hovered, mut through) = ((0.0f32, 0.0f32, 0.0f32), None::<Instant>, false);
         loop {
             let mut message: MSG = std::mem::zeroed();
             while PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) != 0 {
@@ -258,13 +260,30 @@ unsafe fn window() {
             let loud = f32::from_bits(LEVEL.swap(0, Ordering::Relaxed)) * if state == 0 { 0.3 } else { 1.0 };
             level += (loud - level) * (seconds * if loud > level { 25.0 } else { 7.0 }).min(1.0);
 
-            // While small it can be dragged; remember where it was left.
-            if open == 0.0 {
-                let mut at: RECT = std::mem::zeroed();
-                GetWindowRect(hwnd, &mut at);
-                home = POINT { x: at.left, y: at.top };
+            // A window that is not where it was put has been dragged there.
+            let mut now_at: RECT = std::mem::zeroed();
+            GetWindowRect(hwnd, &mut now_at);
+            if placed.is_some_and(|p| p != (now_at.left, now_at.top)) {
                 SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut _ as _, 0);
+                let side = (SMALL * idle * scale) as i32;
+                home = POINT {
+                    x: (now_at.left + (now_at.right - now_at.left - side) / 2).min(area.right - side).max(area.left),
+                    y: (now_at.top + (now_at.bottom - now_at.top - side) / 2).min(area.bottom - side).max(area.top),
+                };
+                settings::moved(home.x, home.y);
             }
+            // Open, it covers other windows, so clicks (Power's own too) pass through it, except
+            // on the orb once the pointer has rested there.
+            let mut pointer = POINT { x: 0, y: 0 };
+            GetCursorPos(&mut pointer);
+            let (dx, dy) = (pointer.x as f32 - now_at.left as f32 - orb_at.0, pointer.y as f32 - now_at.top as f32 - orb_at.1);
+            hovered = (dx.hypot(dy) < orb_at.2).then(|| hovered.unwrap_or_else(Instant::now));
+            let pass = open > 0.0 && hovered.is_none_or(|since| since.elapsed() < HOVER);
+            if pass != through {
+                through = pass;
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, if pass { resting | WS_EX_TRANSPARENT } else { resting } as isize);
+            }
+
             let look = look();
             let (rest, big, size) = shares(look);
             if rest != idle {
@@ -279,21 +298,16 @@ unsafe fn window() {
             text.fit((WIDE * size * scale) as i32 - margin * 2, scale * size);
             let tint = TINTS[look.tint].1;
 
-            let before = open;
             let goal = if previewing || now < OPEN_UNTIL.load(Ordering::Relaxed) { 1.0 } else { 0.0 };
             open += (goal - open) * if lively == 0 { 1.0 } else { (seconds * 9.0).min(1.0) };
             if (goal - open).abs() < 0.004 {
                 open = goal;
             }
-            // Open, it covers other windows, so clicks (Power's own too) must pass through it.
-            if (before > 0.0) != (open > 0.0) {
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, if open > 0.0 { resting | WS_EX_TRANSPARENT } else { resting } as isize);
-            }
-
             let at = place(home, area, scale, look, open);
             let (width, height) = ((at.right - at.left).min(stride), (at.bottom - at.top).min(rows));
             let radius = mix(SMALL * rest, ORB * big, open) * 0.36 * scale;
             let centre = (width as f32 / 2.0, mix(SMALL * rest, ORB * big, open) / 2.0 * scale);
+            orb_at = (centre.0, centre.1, radius * 1.1);
             hologram.advance(seconds * calm, &mood);
             let used = &mut light[..(width * height) as usize];
             used.fill(0.0);
@@ -306,22 +320,11 @@ unsafe fn window() {
                     vitals = system.as_mut().map(measure).unwrap_or_default();
                 }
                 let t = log::now();
-                let (mut you, mut power) = CAPTION.lock().unwrap().clone();
+                let (mut you, mut power) = words::shown();
                 if previewing && you.is_empty() {
                     (you, power) = ("Show me how big you are.".into(), "This is my size when I am listening or talking.".into());
                 }
                 text.update([format!("{name}   {:02}:{:02}{vitals}", t.wHour, t.wMinute), you, power]);
-                let left = (width - text.width) / 2;
-                for (i, pixel) in text.coverage().as_chunks::<4>().0.iter().enumerate() {
-                    let (x, y) = (i as i32 % text.stride, i as i32 / text.stride + text_top);
-                    if x >= text.width {
-                        continue;
-                    }
-                    let x = x + left;
-                    if pixel[1] > 0 && x >= 0 && x < width && y < height {
-                        used[(y * width + x) as usize] += pixel[1] as f32 / 255.0 * 2.2 * shown;
-                    }
-                }
             }
 
             // A dark backing keeps thin light readable over a white page.
@@ -332,6 +335,11 @@ unsafe fn window() {
                 let t = (inside / (24.0 * scale)).clamp(0.0, 1.0);
                 t * t * (3.0 - 2.0 * t)
             };
+            // The words are laid over the light in their own colours: the owner's pale, Power's the orb's.
+            let accent = accent(tint);
+            let colours = [accent.map(|c| c * 0.75), [0.92, 0.94, 0.96], accent];
+            let left = (width - text.width) / 2;
+            let ink = text.coverage();
             sides.clear();
             sides.extend((0..width).map(|x| 0.78 * shown * soft((x as f32).min(width as f32 - x as f32))));
             for y in 0..height {
@@ -343,7 +351,18 @@ unsafe fn window() {
                     let round = if away2 < 1.0 { 0.8 * (1.0 - away2 * away2.sqrt()) } else { 0.0 };
                     let backing = round.max(edge * sides[x as usize]);
                     let to = ((y * stride + x) * 4) as usize;
-                    out[to..to + 4].copy_from_slice(&colour(used[(y * width + x) as usize], backing, tint));
+                    let mut pixel = colour(used[(y * width + x) as usize], backing, tint);
+                    let (tx, ty) = (x - left, y - text_top);
+                    if shown > 0.0 && ty >= 0 && ty < text.height && tx >= 0 && tx < text.width {
+                        let cover = ink[((ty * text.stride + tx) * 4 + 1) as usize] as f32 / 255.0 * shown;
+                        if cover > 0.0 {
+                            let [r, g, b] = colours[text.part(ty)];
+                            for (channel, value) in [b, g, r, 1.0].into_iter().enumerate() {
+                                pixel[channel] = (value * cover * 255.0 + pixel[channel] as f32 * (1.0 - cover)) as u8;
+                            }
+                        }
+                    }
+                    out[to..to + 4].copy_from_slice(&pixel);
                 }
             }
             let size = SIZE { cx: width, cy: height };
@@ -354,6 +373,7 @@ unsafe fn window() {
                 SourceConstantAlpha: (present * 255.0) as u8,
                 AlphaFormat: AC_SRC_ALPHA as u8,
             };
+            placed = Some((corner.x, corner.y));
             UpdateLayeredWindow(hwnd, null_mut(), &corner, &size, dc, &origin, 0, &blend, ULW_ALPHA);
             // Small and idle it only turns slowly: half the frames look the same.
             let resting = open == 0.0 && goal == 0.0 && level < 0.02;

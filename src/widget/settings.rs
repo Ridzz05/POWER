@@ -21,9 +21,11 @@ pub struct Look {
     pub open: u32,
     pub text: u32,
     pub captions: bool,
+    /// Where the resting orb was dragged to.
+    pub at: Option<(i32, i32)>,
 }
 
-const DEFAULT: Look = Look { tint: 0, idle: 100, open: 100, text: 100, captions: true };
+const DEFAULT: Look = Look { tint: 0, idle: 100, open: 100, text: 100, captions: true, at: None };
 
 static LOOK: Mutex<Look> = Mutex::new(DEFAULT);
 
@@ -43,11 +45,18 @@ impl Look {
         self.open = percent("open", ORB_RANGE).or_else(|| percent("zoom", ORB_RANGE)).unwrap_or(self.open);
         self.text = percent("text", TEXT_RANGE).unwrap_or(self.text);
         self.captions = change["captions"].as_bool().unwrap_or(self.captions);
+        let pixel = |key: &str| change[key].as_i64().map(|v| v as i32);
+        self.at = pixel("x").zip(pixel("y")).or(self.at);
         self
     }
 
     pub fn json(&self) -> Value {
-        json!({"colour": TINTS[self.tint].0, "idle": self.idle, "open": self.open, "text": self.text, "captions": self.captions})
+        let mut json =
+            json!({"colour": TINTS[self.tint].0, "idle": self.idle, "open": self.open, "text": self.text, "captions": self.captions});
+        if let Some((x, y)) = self.at {
+            (json["x"], json["y"]) = (x.into(), y.into());
+        }
+        json
     }
 }
 
@@ -61,6 +70,10 @@ fn keep(look: Look) {
     if let Err(e) = std::fs::write(config::root().join("settings.json"), format!("{:#}\n", look.json())) {
         log!("error: settings not saved: {e}");
     }
+}
+
+pub fn moved(x: i32, y: i32) {
+    keep(Look { at: Some((x, y)), ..look() });
 }
 
 /// Apply part of a look, from the settings page.
