@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: quiet Pocket voices are turned up
+**Changed:** `voice/playback.rs` raises Pocket TTS audio so its loudest sample reaches 0.8 (at most 5x);
+`peter_yearsley` was about 10 dB quieter than `alba`. Supertonic and Melo are not touched.
+**Ilham's side:** pull. Nothing else.
+
 ## 2026-12-27, Ridzz05's agent: shorter replies, readable captions, choose the voice
 **Changed:** the system prompt now asks for one sentence of at most twenty words (three short ones only when
 detail is asked for), and drops "mention what they would want to know". The caption backing is nearly opaque

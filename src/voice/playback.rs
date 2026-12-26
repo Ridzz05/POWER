@@ -14,12 +14,17 @@ use cpal::{
 
 use crate::{log, widget};
 
+/// What the loudest sample is raised to, and by how much at the very most.
+const LOUD: f32 = 0.8;
+const MOST_GAIN: f32 = 5.0;
+
 pub type SharedClip = Mutex<Clip>;
 
 /// Audio on its way to the speaker, played while it is still being made.
 #[derive(Default)]
 pub struct Clip {
     bytes: Vec<u8>, // half a sample left over
+    peak: f32,      // the loudest sample so far
     pub samples: VecDeque<f32>,
     pub failed: Option<String>,
     pub started: bool,
@@ -30,10 +35,13 @@ impl Clip {
     pub fn feed(&mut self, bytes: &[u8]) {
         self.bytes.extend_from_slice(bytes);
         let whole = self.bytes.len() & !1;
-        for pair in self.bytes.drain(..whole).collect::<Vec<_>>().chunks(2) {
-            self.samples.push_back(i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0);
-            self.started = true;
-        }
+        let new: Vec<f32> =
+            self.bytes.drain(..whole).collect::<Vec<_>>().chunks(2).map(|p| i16::from_le_bytes([p[0], p[1]]) as f32 / 32768.0).collect();
+        // Some voices are recorded very quietly: turn those up, never past full scale.
+        self.peak = new.iter().fold(self.peak, |most, s| most.max(s.abs()));
+        let gain = (LOUD / self.peak).clamp(1.0, MOST_GAIN);
+        self.started |= !new.is_empty();
+        self.samples.extend(new.into_iter().map(|s| s * gain));
     }
 }
 
@@ -138,6 +146,15 @@ mod tests {
         assert!(!clip.started);
         clip.feed(&[0x40, 0x00]);
         clip.feed(&[0xc0]);
-        assert_eq!(clip.samples, [0.5, -0.5]);
+        assert_eq!(clip.samples, [0.8, -0.8]);
+    }
+
+    #[test]
+    fn a_quiet_voice_is_turned_up_but_not_without_end() {
+        let mut clip = Clip::default();
+        clip.feed(&328i16.to_le_bytes()); // 0.01 of full scale
+        assert!((clip.samples[0] - 0.05).abs() < 0.001);
+        clip.feed(&i16::MAX.to_le_bytes());
+        assert!(clip.samples[1] <= 1.0);
     }
 }
