@@ -7,8 +7,10 @@ use crate::lang;
 /// Characters a second: the voice, and the quicker writing-out of what was heard.
 const SPOKEN: f32 = 15.0;
 const HEARD: f32 = 70.0;
-/// Only the latest words are shown, so that a long reply scrolls instead of being cut off.
-const SHOWN: usize = 170;
+/// Only the latest words are shown, so that they fit and a long reply scrolls: two lines of the
+/// owner's, four of Power's.
+const OWNER_SHOWN: usize = 70;
+const SHOWN: usize = 125;
 
 struct Words {
     you: String,
@@ -31,7 +33,9 @@ pub fn heard(text: &str) {
 /// Power is about to say this.
 pub fn saying(text: &str) {
     let mut words = WORDS.lock().unwrap();
-    (words.reply, words.reply_at, words.played) = (text.to_string(), Some(Instant::now()), None);
+    // On one paragraph: an empty line would take the room of a line of words.
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    (words.reply, words.reply_at, words.played) = (text, Some(Instant::now()), None);
 }
 
 /// From the speaker, as it plays.
@@ -52,9 +56,9 @@ pub fn said(cut: bool) {
 pub fn shown() -> (String, String) {
     let words = WORDS.lock().unwrap();
     let heard = words.you_at.map_or(usize::MAX, |at| (at.elapsed().as_secs_f32() * HEARD) as usize);
-    let you = latest(&reached(&words.you, heard));
+    let you = latest(&reached(&words.you, heard), OWNER_SHOWN);
     // Power's words wait for its voice: until the first sound there is nothing to follow.
-    (you, latest(&reached(&words.reply, budget(&words))))
+    (you, latest(&reached(&words.reply, budget(&words)), SHOWN))
 }
 
 /// How far into the reply the voice is.
@@ -93,11 +97,11 @@ fn reached(text: &str, budget: usize) -> Vec<&str> {
         .collect()
 }
 
-fn latest(shown: &[&str]) -> String {
+fn latest(shown: &[&str], most: usize) -> String {
     let mut length = 0;
     let fits = shown.iter().rev().take_while(|piece| {
         length += piece.chars().count();
-        length <= SHOWN
+        length <= most
     });
     let first = shown.len() - fits.count();
     format!("{}{}", if first > 0 { "… " } else { "" }, shown[first..].concat().trim_end())
@@ -119,6 +123,6 @@ mod tests {
         said(false);
         assert_eq!(shown().1, "Done, sir.");
         assert_eq!(reached("好的。先生", 4).concat(), "好的");
-        assert!(latest(&reached(&"word ".repeat(100), usize::MAX)).starts_with("… word"));
+        assert!(latest(&reached(&"word ".repeat(100), usize::MAX), SHOWN).starts_with("… word"));
     }
 }

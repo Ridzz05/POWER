@@ -12,6 +12,7 @@ use super::playback::{play, Clip};
 use crate::system;
 
 const PORT: u16 = 8188;
+/// Used unless `POWER_VOICE` names another of Pocket's voices, such as george, paul or charles.
 const VOICE: &str = "alba";
 const RATE: f64 = 24_000.0; // what pocket-tts sends: mono 16-bit
 const HEADER: usize = 44; // of the WAV it streams
@@ -32,6 +33,7 @@ impl Pocket {
             .filter_map(|e| Some(e.ok()?.path().join("pocket-tts.exe")))
             .find(|p| p.is_file())
             .ok_or_else(|| format!("no pocket-tts.exe under {}", folder.display()))?;
+        let voice = std::env::var("POWER_VOICE").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| VOICE.into());
         let mut server = system::start_server(Command::new(exe).args([
             "serve",
             "--host",
@@ -39,7 +41,7 @@ impl Pocket {
             "--port",
             &PORT.to_string(),
             "--default-voice",
-            VOICE,
+            voice.trim(),
         ]))?;
         let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(60))).build().into();
         let up = system::wait_for_port("pocket-tts", &mut server, PORT);

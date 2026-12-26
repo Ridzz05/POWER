@@ -1,5 +1,14 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: shorter replies, readable captions, choose the voice
+**Changed:** the system prompt now asks for one sentence of at most twenty words (three short ones only when
+detail is asked for), and drops "mention what they would want to know". The caption backing is nearly opaque
+(0.96, was 0.78): text on the screen showed through and looked like overlapping captions. Fewer characters are
+kept on screen so that nothing is cut off.
+**Added:** `POWER_VOICE` picks another Pocket TTS voice.
+**Ilham's side:** pull, `power stop`, `power autostart on`. Say if the shorter replies are too curt.
+**Not tested:** other display scalings.
+
 ## 2026-12-27, Ridzz05's agent: movable orb, two caption colours, captions follow the voice
 **Changed:** the open hologram can be picked up by resting the pointer on the orb for 0.3 s (it was click-through,
 so it could hardly ever be dragged); the place is kept in `settings.json` (`x`, `y`). The owner's words are pale,

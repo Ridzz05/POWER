@@ -332,7 +332,7 @@ unsafe fn window() {
             let out = std::slice::from_raw_parts_mut(bits, (stride * rows * 4) as usize);
             // Fades out over 24 px at the edges of the captions.
             let soft = |inside: f32| {
-                let t = (inside / (24.0 * scale)).clamp(0.0, 1.0);
+                let t = (inside / (14.0 * scale)).clamp(0.0, 1.0);
                 t * t * (3.0 - 2.0 * t)
             };
             // The words are laid over the light in their own colours: the owner's pale, Power's the orb's.
@@ -341,7 +341,7 @@ unsafe fn window() {
             let left = (width - text.width) / 2;
             let ink = text.coverage();
             sides.clear();
-            sides.extend((0..width).map(|x| 0.78 * shown * soft((x as f32).min(width as f32 - x as f32))));
+            sides.extend((0..width).map(|x| 0.98 * shown * soft((x as f32).min(width as f32 - x as f32))));
             for y in 0..height {
                 let fy = y as f32;
                 let edge = soft((fy - text_top as f32 + 24.0 * scale).min(bottom - fy));
