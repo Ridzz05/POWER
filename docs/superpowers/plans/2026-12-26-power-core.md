@@ -12,7 +12,7 @@
 
 ## Global Constraints
 - Rust only in program code. English only. Nothing named Ultron.
-- Model access is Nara Router (`https://router.bynara.id/v1`), never 9router.
+- Model access is zrouter (`https://api.zrouter.dev/v1`), not Nara Router or 9router.
 - `.env` is never committed or printed.
 - Running a command (or anything that executes code) needs a spoken or typed "yes".
 
