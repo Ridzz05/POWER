@@ -32,11 +32,12 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     if let Some(change) = orb.filter(|c| *c == "bigger" || *c == "smaller" || crate::orb::palette(c).is_some()) {
         return look(change);
     }
+    if let Some(on) = captions(&text) {
+        return look(if on { "captions_on" } else { "captions_off" });
+    }
     match text.as_str() {
         "bigger orb" => look("bigger"),
         "smaller orb" => look("smaller"),
-        "show captions" | "show the captions" | "show subtitles" => look("captions_on"),
-        "hide captions" | "hide the captions" | "hide subtitles" => look("captions_off"),
         "scroll down" | "scroll it down" | "scroll the page down" | "page down" => scroll("down"),
         "scroll up" | "scroll it up" | "scroll the page up" | "page up" => scroll("up"),
         "scroll to the top" | "go to the top" => scroll("top"),
@@ -86,6 +87,26 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     }
 }
 
+/// "show captions", "turn the subtitles off", "captions back on"…: true to show them.
+fn captions(text: &str) -> Option<bool> {
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .filter(|w| !matches!(*w, "the" | "your" | "my" | "back" | "turn" | "switch" | "again" | "dude"))
+        .collect();
+    let about = |w: &str| matches!(w, "caption" | "captions" | "subtitle" | "subtitles" | "text");
+    let (verb, thing) = match words[..] {
+        [verb, thing] if about(thing) => (verb, thing),
+        [thing, verb] if about(thing) => (verb, thing),
+        _ => return None,
+    };
+    match verb {
+        "show" | "on" | "enable" | "unhide" => Some(true),
+        // "text off" is too close to other things; captions and subtitles are not.
+        "hide" | "off" | "disable" | "remove" if thing != "text" => Some(false),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,6 +122,21 @@ mod tests {
         let youtube = parse("Could you please open YouTube and type \"SpongeBob\"?").unwrap();
         assert_eq!(youtube.1["target"], "https://www.youtube.com/results?search_query=SpongeBob");
         assert_eq!(parse("Search for SpongeBob movies").unwrap().1["query"], "SpongeBob movies");
+    }
+
+    #[test]
+    fn captions_in_any_order() {
+        for (text, to) in [
+            ("Show captions.", "captions_on"),
+            ("Turn the captions back on", "captions_on"),
+            ("turn on subtitles", "captions_on"),
+            ("Show caption again", "captions_on"),
+            ("Hide the captions", "captions_off"),
+            ("Turn off captions.", "captions_off"),
+        ] {
+            assert_eq!(parse(text).unwrap().1["change"], to, "{text}");
+        }
+        assert!(parse("remove the text").is_none());
     }
 
     #[test]

@@ -69,7 +69,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         }
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
         "media" => media(&arg("action")),
-        "appearance" => crate::widget::adjust(&arg("change")).map(|()| "Changed.".into()),
+        "appearance" => crate::widget::adjust(&arg("change")).map(str::to_string),
         "scroll" => scroll(&arg("direction")),
         "type_text" => {
             let text = arg("text");

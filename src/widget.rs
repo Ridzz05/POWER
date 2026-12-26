@@ -78,15 +78,21 @@ fn settings() -> Settings {
 }
 
 /// Change the look and remember it.
-pub fn adjust(to: &str) -> Result<(), String> {
+/// Returns what to tell the owner.
+pub fn adjust(to: &str) -> Result<&'static str, String> {
     let mut new = settings();
-    new.change(&to.trim().to_lowercase())?;
+    let to = to.trim().to_lowercase();
+    new.change(&to)?;
     let file = json!({"size": new.size, "colour": new.colour, "captions": new.captions});
     if let Err(e) = std::fs::write(config::root().join("settings.json"), format!("{file:#}\n")) {
         eprintln!("settings not saved: {e}");
     }
     *SETTINGS.lock().unwrap() = Some(new);
-    Ok(())
+    Ok(match to.as_str() {
+        "captions_on" => "Captions are on.",
+        "captions_off" => "Captions are hidden.",
+        _ => "Done.",
+    })
 }
 
 #[derive(Clone, Copy)]

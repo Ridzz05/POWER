@@ -120,45 +120,53 @@ fn words(text: &str) -> Vec<String> {
 pub enum Cut {
     Stop,
     Wake,
-    /// Any other sentence that is clearly not Power hearing itself.
-    Talk,
 }
 
-/// Said over Power. Words Power is saying itself do not count: that is its own voice.
+/// Said over Dude. Only "stop" and "hey Dude" count: without echo cancellation any other speech
+/// may be Dude's own voice, misheard, and it kept cutting itself off.
 pub fn cut_in(heard: &str, saying: &str) -> Option<Cut> {
     let (heard, saying) = (words(heard), words(saying));
     let mine = |w: &str| saying.iter().any(|s| s == w);
     if !mine("dude") && heard.windows(2).any(|p| p[0] == "hey" && p[1] == "dude") {
         return Some(Cut::Wake);
     }
-    if heard.iter().any(|w| w == "stop") && !mine("stop") {
-        return Some(Cut::Stop);
-    }
-    // Little words match anything, so judge by the longer ones. A shared four-letter start
-    // counts as Power's own: its voice comes back slightly misheard.
-    let long: Vec<&String> = heard.iter().filter(|w| w.len() > 3).collect();
-    let echoed = long.iter().filter(|w| saying.iter().any(|s| s == **w || s.get(..4).is_some_and(|p| w.starts_with(p)))).count();
-    (long.len() >= 3 && echoed * 10 < long.len() * 3).then_some(Cut::Talk)
+    (heard.iter().any(|w| w == "stop") && !mine("stop")).then_some(Cut::Stop)
 }
 
-/// The recording of an interruption may begin with the last words Power said.
+/// The recording of an interruption may begin with what Dude was saying: the last few words of
+/// it, or whole sentences heard back slightly wrong. Those are dropped.
 pub fn strip_echo(text: &str, saying: &str) -> String {
     let saying = words(saying);
-    text.split_whitespace()
+    let mut rest = text.trim();
+    // Never the last sentence: that is the one the owner is most likely to have said.
+    while let Some(end) = rest.find(['.', '!', '?']) {
+        let (first, after) = rest.split_at(end + 1);
+        let said = words(first);
+        let echoed = said.iter().filter(|w| saying.contains(w)).count();
+        if after.trim().is_empty() || said.len() < 3 || echoed * 10 < said.len() * 7 {
+            break;
+        }
+        rest = after.trim_start();
+    }
+    rest.split_whitespace()
         .skip_while(|w| words(w).iter().all(|w| saying.contains(w)))
         .collect::<Vec<_>>()
         .join(" ")
 }
 
-/// Said to send Dude away: Some(true) to quit altogether, Some(false) to sleep until "hello there".
-pub fn farewell(request: &str) -> Option<bool> {
+/// Said to send Dude to sleep until "hello there". Nothing said aloud ends the program: with
+/// nobody listening there would be no way to call it back.
+pub fn is_farewell(request: &str) -> bool {
     let mut all = words(request);
     all.pop_if(|w| w == "dude");
-    match all.join(" ").as_str() {
-        "goodbye" | "good bye" | "bye" | "bye bye" | "go to sleep" | "sleep" | "go away" | "turn off" => Some(false),
-        "shut yourself down" | "turn yourself off" | "quit dude" | "exit dude" => Some(true),
-        _ => None,
+    if all.first().is_some_and(|w| w == "dude") {
+        all.remove(0);
     }
+    matches!(
+        all.join(" ").as_str(),
+        "goodbye" | "good bye" | "bye" | "bye bye" | "go to sleep" | "sleep" | "go away" | "turn off"
+            | "shut down" | "shut yourself down" | "turn yourself off"
+    )
 }
 
 pub fn is_only_stop(request: &str) -> bool {
@@ -526,8 +534,10 @@ mod tests {
         assert_eq!(cut_in("your computer is fine", "Your computer is fine."), None);
         assert_eq!(after_wake("is fine. Hey Dude, open Chrome."), Some("open Chrome.".into()));
         assert!(is_only_stop("Stop. Stop."));
-        assert_eq!(cut_in("open google chrome instead", "Your computer is fine."), Some(Cut::Talk));
-        assert_eq!(cut_in("your computers doing fine today", "Your computer is doing fine."), None);
+        assert_eq!(cut_in("Microsoft's Windows Terminal app store", "It is the Windows Terminal app."), None);
+        let said = "Happy to help with the Roblox Studio project, or the robot image.";
+        assert_eq!(strip_echo("I'm happy to help with the Roblox Studio project. Show captions.", said), "Show captions.");
+        assert_eq!(strip_echo("Open the Roblox Studio project.", said), "Open the Roblox Studio project.");
         assert_eq!(strip_echo("is fine. Open Chrome.", "Your computer is fine."), "Open Chrome.");
         assert!(!is_only_stop("stop the music"));
     }
@@ -550,10 +560,10 @@ mod tests {
 
     #[test]
     fn farewells_are_whole_sentences() {
-        assert_eq!(farewell("Goodbye, Dude."), Some(false));
-        assert_eq!(farewell("Go to sleep"), Some(false));
-        assert_eq!(farewell("Shut yourself down."), Some(true));
-        assert_eq!(farewell("shut down the computer"), None);
-        assert_eq!(farewell("say goodbye to him"), None);
+        for text in ["Goodbye, Dude.", "Go to sleep", "Dude, shut down.", "Shut yourself down."] {
+            assert!(is_farewell(text), "{text}");
+        }
+        assert!(!is_farewell("shut down the computer"));
+        assert!(!is_farewell("say goodbye to him"));
     }
 }

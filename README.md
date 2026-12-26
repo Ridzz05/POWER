@@ -26,8 +26,8 @@ kept in `settings.json` (`size`, `colour` as a name or `#rrggbb`, `captions`). C
 
 ## Waking and sleeping
 `dude autostart on` installs a copy to `%LOCALAPPDATA%\dude` and starts it at logon, hidden and asleep.
-Say **"hello there"** and the orb surfaces. "Goodbye" or "go to sleep" sinks it until the next "hello there";
-"shut yourself down" or `dude stop` ends the program. `dude autostart off` removes it from logon.
+Say **"hello there"** and the orb surfaces. "Goodbye", "go to sleep" or "shut down" sinks it until the next "hello there".
+Only `dude stop` ends the program. While Dude is talking, "stop" or "hey Dude" interrupts it. `dude autostart off` removes it from logon.
 After a rebuild, run `dude stop` and `dude autostart on` again to update the installed copy.
 
 The settings in `.env` keep their `POWER_` names.

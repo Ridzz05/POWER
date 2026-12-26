@@ -71,7 +71,7 @@ fn run() -> Result<(), String> {
 /// A typed request, by the same route as a spoken one.
 fn answer(brain: &mut brain::Brain, request: &str) -> Result<String, String> {
     match brain.instant(request, &mut Typed) {
-        Some(done) => done.map(|()| "Done.".into()),
+        Some(done) => done.map(|said| said.unwrap_or_else(|| "Done.".into())),
         None => Ok(brain.ask(request, &mut Typed)?.unwrap_or_default()),
     }
 }

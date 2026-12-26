@@ -1,9 +1,6 @@
 //! The hands-free loop: wake phrase, pauses, interruptions.
 
-use std::{
-    thread,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use crate::{
     brain::{Brain, Host},
@@ -68,9 +65,9 @@ impl Room {
         if cut_off {
             log!("(interrupted)");
         }
-        // "hey Dude" or a new sentence begins a new request worth keeping; after "stop" the buffer is mostly echo.
+        // "hey Dude" begins a new request worth keeping; after "stop" the buffer is mostly echo.
         match cut {
-            Some(ears::Cut::Wake | ears::Cut::Talk) => ears.restart_from_tail(),
+            Some(ears::Cut::Wake) => ears.restart_from_tail(),
             _ => ears.flush(),
         }
     }
@@ -144,7 +141,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
                     Some(rest) => rest,
                     None if follow_until.is_some_and(|until| began < until) => text,
                     // While the orb is up, sending it away needs no wake phrase.
-                    None if ears::farewell(&text).is_some() => text,
+                    None if ears::is_farewell(&text) => text,
                     None => {
                         log!("ignored (no \"hey Dude\"): {text}");
                         continue;
@@ -171,16 +168,12 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
             continue;
         }
 
-        if let Some(quit) = ears::farewell(&request) {
+        if ears::is_farewell(&request) {
             log!("you> {request}");
             captions::you(&request);
             room.say("Goodbye.");
             widget::awake(false);
             follow_until = None;
-            if quit {
-                thread::sleep(Duration::from_millis(900)); // time to sink
-                return Ok(());
-            }
             continue;
         }
 
@@ -194,9 +187,11 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
             widget::set(State::Idle);
             done
         } {
-            // Said nothing on success: the screen shows it, and you can give the next command at once.
-            if let Err(why) = done {
-                room.say(&why);
+            // Mostly silent on success: the screen shows it, and you can give the next command at once.
+            match done {
+                Ok(Some(said)) => room.say(&said),
+                Ok(None) => {}
+                Err(why) => room.say(&why),
             }
         } else {
             let started = Instant::now();
