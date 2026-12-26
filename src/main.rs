@@ -1,6 +1,7 @@
 mod brain;
 mod config;
 mod ears;
+mod hologram;
 mod instant;
 mod log;
 mod screen;

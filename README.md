@@ -10,8 +10,12 @@ Follow-ups need no wake phrase for 30 seconds. If you carry on talking before Po
 joins both parts. Talk over it to cut it off. Simple commands
 ("scroll down", "open Chrome", "click ...", "search for ...") run at once without the model. It can
 look at the screen, click, type and press keys; screenshots go to the model provider. What happened
-is written to `power.log`. Running a command, or opening anything that can
-execute code, needs a spoken "yes". Drag the character to move it. Ctrl+C quits.
+is written to `power.log`; talk that was not meant for Power is not. Running a command, opening
+anything that can execute code, or pressing Enter outside the address bar (it may send a message)
+needs a spoken "yes". Ctrl+C quits.
+
+The hologram rests in a corner, where it can be dragged. It opens while Power listens, thinks or
+speaks, with captions, the time and the PC's load; clicks then pass through it.
 
 | Command | Does |
 |---------|------|
@@ -24,8 +28,10 @@ execute code, needs a spoken "yes". Drag the character to move it. Ctrl+C quits.
 whisper.cpp (release `b5907`, CUDA 12.4) unpacked to `%LOCALAPPDATA%\power-whisper\bin`, and
 `ggml-large-v3-turbo-q5_0.bin` in `%LOCALAPPDATA%\power-whisper\models`.
 
+For the British voice, `kokoro-multi-lang-v1_0` (sherpa-onnx release `tts-models`) unpacked to
+`%LOCALAPPDATA%\power-voice`. Without it Power uses Windows' own English voice.
+
 ## Backlog
 - Phone app and phone-to-PC link; waking a sleeping PC.
 - Echo cancellation, so interrupting works with loud speakers.
 - Test transcription with recordings of the owner's own voice.
-- The character's Blender file is `assets/character/power.blend`.

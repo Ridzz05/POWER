@@ -7,7 +7,7 @@ pub struct Config {
     pub vision_model: String,
 }
 
-/// The folder holding `.env` and `assets`: the current one, else the project the binary was built from.
+/// The folder holding `.env` and `power.log`: the current one, else the project the binary was built from.
 pub fn root() -> PathBuf {
     let here = std::env::current_dir().unwrap_or_default();
     if here.join(".env").is_file() {

@@ -1,4 +1,5 @@
-//! Simple commands run at once, without asking the model. Only a whole sentence matches.
+//! Simple commands run at once, without asking the model. Only a whole sentence matches,
+//! and only when it asks for one thing.
 
 use serde_json::{json, Value};
 
@@ -44,6 +45,8 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         "open youtube" => open("https://www.youtube.com"),
         "open google" => open("https://www.google.com"),
         "open gmail" => open("https://mail.google.com"),
+        // "search for cats and open the first one" is two requests: the model takes those.
+        _ if text.contains(" and ") && !text.starts_with("open youtube and search ") || text.contains(" then ") => None,
         _ => {
             // The words after the command keep their original capitals.
             let rest = |prefix: &str| {
@@ -77,12 +80,14 @@ mod tests {
         assert_eq!(parse("No, just scroll down again.").unwrap().1["direction"], "down");
         assert_eq!(parse("Open Google Chrome.").unwrap().1["target"], "chrome");
         assert_eq!(parse("Click on the Subscribe button.").unwrap().1["target"], "the Subscribe button");
+        assert!(parse("Open YouTube and search for cats").unwrap().1["target"].as_str().unwrap().ends_with("=cats"));
         assert_eq!(parse("Search for SpongeBob movies").unwrap().1["query"], "SpongeBob movies");
     }
 
     #[test]
     fn anything_more_goes_to_the_model() {
-        for text in ["don't scroll down", "scroll down to the comments", "open the second video", "what is on my screen", ""] {
+        for text in ["don't scroll down", "scroll down to the comments", "open the second video", "what is on my screen", "",
+                     "search for cats and open the first one", "click play then go full screen"] {
             assert!(parse(text).is_none(), "{text}");
         }
     }

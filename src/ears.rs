@@ -289,6 +289,7 @@ impl Ears {
     }
 
     fn take(&mut self, audio: &[f32]) {
+        crate::widget::sound(audio);
         self.segmenter.push(audio, &mut self.ready);
         self.tail.extend(audio);
         let extra = self.tail.len().saturating_sub(TAIL);

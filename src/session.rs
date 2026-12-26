@@ -14,7 +14,7 @@ use crate::{
 const FOLLOW_UP: Duration = Duration::from_secs(30);
 /// How long to wait for the rest of a sentence that stops at "and", "to", a comma…
 const CONTINUATION: Duration = Duration::from_secs(2);
-/// "Hey Power" alone: the request often follows a breath later, so "Yes?" must not talk over it.
+/// "Hey Power" alone: the request often follows a breath later, so "Yes, sir?" must not talk over it.
 const AFTER_WAKE: Duration = Duration::from_millis(1500);
 /// A noisy room must not postpone an answer for ever.
 const MAX_JOINS: usize = 3;
@@ -31,9 +31,7 @@ struct Room {
 impl Room {
     fn hear(&mut self, audio: &[f32]) -> Option<String> {
         let started = Instant::now();
-        widget::set(State::Thinking);
         let text = self.whisper.transcribe(audio);
-        widget::set(State::Idle);
         let text = text.map_err(|e| log!("error: {e}")).ok()?;
         log!("  (transcribed in {:.1} s)", started.elapsed().as_secs_f32());
         (!ears::is_noise(&text)).then_some(text)
@@ -90,8 +88,14 @@ impl Host for Room {
 
 pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
     let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true };
-    widget::show(&crate::config::root().join("assets/character"));
+    widget::show();
     brain.warm_up();
+    let part = match log::now().wHour {
+        5..12 => "morning",
+        12..18 => "afternoon",
+        _ => "evening",
+    };
+    room.say(&format!("Good {part}, sir. Power is online and at your service."));
     let mut follow_until: Option<Instant> = None;
     // A request held back because the owner was still talking.
     let mut held: Option<String> = None;
@@ -123,7 +127,8 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
                     Some(rest) => rest,
                     None if follow_until.is_some_and(|until| began < until) => text,
                     None => {
-                        log!("ignored (no \"hey Power\"): {text}");
+                        // On screen only: other people's talk does not belong in the log file.
+                        println!("ignored (no \"hey Power\"): {text}");
                         continue;
                     }
                 }
@@ -140,6 +145,7 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
             if let Some(rest) = room.ears.next(Some(Instant::now() + wait)).and_then(|a| room.hear(&a)) {
                 request = format!("{request} {rest}").trim().to_string();
             }
+            widget::set(State::Idle);
         }
         // "Stop" said when there is nothing left to stop.
         if ears::is_only_stop(&request) {
@@ -149,9 +155,11 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
         }
 
         if request.is_empty() {
-            room.say("Yes?");
+            widget::heard("");
+            room.say("Yes, sir?");
         } else if let Some(done) = {
             log!("you> {request}");
+            widget::heard(&request);
             widget::set(State::Thinking);
             let done = brain.instant(&request, &mut room);
             widget::set(State::Idle);
@@ -178,7 +186,7 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
                 }
                 Err(e) => {
                     log!("error: {e}");
-                    room.say("Sorry, I could not reach my brain. Please try again.");
+                    room.say("My apologies, sir. I cannot reach the language model. Please try again.");
                 }
             }
         }

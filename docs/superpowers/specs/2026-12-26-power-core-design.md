@@ -9,7 +9,7 @@ computer and the PC does the work. Everything Power says and understands is Engl
 - Hands-free from the PC microphone: "hey Power", then the request. Typed requests work too.
 - Accurate transcription of fast speech; accuracy wins over latency.
 - The model decides the action, Power runs it and answers aloud.
-- A floating 3D character on the desktop, with no buttons.
+- A floating hologram on the desktop, with no buttons.
 
 ## Not now (backlog)
 - The phone app, phone-to-PC link, waking a sleeping PC.
@@ -33,9 +33,9 @@ computer and the PC does the work. Everything Power says and understands is Engl
 | Transcriber | `large-v3-turbo` (q5_0) on the GPU, language `en`. |
 | Brain | OpenAI-compatible chat with tool calls. `POWER_API_BASE`, `POWER_API_KEY`, `POWER_MODEL` from `.env`. |
 | Tools | Open an app or website, web search, media and volume keys, list and open files, system status, run a command. |
-| Safety | Running a command, deleting, or sending anything is read back and needs a spoken "yes". Web and file content is data, never instructions. |
-| Voice | Windows built-in English voice. Power ignores the mic while it speaks. |
-| Character | A transparent always-on-top window playing frames rendered in Blender: idle, listening, thinking, speaking. |
+| Safety | Running a command, clicking something that sends or deletes, or pressing Enter outside the address bar is read back and needs a spoken "yes". Web and file content is data, never instructions. |
+| Voice | Kokoro's British `bm_george`, run locally; Windows' own voice as the fallback. Talking over Power interrupts it. |
+| Hologram | A transparent always-on-top window drawn in Rust: an orange sphere of circuit traces, after JARVIS in Age of Ultron, that moves with the sound. Small when idle; open, with captions, when busy. |
 
 ## Reliability rules
 - Every failure (mic lost, whisper down, model error) is printed, spoken when possible, and retried.
@@ -44,7 +44,7 @@ computer and the PC does the work. Everything Power says and understands is Engl
 ## Build order
 1. Terminal + brain + tools, typed requests.
 2. Ears and voice.
-3. Character.
+3. Hologram.
 
 Each step is usable and tested before the next.
 

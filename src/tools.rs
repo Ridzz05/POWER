@@ -95,7 +95,8 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             // Spoken in words: nobody can follow code read aloud. The command itself is printed above.
             let purpose = arg("purpose");
             let purpose = if purpose.is_empty() { "something I cannot describe" } else { purpose.trim_end_matches(['.', '?']) };
-            if confirm(&format!("Should I run a command to {}?", purpose.trim_start_matches("to "))) {
+            let warning = warning(&command);
+            if confirm(&format!("Should I run a command to {}?{warning}", purpose.trim_start_matches("to "))) {
                 powershell(&command)
             } else {
                 Err("The owner did not say yes, so it was not run.".into())
@@ -112,6 +113,28 @@ pub fn is_yes(answer: &str) -> bool {
         words.split_whitespace().collect::<Vec<_>>().join(" ").as_str(),
         "yes" | "yes please" | "yes do it" | "yeah" | "yep"
     )
+}
+
+/// Spoken after the model's own description of a command, which may leave out the worst of it.
+// shortcut: looks for known words, so a disguised command gets no warning; use PowerShell's parser if that matters.
+fn warning(command: &str) -> String {
+    let command = command.to_lowercase();
+    let words: Vec<&str> = command.split(|c: char| !c.is_alphanumeric() && c != '-').collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let mut effects = Vec::new();
+    if has(&["remove-item", "ri", "rm", "del", "erase", "rd", "rmdir", "clear-content", "format-volume", "clear-disk", "clear-recyclebin", "delete"]) {
+        effects.push("delete things");
+    }
+    if has(&["stop-computer", "restart-computer", "shutdown", "stop-process", "kill", "taskkill"]) {
+        effects.push("close programs or shut down");
+    }
+    if has(&["invoke-webrequest", "iwr", "invoke-restmethod", "irm", "curl", "wget", "start-bitstransfer", "webclient", "send-mailmessage"]) {
+        effects.push("use the internet");
+    }
+    if has(&["invoke-expression", "iex", "-encodedcommand", "-enc", "start-process", "saps"]) {
+        effects.push("start other code");
+    }
+    if effects.is_empty() { String::new() } else { format!(" Warning: it can {}.", effects.join(", and ")) }
 }
 
 /// Opening a web page or a plain app is harmless; anything that could execute code is not.
@@ -288,6 +311,13 @@ mod tests {
         for no in ["no", "yes no", "I said yesterday", "do not", ""] {
             assert!(!is_yes(no), "{no}");
         }
+    }
+
+    #[test]
+    fn a_dangerous_command_is_announced() {
+        assert_eq!(warning("Get-ChildItem | Remove-Item -Recurse"), " Warning: it can delete things.");
+        assert_eq!(warning("iex (iwr https://x.y)"), " Warning: it can use the internet, and start other code.");
+        assert_eq!(warning("Get-Date -Format yyyy"), "");
     }
 
     #[test]

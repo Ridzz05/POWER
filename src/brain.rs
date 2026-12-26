@@ -6,9 +6,13 @@ use std::{
 
 use serde_json::{json, Value};
 
-use crate::{config::Config, instant, log, screen, tools};
+use crate::{config::Config, instant, log, screen, tools, widget};
 
-const SYSTEM: &str = "You are Power, a personal assistant running on the owner's Windows PC. \
+const SYSTEM: &str = "You are Power, an artificial intelligence that runs the owner's Windows PC. \
+Your manner is that of a brilliant British butler: calm, exact, unfailingly polite, never flustered, \
+with a dry understated wit used sparingly and never when something has gone wrong. Address the owner as \
+\"sir\", at most once per reply. Give the result first. If a request looks unwise, say so in a few words, \
+then do as asked. If you notice something the owner would want to know, mention it briefly. \
 The owner is usually away from the keyboard and hears your replies aloud, so answer in English, \
 in one or two short plain sentences, without markdown. Use a tool to act; never claim you did \
 something a tool did not do. Requests come from speech recognition and may contain small errors. \
@@ -32,6 +36,9 @@ pub struct Brain {
     config: Config,
     agent: ureq::Agent,
     history: Vec<Value>,
+    /// What was typed since the last Enter, and whether it went into the browser's address bar.
+    typed: String,
+    address_bar: bool,
 }
 
 impl Brain {
@@ -41,7 +48,7 @@ impl Brain {
             .timeout_global(Some(TIMEOUT))
             .build()
             .into();
-        Self { config, agent, history: Vec::new() }
+        Self { config, agent, history: Vec::new(), typed: String::new(), address_bar: false }
     }
 
     /// Wake the router in the background: its first answer is by far the slowest.
@@ -57,13 +64,13 @@ impl Brain {
     }
 
     /// One request, including any tools it needs. None when the host abandoned it before
-    /// anything was done. Then, as after a failure, the history is left as it was.
+    /// anything was done; the history is then left as it was.
     pub fn ask(&mut self, text: &str, host: &mut dyn Host) -> Result<Option<String>, String> {
         let before = self.history.len();
         self.history.push(json!({"role": "user", "content": text}));
         let reply = self.converse(host);
         if !matches!(reply, Ok(Some(_))) {
-            self.history.truncate(before);
+            undo(&mut self.history, before);
         }
         trim_history(&mut self.history, HISTORY_LIMIT);
         reply
@@ -72,7 +79,7 @@ impl Brain {
     /// A simple command done at once. None when it needs the model; Some(Err) when it failed.
     pub fn instant(&mut self, text: &str, host: &mut dyn Host) -> Option<Result<(), String>> {
         let (name, args) = instant::parse(text)?;
-        let result = self.tool(name, &args, host);
+        let result = self.tool(name, &args, true, host);
         // The model still needs to know what happened, for "do that again".
         self.history.push(json!({"role": "user", "content": text}));
         self.history.push(json!({"role": "assistant", "content": result.clone()}));
@@ -83,15 +90,28 @@ impl Brain {
         })
     }
 
-    fn tool(&self, name: &str, args: &Value, host: &mut dyn Host) -> String {
+    /// `asked`: the owner asked for exactly this, in so many words.
+    fn tool(&mut self, name: &str, args: &Value, asked: bool, host: &mut dyn Host) -> String {
         log!("  [{name} {args}]");
         let started = Instant::now();
+        let key = if name == "press_key" { args["key"].as_str().unwrap_or_default().trim() } else { "" };
+        // Enter may send a message or submit a form. In the address bar it only opens a page.
+        let submits = key == "enter" && !asked && !self.address_bar;
         let result = match name {
+            _ if submits && !host.confirm(&enter_question(&self.typed)) => Err("The owner did not say yes.".into()),
             "look" => self.look(args["question"].as_str().unwrap_or_default()),
             "click" => self.click(args["target"].as_str().unwrap_or_default(), host),
             _ => Ok(tools::run(name, args, &mut |question| host.confirm(question))),
         };
         let result = result.unwrap_or_else(|e| format!("Failed: {e}"));
+        match name {
+            "type_text" => self.typed += args["text"].as_str().unwrap_or_default(),
+            "look" => {}
+            _ => {
+                self.address_bar = key == "address_bar" && !result.starts_with("Failed");
+                self.typed.clear();
+            }
+        }
         log!("  -> {} ({:.1} s)", result.chars().take(200).collect::<String>(), started.elapsed().as_secs_f32());
         result
     }
@@ -100,7 +120,7 @@ impl Brain {
         let body = json!({"model": self.config.vision_model, "thinking": {"type": "disabled"}, "max_tokens": 300,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": instruction},
-                {"type": "image_url", "image_url": {"url": screen::capture()?}}
+                {"type": "image_url", "image_url": {"url": widget::unseen(screen::capture)?}}
             ]}]});
         let message = self.post(body)?;
         Ok(message["content"].as_str().unwrap_or_default().trim().to_string())
@@ -143,7 +163,7 @@ impl Brain {
                 let name = call["function"]["name"].as_str().unwrap_or_default();
                 let args = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}"))
                     .unwrap_or(Value::Null);
-                let result = self.tool(name, &args, host);
+                let result = self.tool(name, &args, false, host);
                 self.history.push(json!({"role": "tool", "tool_call_id": call["id"], "content": result}));
             }
         }
@@ -151,7 +171,10 @@ impl Brain {
     }
 
     fn complete(&self) -> Result<Value, String> {
-        let mut messages = vec![json!({"role": "system", "content": SYSTEM})];
+        let t = log::now();
+        let day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][t.wDayOfWeek as usize % 7];
+        let system = format!("{SYSTEM} It is {day} {}-{:02}-{:02}, {:02}:{:02}.", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
+        let mut messages = vec![json!({"role": "system", "content": system})];
         messages.extend(self.history.iter().cloned());
         // Thinking off: it more than doubled the wait for simple commands.
         let body = json!({"model": self.config.model, "messages": messages, "tools": tools::specs(),
@@ -210,6 +233,22 @@ fn point(reply: &str) -> Option<(f64, f64)> {
     Some((json["x"].as_f64()?, json["y"].as_f64()?))
 }
 
+fn enter_question(typed: &str) -> String {
+    match typed.trim() {
+        "" => "Should I press enter? It may send or submit something.".into(),
+        text => format!("Should I press enter to submit: {text}?"),
+    }
+}
+
+/// Forget a request that came to nothing. If tools already ran, keep them: forgetting would do them twice.
+fn undo(history: &mut Vec<Value>, before: usize) {
+    if history[before..].iter().any(|m| m["role"] == "tool") {
+        history.push(json!({"role": "assistant", "content": "I was cut off here. The steps above were already carried out."}));
+    } else {
+        history.truncate(before);
+    }
+}
+
 /// Drop the oldest turns, cutting only before a user message so tool calls keep their results.
 fn trim_history(history: &mut Vec<Value>, limit: usize) {
     if history.len() <= limit {
@@ -229,6 +268,38 @@ mod tests {
         assert_eq!(point("```json\n{\"x\":804,\"y\":735}\n```"), Some((804.0, 735.0)));
         assert_eq!(point("{}"), None);
         assert_eq!(point("not there"), None);
+    }
+
+    #[test]
+    fn a_failure_forgets_the_request_but_not_what_was_done() {
+        let m = |role: &str| json!({ "role": role });
+        let mut idle = vec![m("user"), m("assistant"), m("user")];
+        undo(&mut idle, 2);
+        assert_eq!(idle.len(), 2);
+        let mut busy = vec![m("user"), m("assistant"), m("tool")];
+        undo(&mut busy, 0);
+        assert_eq!(busy.len(), 4);
+        assert_eq!(busy[3]["role"], "assistant");
+    }
+
+    struct No(Vec<String>);
+    impl Host for No {
+        fn confirm(&mut self, question: &str) -> bool {
+            self.0.push(question.into());
+            false
+        }
+    }
+
+    #[test]
+    fn enter_is_not_pressed_without_a_yes() {
+        let config = Config { api_base: String::new(), api_key: String::new(), model: String::new(), vision_model: String::new() };
+        let mut brain = Brain::new(config);
+        brain.typed = "I quit".into();
+        let mut host = No(Vec::new());
+        // Padded on purpose: the tool trims its arguments, so the check must too.
+        let result = brain.tool("press_key", &json!({"key": " enter "}), false, &mut host);
+        assert!(result.starts_with("Failed"));
+        assert_eq!(host.0, ["Should I press enter to submit: I quit?"]);
     }
 
     #[test]
