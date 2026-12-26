@@ -32,6 +32,12 @@ After a rebuild, run `dude stop` and `dude autostart on` again to update the ins
 
 The settings in `.env` keep their `POWER_` names.
 
+## Memory and conversations
+After each answer Dude reviews what you said and keeps lasting facts in `memory.md` (one a line, at most
+2500 characters; the previous version is `memory.md.bak`). Edit or delete lines freely. The memory is sent
+to the model provider with each request. `conversations/<date>.md` holds what was said and done each day.
+Neither is committed.
+
 ## Needs
 whisper.cpp (release `b5907`, CUDA 12.4) unpacked to `%LOCALAPPDATA%\power-whisper\bin`, and
 `ggml-large-v3-turbo-q5_0.bin` in `%LOCALAPPDATA%\power-whisper\models`.

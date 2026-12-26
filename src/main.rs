@@ -4,6 +4,7 @@ mod config;
 mod ears;
 mod instant;
 mod log;
+mod memory;
 mod orb;
 mod screen;
 mod session;

@@ -1,5 +1,8 @@
 /target
 .env
+conversations/
+memory.md
+memory.md.bak
 dude.log
 power.log
 settings.json
