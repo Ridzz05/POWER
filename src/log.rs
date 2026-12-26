@@ -29,7 +29,7 @@ pub fn line(text: &str) {
 
 /// What was said, what was done about it, and what went wrong; not the timings.
 fn is_talk(text: &str) -> bool {
-    ["you> ", "dude> ", "answer: ", "  [", "  -> ", "  (memory", "(interrupted)", "(woken)", "error"].iter().any(|p| text.starts_with(p))
+    ["you> ", "dude> ", "answer: ", "  [", "  -> ", "  (memory", "(interrupted)", "(heard over", "(woken)", "error"].iter().any(|p| text.starts_with(p))
 }
 
 #[macro_export]

@@ -196,6 +196,10 @@ pub fn is_noise(text: &str) -> bool {
     if t.starts_with(['[', '(', '*']) && t.ends_with([']', ')', '*']) {
         return true;
     }
+    // Noise is sometimes written as a stray character of another script.
+    if !t.chars().any(|c| c.is_ascii_alphanumeric()) {
+        return true;
+    }
     let bare: String = t.to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
     matches!(bare.trim(), "" | "you" | "thank you" | "thanks for watching" | "thank you for watching")
 }
@@ -428,7 +432,7 @@ impl Whisper {
         let child = Command::new(&exe)
             .arg("-m")
             .arg(self.dir.join(r"models\ggml-large-v3-turbo-q5_0.bin"))
-            .args(["-l", "en", "--host", "127.0.0.1", "--port", &PORT.to_string(), "--prompt", "Hello there. Hey Dude."])
+            .args(["-l", "en", "--host", "127.0.0.1", "--port", &PORT.to_string()])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -556,6 +560,11 @@ mod tests {
     fn resampling_keeps_the_duration() {
         assert_eq!(resample(&vec![0.5; 48_000], 48_000).len(), 16_000);
         assert_eq!(resample(&vec![0.5; 44_100], 44_100).len(), 16_000);
+    }
+
+    #[test]
+    fn stray_characters_are_noise() {
+        assert!(is_noise("\u{96f6}") && is_noise("...") && !is_noise("Stop."));
     }
 
     #[test]

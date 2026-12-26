@@ -58,7 +58,13 @@ impl Room {
             // so loud speakers can hide it.
             cut = ears.tail()
                 .and_then(|audio| whisper.transcribe(&audio).ok())
-                .and_then(|heard| ears::cut_in(&heard, text));
+                .and_then(|heard| {
+                    let cut = ears::cut_in(&heard, text);
+                    if cut.is_some() {
+                        log!("(heard over the reply: {heard})");
+                    }
+                    cut
+                });
             cut.is_some()
         });
         *interrupted = cut_off.then(|| text.to_string());
