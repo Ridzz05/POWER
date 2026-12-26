@@ -1,63 +1,110 @@
 # Power
 
-A personal voice assistant for Windows, written in Rust, run from the terminal.
+[![Rust 1.95+](https://img.shields.io/badge/Rust-1.95+-B7410E?logo=rust&logoColor=white)](https://www.rust-lang.org)
+![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
+[![whisper.cpp b5907](https://img.shields.io/badge/whisper.cpp-b5907-4B5563)](https://github.com/ggml-org/whisper.cpp)
+[![llama.cpp](https://img.shields.io/badge/llama.cpp-optional-4B5563)](https://github.com/ggml-org/llama.cpp)
+[![sherpa-onnx 1.13.8](https://img.shields.io/badge/sherpa--onnx-1.13.8-4B5563?logo=onnx&logoColor=white)](https://github.com/k2-fsa/sherpa-onnx)
+![CUDA 12.4](https://img.shields.io/badge/CUDA-12.4-76B900?logo=nvidia&logoColor=white)
 
-## Run
-1. Copy `.env.example` to `.env` and set `POWER_API_KEY` (zrouter.dev), or `POWER_SERVER` for a model on this PC.
-2. `cargo run --release -- run`, then say "hey Power" and your request.
+Power is a voice assistant for Windows, written in Rust. Say "hey Power" and it can open apps, search the web,
+read the screen, click, type and run commands. It answers aloud in English or Indonesian, with a holographic
+sphere on the desktop.
 
-Follow-ups need no wake phrase for 30 seconds. If you carry on talking before Power has acted, it
-joins both parts. Simple commands
-("scroll down", "open Chrome", "click ...", "search for ...") run at once without the model. It can
-look at the screen, click, type and press keys; screenshots go to the model provider. What happened
-is written to `power.log`; talk that was not meant for Power is not. Ctrl+C or `power stop` quits.
+Speech recognition and speech synthesis run on your PC. The language model can run there too, or you can use
+any provider with an OpenAI-compatible API.
 
-With `POWER_LANGUAGE=id` Power also understands Indonesian ("Hai Power, buka YouTube") and answers in
-the language it was spoken to.
+## Requirements
+- Windows 11 and Rust 1.95 or later.
+- whisper.cpp, release `b5907` for CUDA 12.4, unpacked to `%LOCALAPPDATA%\power-whisper\bin`.
+- `ggml-large-v3-turbo-q5_0.bin` in `%LOCALAPPDATA%\power-whisper\models`.
+- A language model that supports tool calls and images. A separate model can read the screen.
 
-The hologram rests in a corner, where it can be dragged. It opens while Power listens, thinks or
-speaks, with captions, the time and the PC's load; clicks then pass through it.
+Power uses the first voice it finds:
+1. Supertonic 3, the only one of the three set up for Indonesian. Unpack
+   `sherpa-onnx-supertonic-3-tts-int8-2026-05-11` (sherpa-onnx release `tts-models`) to `%LOCALAPPDATA%\power-voice`.
+2. [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (`alba`). Unpack the Windows release (v4.0.1) to a
+   folder under `%LOCALAPPDATA%\power-voice\pocket`. The first run downloads the model from Hugging Face.
+3. The built-in Windows voice, which needs no setup.
 
-| Command | Does |
-|---------|------|
+## Getting started
+1. Copy `.env.example` to `.env` and fill in the settings below.
+2. Run `cargo run --release -- run`.
+3. Say "hey Power" and your request.
+
+| Setting | Purpose |
+|---------|---------|
+| `POWER_API_BASE` | Address of the OpenAI-compatible API |
+| `POWER_API_KEY` | Key for that API; any value, such as `local`, for a model on this PC |
+| `POWER_MODEL` | Model name |
+| `POWER_VISION_MODEL` | Optional: a different model to read the screen |
+| `POWER_LANGUAGE` | Optional: `id` to use Indonesian as well as English |
+| `POWER_SERVER` | Optional: the command that starts a model server on this PC |
+
+### Running the model locally
+Set `POWER_SERVER` to a `llama-server` command, as shown in `.env.example`, and point `POWER_API_BASE` at its
+port. Power starts the server and stops it on exit. Reading the screen needs the model's `--mmproj` file.
+This setup has been tested with Qwen3.5 4B (Q4_K_M) on a 6 GB GPU, which speech recognition shares.
+
+## Usage
+The commands below assume `target\release` is on your `PATH`. Otherwise, replace `power` with
+`cargo run --release --`.
+
+| Command | Description |
+|---------|-------------|
 | `power run` | Listen on the microphone |
+| `power run --asleep` | Start hidden and wait for the wake phrase |
+| `power stop` | Stop the running assistant |
+| `power autostart on` or `off` | Start at logon, or stop doing so |
 | `power chat` | Type requests |
-| `power ask <request>` | One request |
+| `power ask <request>` | Send one request |
 | `power hear <file.wav>` | Treat a recording as the microphone (16-bit PCM) |
 | `power say <text>` | Speak a sentence, to check the voice |
 
-## What needs a "yes"
-Installed apps and web pages open straight away. Power asks first before: running a command; opening a
-terminal or a file that can run; typing in a terminal; pressing Enter or pasting there or in a Claude or
-Tern window; pressing Enter anywhere else but the address bar, unless you asked for it (it may send a
-message); and clicking things that send, delete or spend.
+Follow-ups need no wake phrase for 30 seconds. If you carry on talking before Power has acted, it treats both
+parts as one request. To interrupt a reply, say "stop" or "hey Power". Simple commands such as "scroll down",
+"open Chrome" and "search for ..." run at once, without the language model.
 
-## Waking and sleeping
-`power autostart on` installs a copy to `%LOCALAPPDATA%\power` and starts it at logon, hidden and asleep.
-Say "hey Power" or "hello there" and the hologram appears. "Goodbye", "go to sleep" or "shut down" (in
-Indonesian "sampai nanti", "tidur dulu" or "matikan dirimu") hides it until it is called again. Only
-`power stop` ends the program. While Power is talking, "stop" or "hey Power" interrupts it.
-`power autostart off` removes it from logon. After a rebuild, run `power stop` and `power autostart on`
-again to update the installed copy.
+With `POWER_LANGUAGE=id`, Power also understands Indonesian ("Hai Power, buka YouTube") and answers in the
+language you used.
 
-## Memory and conversations
-After each answer Power reviews what you said and keeps lasting facts in `memory.md` (one a line, at most
-2500 characters; the previous version is `memory.md.bak`). Edit or delete lines freely. The memory is sent
-to the model with each request. `conversations/<date>.md` holds what was said and done each day.
-Neither is committed.
+The hologram rests in a corner and can be dragged. While Power listens, thinks or speaks, it opens to show
+captions, the time and the PC's load, and clicks pass through it.
 
-## Needs
-whisper.cpp (release `b5907`, CUDA 12.4) unpacked to `%LOCALAPPDATA%\power-whisper\bin`, and
-`ggml-large-v3-turbo-q5_0.bin` in `%LOCALAPPDATA%\power-whisper\models`.
+### Sleep and autostart
+"Goodbye", "go to sleep" or "shut down" hides the hologram, as do "sampai nanti", "tidur dulu" and "matikan
+dirimu". Say "hey Power" or "hello there" to bring it back. The program keeps running while asleep; `power stop`
+or Ctrl+C ends it.
 
-The first voice found is used:
-1. Supertonic 3, the only one that speaks Indonesian: `sherpa-onnx-supertonic-3-tts-int8-2026-05-11`
-   (sherpa-onnx release `tts-models`) unpacked to `%LOCALAPPDATA%\power-voice`.
-2. [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (`alba`): the Windows release (v4.0.1) unpacked to
-   a folder under `%LOCALAPPDATA%\power-voice\pocket`. The first run downloads the model from Hugging Face.
-3. The built-in Windows voice.
+`power autostart on` installs a copy in `%LOCALAPPDATA%\power` and starts it asleep at logon. The copy still
+reads `.env` from this project folder, so keep the folder in place. After a rebuild, run `power stop` and
+`power autostart on` again to update the copy.
 
-## Backlog
+## Safety
+Installed apps and web pages open without confirmation. Power asks for a "yes" before it:
+- runs a command;
+- opens a terminal or a file that can run;
+- types in a terminal;
+- presses Enter or pastes in a terminal, or in a Claude or Tern window;
+- presses Enter anywhere else except the address bar, unless you asked for it, because it may send a message;
+- clicks something that sends, deletes or spends.
+
+## Privacy
+Screenshots and the memory go to the language model you configure. With a hosted provider, they leave your PC.
+
+| File | Contents |
+|------|----------|
+| `memory.md` | Lasting facts about you, one per line, at most 2500 characters. Edit or delete lines freely. The previous version is `memory.md.bak`. |
+| `conversations/<date>.md` | What was said and done each day |
+| `power.log` | The same, with timings and errors |
+
+These files are plain text in the project folder and are excluded from Git, as is `.env`. Speech that was not
+meant for Power is not written to them.
+
+## Development
+Run the tests with `cargo test`. The design is described in `docs/superpowers/specs`.
+
+### Backlog
 - Phone app and phone-to-PC link; waking a sleeping PC.
 - Echo cancellation, so interrupting works with loud speakers.
 - Test transcription with recordings of the owner's own voice.
