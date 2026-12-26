@@ -1,4 +1,4 @@
-//! Power's voice, made on this machine and streamed: Kokoro, else Pocket TTS ("alba"), else Windows' own.
+//! Power's voice, made on this machine and streamed: Supertonic, else Pocket TTS ("alba"), else Windows' own.
 
 use std::{
     collections::VecDeque,
@@ -19,7 +19,7 @@ use cpal::{
 use sherpa_onnx::OfflineTts;
 
 use crate::{
-    kokoro, log,
+    log, supertonic,
     widget::{self, State},
 };
 
@@ -29,15 +29,15 @@ const RATE: f64 = 24_000.0; // what pocket-tts sends: mono 16-bit
 const HEADER: usize = 44; // of the WAV it streams
 
 pub struct Voice {
-    kokoro: Option<Arc<OfflineTts>>,
+    supertonic: Option<Arc<OfflineTts>>,
     pocket: Option<Pocket>,
     windows: Option<tts::Tts>,
 }
 
 impl Voice {
     pub fn new() -> Self {
-        let kokoro = kokoro::load().map_err(|e| log!("no Kokoro voice, trying Pocket TTS: {e}")).ok().map(Arc::new);
-        let pocket = match kokoro {
+        let supertonic = supertonic::load().map_err(|e| log!("no Supertonic voice, trying Pocket TTS: {e}")).ok().map(Arc::new);
+        let pocket = match supertonic {
             Some(_) => None,
             None => Pocket::start().map_err(|e| log!("no local voice, using Windows': {e}")).ok(),
         };
@@ -49,7 +49,7 @@ impl Voice {
             }
             tts
         });
-        Self { kokoro, pocket, windows: windows.map_err(|e| eprintln!("no Windows voice: {e}")).ok() }
+        Self { supertonic, pocket, windows: windows.map_err(|e| eprintln!("no Windows voice: {e}")).ok() }
     }
 
     /// Speaks until done, or until `stop` says so. Returns true when it was cut off.
@@ -57,13 +57,13 @@ impl Voice {
         log!("power> {text}");
         widget::saying(text);
         let before = widget::set(State::Speaking);
-        let spoken = match (&self.kokoro, &self.pocket) {
+        let spoken = match (&self.supertonic, &self.pocket) {
             (Some(tts), _) => {
                 let (tts, text) = (tts.clone(), text.to_string());
-                Some(play(&mut stop, move |clip| {
+                Some(play(&mut stop, supertonic::RATE, move |clip| {
                     let weak = Arc::downgrade(&clip);
                     drop(clip); // so that being cut off ends the work
-                    kokoro::fill(&tts, &text, &weak);
+                    supertonic::fill(&tts, &text, &weak);
                 }))
             }
             (None, Some(p)) => Some(p.play(text, &mut stop)),
@@ -162,17 +162,17 @@ impl Pocket {
 
     fn play(&self, text: &str, stop: &mut impl FnMut() -> bool) -> Result<bool, String> {
         let (agent, text) = (self.agent.clone(), text.to_string());
-        play(stop, move |clip| fetch(&agent, &text, &clip))
+        play(stop, RATE, move |clip| fetch(&agent, &text, &clip))
     }
 }
 
 /// Plays what `fill` puts in the clip. True when cut off. An error means nothing was heard.
-fn play(stop: &mut impl FnMut() -> bool, fill: impl FnOnce(Arc<SharedClip>) + Send + 'static) -> Result<bool, String> {
+fn play(stop: &mut impl FnMut() -> bool, rate: f64, fill: impl FnOnce(Arc<SharedClip>) + Send + 'static) -> Result<bool, String> {
     let asked = Instant::now();
     let clip = Arc::new(Mutex::new(Clip::default()));
-    let _speaker = speaker(clip.clone())?;
     let filled = clip.clone();
     thread::spawn(move || fill(filled));
+    let _speaker = speaker(clip.clone(), rate)?; // opening it takes a moment, so the speech is begun first
     let mut waiting = true;
     loop {
         thread::sleep(Duration::from_millis(100));
@@ -229,23 +229,23 @@ fn fetch(agent: &ureq::Agent, text: &str, clip: &Arc<Mutex<Clip>>) {
 }
 
 /// Plays the clip on the default speaker until dropped.
-fn speaker(clip: Arc<Mutex<Clip>>) -> Result<cpal::Stream, String> {
+fn speaker(clip: Arc<Mutex<Clip>>, rate: f64) -> Result<cpal::Stream, String> {
     let device = cpal::default_host().default_output_device().ok_or("no speaker found")?;
     let config = device.default_output_config().map_err(|e| e.to_string())?;
     match config.sample_format() {
-        SampleFormat::F32 => output::<f32>(&device, config.into(), clip),
-        SampleFormat::I16 => output::<i16>(&device, config.into(), clip),
-        SampleFormat::I32 => output::<i32>(&device, config.into(), clip),
+        SampleFormat::F32 => output::<f32>(&device, config.into(), clip, rate),
+        SampleFormat::I16 => output::<i16>(&device, config.into(), clip, rate),
+        SampleFormat::I32 => output::<i32>(&device, config.into(), clip, rate),
         other => Err(format!("unsupported speaker format {other}")),
     }
 }
 
-fn output<T>(device: &cpal::Device, config: cpal::StreamConfig, clip: Arc<Mutex<Clip>>) -> Result<cpal::Stream, String>
+fn output<T>(device: &cpal::Device, config: cpal::StreamConfig, clip: Arc<Mutex<Clip>>, rate: f64) -> Result<cpal::Stream, String>
 where
     T: SizedSample + FromSample<f32>,
 {
     let channels = config.channels as usize;
-    let step = RATE / config.sample_rate as f64;
+    let step = rate / config.sample_rate as f64;
     let (mut from, mut to, mut at) = (0.0f32, 0.0f32, 1.0f64);
     let mut played = Vec::new();
     let stream = device

@@ -1,10 +1,14 @@
 use std::path::PathBuf;
 
+use crate::lang;
+
 pub struct Config {
     pub api_base: String,
     pub api_key: String,
     pub model: String,
     pub vision_model: String,
+    /// Command line of a model server on this PC, started and stopped with Power.
+    pub server: Option<String>,
 }
 
 /// The folder holding `.env` and `power.log`: the current one, else the project the binary was built from.
@@ -27,6 +31,9 @@ impl Config {
                 .filter(|v| !v.trim().is_empty())
                 .ok_or(format!("{name} is missing in {}", file.display()))
         };
+        if get("POWER_LANGUAGE").is_ok_and(|l| l == "id") {
+            lang::speak_both();
+        }
         let model = get("POWER_MODEL")?;
         Ok(Self {
             // Model names differ between providers, so the default is the one known to exist.
@@ -34,6 +41,7 @@ impl Config {
             model,
             api_base: get("POWER_API_BASE")?.trim_end_matches('/').to_string(),
             api_key: get("POWER_API_KEY")?,
+            server: get("POWER_SERVER").ok(),
         })
     }
 }

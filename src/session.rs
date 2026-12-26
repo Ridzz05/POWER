@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use crate::{
     brain::{Brain, Host},
     ears::{self, Ears, Whisper},
-    log, tools,
+    lang, log, tools,
     voice::Voice,
     widget::{self, State},
 };
@@ -26,13 +26,17 @@ struct Room {
     /// What Power was saying when it was cut off.
     interrupted: Option<String>,
     may_join: bool,
+    /// The last thing heard was in Indonesian.
+    indonesian: bool,
 }
 
 impl Room {
-    fn hear(&mut self, audio: &[f32]) -> Option<String> {
+    /// `detect`: it may be in either language; an answer is in the language of the question.
+    fn hear(&mut self, audio: &[f32], detect: bool) -> Option<String> {
         let started = Instant::now();
-        let text = self.whisper.transcribe(audio);
-        let text = text.map_err(|e| log!("error: {e}")).ok()?;
+        let text = self.whisper.transcribe(audio, detect);
+        let (text, indonesian) = text.map_err(|e| log!("error: {e}")).ok()?;
+        self.indonesian = indonesian;
         log!("  (transcribed in {:.1} s)", started.elapsed().as_secs_f32());
         (!ears::is_noise(&text)).then_some(text)
     }
@@ -52,8 +56,8 @@ impl Room {
             // shortcut: no echo cancellation; speech is told apart from Power's own by its words,
             // so loud speakers can hide it.
             cut = ears.tail()
-                .and_then(|audio| whisper.transcribe(&audio).ok())
-                .and_then(|heard| ears::cut_in(&heard, text));
+                .and_then(|audio| whisper.transcribe(&audio, false).ok())
+                .and_then(|(heard, _)| ears::cut_in(&heard, text));
             cut.is_some()
         });
         *interrupted = cut_off.then(|| text.to_string());
@@ -70,11 +74,11 @@ impl Room {
 
 impl Host for Room {
     fn confirm(&mut self, question: &str) -> bool {
-        self.voice.say(&format!("{question} Say yes or no."), || false);
+        self.voice.say(&format!("{question} {}", lang::pick("Say yes or no.", "Ya atau tidak?")), || false);
         self.ears.flush();
         widget::set(State::Listening);
         let deadline = Instant::now() + Duration::from_secs(15);
-        let answer = self.ears.next(Some(deadline)).and_then(|a| self.hear(&a));
+        let answer = self.ears.next(Some(deadline)).and_then(|a| self.hear(&a, false));
         log!("answer: {}", answer.as_deref().unwrap_or("(none)"));
         widget::set(State::Thinking);
         answer.is_some_and(|a| tools::is_yes(&ears::strip_wake(&a).unwrap_or(a)))
@@ -87,15 +91,26 @@ impl Host for Room {
 }
 
 pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
-    let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true };
+    let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true, indonesian: false };
     widget::show();
     brain.warm_up();
-    let part = match log::now().wHour {
-        5..12 => "morning",
-        12..18 => "afternoon",
-        _ => "evening",
-    };
-    room.say(&format!("Good {part}, sir. Power is online and at your service."));
+    let hour = log::now().wHour;
+    room.say(&if lang::indonesian() {
+        let part = match hour {
+            4..11 => "pagi",
+            11..15 => "siang",
+            15..18 => "sore",
+            _ => "malam",
+        };
+        format!("Selamat {part}, Tuan. Power siap membantu.")
+    } else {
+        let part = match hour {
+            5..12 => "morning",
+            12..18 => "afternoon",
+            _ => "evening",
+        };
+        format!("Good {part}, sir. Power is online and at your service.")
+    });
     let mut follow_until: Option<Instant> = None;
     // A request held back because the owner was still talking.
     let mut held: Option<String> = None;
@@ -110,7 +125,7 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
         // Judged by when the sentence began, not when it was done.
         let length = audio.as_ref().map_or(0.0, |a| a.len() as f32 / ears::RATE as f32);
         let began = Instant::now() - Duration::from_secs_f32(length);
-        let heard = audio.and_then(|a| room.hear(&a));
+        let heard = audio.and_then(|a| room.hear(&a, true));
         let interrupted = room.interrupted.take();
 
         let mut request = match (held.take(), heard) {
@@ -142,7 +157,7 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
         };
         if let Some(wait) = wait {
             widget::set(State::Listening);
-            if let Some(rest) = room.ears.next(Some(Instant::now() + wait)).and_then(|a| room.hear(&a)) {
+            if let Some(rest) = room.ears.next(Some(Instant::now() + wait)).and_then(|a| room.hear(&a, true)) {
                 request = format!("{request} {rest}").trim().to_string();
             }
             widget::set(State::Idle);
@@ -154,9 +169,10 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
             continue;
         }
 
+        lang::follow(&request, room.indonesian);
         if request.is_empty() {
             widget::heard("");
-            room.say("Yes, sir?");
+            room.say(lang::pick("Yes, sir?", "Ya, Tuan?"));
         } else if let Some(done) = {
             log!("you> {request}");
             widget::heard(&request);
@@ -186,7 +202,10 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
                 }
                 Err(e) => {
                     log!("error: {e}");
-                    room.say("My apologies, sir. I cannot reach the language model. Please try again.");
+                    room.say(lang::pick(
+                        "My apologies, sir. I cannot reach the language model. Please try again.",
+                        "Maaf, Tuan, model bahasanya tidak bisa saya hubungi. Coba sebentar lagi.",
+                    ));
                 }
             }
         }

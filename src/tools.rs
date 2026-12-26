@@ -9,7 +9,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-use crate::{log, screen};
+use crate::{lang, log, screen};
 use windows_sys::Win32::UI::{
     Input::KeyboardAndMouse::{
         keybd_event, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VK_END, VK_HOME, VK_NEXT, VK_PRIOR, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
@@ -38,7 +38,7 @@ pub fn specs() -> Value {
         tool("web_search", "Show web search results in the browser.", "query", "What to search for"),
         tool("media", "Press a media or volume key.", "action", "play_pause, next, previous, volume_up, volume_down or mute"),
         tool("scroll", "Scroll the window in front, such as a web page. Call again to go further.", "direction", "down, up, top or bottom"),
-        tool("look", "Look at the screen and answer a question about it.", "question", "What to find out"),
+        tool("look", "Look at the screen and answer a question about it. The only way to know what is on it.", "question", "What to find out"),
         tool("click", "Find something on the screen by sight and click it.", "target", "What to click, described as seen, for example: the second video thumbnail"),
         tool("type_text", "Type into the focused field. Does not press Enter.", "text", "The text"),
         tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, close_tab, new_tab, address_bar, select_all, copy, paste, refresh or fullscreen"),
@@ -49,7 +49,7 @@ pub fn specs() -> Value {
             "description": "Run a PowerShell command, only when no other tool can do it. The owner is asked to say yes first.",
             "parameters": {"type": "object", "required": ["command", "purpose"], "properties": {
                 "command": {"type": "string"},
-                "purpose": {"type": "string", "description": "What it does, in a few plain English words with no code, for example: delete the old log files"}
+                "purpose": {"type": "string", "description": "What it does, in a few plain words of the language you reply in, with no code, for example: delete the old log files"}
             }}
         }},
     ])
@@ -60,8 +60,12 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
     let result = match name {
         "open" => {
             let target = arg("target");
-            if needs_confirmation(&target) && !confirm(&format!("Should I open {target}? It can run code.")) {
-                Err("The owner did not say yes.".into())
+            if needs_confirmation(&target) && !confirm(&if lang::indonesian() {
+                format!("Boleh saya buka {target}? Ini bisa menjalankan program.")
+            } else {
+                format!("Should I open {target}? It can run code.")
+            }) {
+                Err(refused())
             } else {
                 open(&expand(&target))
             }
@@ -71,8 +75,12 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "scroll" => scroll(&arg("direction")),
         "type_text" => {
             let text = arg("text");
-            if screen::terminal_in_front() && !confirm(&format!("A terminal is in front. Should I type {text} into it?")) {
-                Err("The owner did not say yes.".into())
+            if screen::terminal_in_front() && !confirm(&if lang::indonesian() {
+                format!("Yang terbuka di depan adalah terminal. Boleh saya ketik {text} di sana?")
+            } else {
+                format!("A terminal is in front. Should I type {text} into it?")
+            }) {
+                Err(refused())
             } else {
                 screen::type_text(&text).map(|()| "Typed.".into())
             }
@@ -80,9 +88,13 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "press_key" => {
             let key = arg("key");
             if matches!(key.as_str(), "enter" | "paste") && screen::terminal_in_front()
-                && !confirm(&format!("A terminal is in front. Should I press {key} there?"))
+                && !confirm(&if lang::indonesian() {
+                    format!("Yang terbuka di depan adalah terminal. Boleh saya tekan {key} di sana?")
+                } else {
+                    format!("A terminal is in front. Should I press {key} there?")
+                })
             {
-                Err("The owner did not say yes.".into())
+                Err(refused())
             } else {
                 screen::press(&key).map(|()| format!("Pressed {key}."))
             }
@@ -94,9 +106,13 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             log!("  command: {command}");
             // Spoken in words: nobody can follow code read aloud. The command itself is printed above.
             let purpose = arg("purpose");
-            let purpose = if purpose.is_empty() { "something I cannot describe" } else { purpose.trim_end_matches(['.', '?']) };
+            let purpose = if purpose.is_empty() { lang::pick("something I cannot describe", "sesuatu yang tidak bisa saya jelaskan") } else { purpose.trim_end_matches(['.', '?']) };
             let warning = warning(&command);
-            if confirm(&format!("Should I run a command to {}?{warning}", purpose.trim_start_matches("to "))) {
+            if confirm(&if lang::indonesian() {
+                format!("Boleh saya jalankan perintah untuk {}?{warning}", purpose.trim_start_matches("untuk "))
+            } else {
+                format!("Should I run a command to {}?{warning}", purpose.trim_start_matches("to "))
+            }) {
                 powershell(&command)
             } else {
                 Err("The owner did not say yes, so it was not run.".into())
@@ -107,11 +123,16 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
     result.unwrap_or_else(|e| format!("Failed: {e}"))
 }
 
+pub fn refused() -> String {
+    lang::pick("The owner did not say yes.", "Baik, Tuan, tidak jadi.").into()
+}
+
 pub fn is_yes(answer: &str) -> bool {
     let words: String = answer.to_lowercase().chars().filter(|c| c.is_alphabetic() || *c == ' ').collect();
     matches!(
         words.split_whitespace().collect::<Vec<_>>().join(" ").as_str(),
         "yes" | "yes please" | "yes do it" | "yeah" | "yep"
+            | "ya" | "iya" | "ya tuan" | "ya boleh" | "iya boleh" | "boleh" | "ya silakan" | "silakan" | "ya lakukan" | "ya jalankan"
     )
 }
 
@@ -122,19 +143,25 @@ fn warning(command: &str) -> String {
     let words: Vec<&str> = command.split(|c: char| !c.is_alphanumeric() && c != '-').collect();
     let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
     let mut effects = Vec::new();
-    if has(&["remove-item", "ri", "rm", "del", "erase", "rd", "rmdir", "clear-content", "format-volume", "clear-disk", "clear-recyclebin", "delete"]) {
-        effects.push("delete things");
+    if has(&["remove-item", "ri", "rm", "del", "erase", "rd", "rmdir", "clear-content", "format-volume", "clear-disk", "clear-recyclebin", "delete", "robocopy"]) {
+        effects.push(lang::pick("delete things", "menghapus sesuatu"));
     }
     if has(&["stop-computer", "restart-computer", "shutdown", "stop-process", "kill", "taskkill"]) {
-        effects.push("close programs or shut down");
+        effects.push(lang::pick("close programs or shut down", "menutup program atau mematikan komputer"));
     }
     if has(&["invoke-webrequest", "iwr", "invoke-restmethod", "irm", "curl", "wget", "start-bitstransfer", "webclient", "send-mailmessage"]) {
-        effects.push("use the internet");
+        effects.push(lang::pick("use the internet", "memakai internet"));
     }
     if has(&["invoke-expression", "iex", "-encodedcommand", "-enc", "start-process", "saps"]) {
-        effects.push("start other code");
+        effects.push(lang::pick("start other code", "menjalankan program lain"));
     }
-    if effects.is_empty() { String::new() } else { format!(" Warning: it can {}.", effects.join(", and ")) }
+    if effects.is_empty() {
+        String::new()
+    } else if lang::indonesian() {
+        format!(" Hati-hati, perintah ini bisa {}.", effects.join(", dan "))
+    } else {
+        format!(" Warning: it can {}.", effects.join(", and "))
+    }
 }
 
 /// Opening a web page or a plain app is harmless; anything that could execute code is not.
@@ -180,7 +207,11 @@ fn open(target: &str) -> Result<String, String> {
     if code > 32 {
         Ok(format!("Opened {target}."))
     } else {
-        Err(format!("Windows could not open {target} (code {code})."))
+        Err(if lang::indonesian() {
+            format!("Maaf, Tuan, {target} tidak bisa dibuka.")
+        } else {
+            format!("Windows could not open {target} (code {code}).")
+        })
     }
 }
 
@@ -307,6 +338,7 @@ mod tests {
     #[test]
     fn only_a_clear_yes_counts() {
         assert!(is_yes("Yes."));
+        assert!(is_yes("Ya.") && is_yes("Iya, boleh.") && !is_yes("Ya jangan"));
         assert!(is_yes("yes, do it"));
         for no in ["no", "yes no", "I said yesterday", "do not", ""] {
             assert!(!is_yes(no), "{no}");

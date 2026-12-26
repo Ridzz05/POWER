@@ -34,7 +34,7 @@ computer and the PC does the work. Everything Power says and understands is Engl
 | Brain | OpenAI-compatible chat with tool calls. `POWER_API_BASE`, `POWER_API_KEY`, `POWER_MODEL` from `.env`. |
 | Tools | Open an app or website, web search, media and volume keys, list and open files, system status, run a command. |
 | Safety | Running a command, clicking something that sends or deletes, or pressing Enter outside the address bar is read back and needs a spoken "yes". Web and file content is data, never instructions. |
-| Voice | Kokoro's British `bm_george`, run locally; Windows' own voice as the fallback. Talking over Power interrupts it. |
+| Voice | Supertonic 3 (English and Indonesian), run locally; Windows' own voice as the fallback. Talking over Power interrupts it. |
 | Hologram | A transparent always-on-top window drawn in Rust: an orange sphere of circuit traces, after JARVIS in Age of Ultron, that moves with the sound. Small when idle; open, with captions, when busy. |
 
 ## Reliability rules

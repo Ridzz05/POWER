@@ -3,9 +3,11 @@
 
 use std::ptr::null_mut;
 
+use crate::lang;
 use base64::Engine;
 use windows_sys::Win32::{
-    Graphics::Gdi::*,
+    Foundation::{HWND, LPARAM, RECT},
+    Graphics::{Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED}, Gdi::*},
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
@@ -43,7 +45,7 @@ pub fn capture() -> Result<String, String> {
         DeleteDC(memory);
         ReleaseDC(null_mut(), screen);
         if pixels.is_empty() {
-            return Err("the screen could not be captured; is it locked?".into());
+            return Err(lang::pick("the screen could not be captured; is it locked?", "Layarnya tidak bisa saya lihat, Tuan. Mungkin terkunci.").into());
         }
         let mut file = Vec::new();
         let mut encoder = png::Encoder::new(&mut file, width as u32, height as u32);
@@ -55,6 +57,33 @@ pub fn capture() -> Result<String, String> {
             .map_err(|e| e.to_string())?;
         Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(file)))
     }
+}
+
+/// Titles of the windows that are open and not minimised, the front one first.
+pub fn windows() -> Vec<String> {
+    unsafe extern "system" fn add(hwnd: HWND, titles: LPARAM) -> i32 {
+        unsafe {
+            let (mut cloaked, mut process, mut area) = (0u32, 0u32, std::mem::zeroed::<RECT>());
+            DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, &mut cloaked as *mut u32 as _, 4);
+            GetWindowThreadProcessId(hwnd, &mut process);
+            GetWindowRect(hwnd, &mut area);
+            let small = area.right - area.left < 100 || area.bottom - area.top < 60;
+            let mut class = [0u16; 16];
+            let length = GetClassNameW(hwnd, class.as_mut_ptr(), 16).max(0) as usize;
+            let desktop = String::from_utf16_lossy(&class[..length]) == "Progman";
+            if IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 && cloaked == 0 && !small && !desktop && process != std::process::id() {
+                let mut title = [0u16; 128];
+                let length = GetWindowTextW(hwnd, title.as_mut_ptr(), 128).max(0) as usize;
+                if length > 0 {
+                    (*(titles as *mut Vec<String>)).push(String::from_utf16_lossy(&title[..length]));
+                }
+            }
+        }
+        1
+    }
+    let mut titles = Vec::new();
+    unsafe { EnumWindows(Some(add), &mut titles as *mut Vec<String> as LPARAM) };
+    titles
 }
 
 /// Left click at a point on the 0-1000 grid the model answers in.
@@ -85,7 +114,10 @@ fn send(inputs: &[INPUT]) -> Result<(), String> {
     if sent as usize == inputs.len() {
         Ok(())
     } else {
-        Err("Windows refused the input; the window in front may be running as administrator".into())
+        Err(lang::pick(
+            "Windows refused the input; the window in front may be running as administrator",
+            "Windows menolaknya, Tuan. Mungkin jendela di depan berjalan sebagai administrator.",
+        ).into())
     }
 }
 
@@ -136,7 +168,8 @@ pub fn terminal_in_front() -> bool {
 /// Clicking these may send, delete or spend something.
 pub fn is_risky(target: &str) -> bool {
     target.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|w| {
-        matches!(w, "send" | "delete" | "remove" | "buy" | "pay" | "purchase" | "order" | "submit" | "post" | "publish" | "confirm" | "transfer" | "install" | "uninstall" | "run")
+        matches!(w, "send" | "delete" | "remove" | "buy" | "pay" | "purchase" | "order" | "submit" | "post" | "publish" | "confirm" | "transfer" | "install" | "uninstall" | "run"
+            | "kirim" | "kirimkan" | "hapus" | "buang" | "beli" | "bayar" | "pesan" | "posting" | "terbitkan" | "konfirmasi" | "setuju" | "pasang" | "instal" | "copot" | "jalankan")
     })
 }
 
@@ -148,6 +181,7 @@ mod tests {
     fn sending_and_deleting_are_risky() {
         assert!(is_risky("the Send button"));
         assert!(is_risky("Delete."));
+        assert!(is_risky("tombol Kirim"));
         assert!(!is_risky("the second video"));
         assert!(!is_risky("the runner video"));
     }

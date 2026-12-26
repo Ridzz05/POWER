@@ -3,10 +3,11 @@ mod config;
 mod ears;
 mod hologram;
 mod instant;
-mod kokoro;
+mod lang;
 mod log;
 mod screen;
 mod session;
+mod supertonic;
 mod tools;
 mod voice;
 mod widget;
@@ -27,7 +28,7 @@ fn run() -> Result<(), String> {
     // Screen coordinates must be real pixels for clicks to land.
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetProcessDPIAware() };
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut brain = brain::Brain::new(config::Config::load()?);
+    let mut brain = brain::Brain::new(config::Config::load()?)?;
     match args.first().map(String::as_str) {
         Some("ask") => println!("{}", answer(&mut brain, &args[1..].join(" "))?),
         Some("chat") => loop {
@@ -42,7 +43,11 @@ fn run() -> Result<(), String> {
         },
         Some("run") => session::run(&mut brain, ears::Ears::microphone())?,
         Some("say") => {
-            voice::Voice::new().say(&args[1..].join(" "), || false);
+            let text = args[1..].join(" ");
+            if let Some(indonesian) = lang::guess(&text) {
+                lang::follow(&text, indonesian);
+            }
+            voice::Voice::new().say(&text, || false);
         }
         Some("hear") => {
             let path = args.get(1).ok_or("usage: power hear <file.wav>")?;
@@ -55,8 +60,11 @@ fn run() -> Result<(), String> {
 
 /// A typed request, by the same route as a spoken one.
 fn answer(brain: &mut brain::Brain, request: &str) -> Result<String, String> {
+    if let Some(indonesian) = lang::guess(request) {
+        lang::follow(request, indonesian);
+    }
     match brain.instant(request, &mut Typed) {
-        Some(done) => done.map(|()| "Done.".into()),
+        Some(done) => done.map(|()| lang::pick("Done.", "Sudah.").into()),
         None => Ok(brain.ask(request, &mut Typed)?.unwrap_or_default()),
     }
 }
@@ -73,6 +81,6 @@ struct Typed;
 
 impl brain::Host for Typed {
     fn confirm(&mut self, question: &str) -> bool {
-        prompt(&format!("{question} (yes/no) ")).is_some_and(|a| tools::is_yes(&a))
+        prompt(&format!("{question} ({}) ", lang::pick("yes/no", "ya/tidak"))).is_some_and(|a| tools::is_yes(&a))
     }
 }

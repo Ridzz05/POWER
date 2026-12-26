@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::lang;
 use cpal::{
     Sample,
     traits::{DeviceTrait, HostTrait, StreamTrait},
@@ -91,6 +92,14 @@ pub fn resample(input: &[f32], from: u32) -> Vec<f32> {
         .collect()
 }
 
+fn is_greeting(word: &str) -> bool {
+    matches!(word, "hey" | "hi" | "hay" | "okay" | "ok" | "hai" | "hei" | "halo" | "oke")
+}
+
+fn is_stop(word: &str) -> bool {
+    matches!(word, "stop" | "berhenti" | "diam" | "setop")
+}
+
 /// The request after "hey Power", or None when the wake phrase is not there.
 pub fn strip_wake(text: &str) -> Option<String> {
     let mut words = text.split_whitespace();
@@ -101,7 +110,7 @@ pub fn strip_wake(text: &str) -> Option<String> {
     };
     let greeting = next()?;
     let name = next()?;
-    if !matches!(greeting.as_str(), "hey" | "hi" | "hay" | "okay" | "ok") || name != "power" {
+    if !is_greeting(&greeting) || name != "power" {
         return None;
     }
     Some(words.collect::<Vec<_>>().join(" "))
@@ -126,10 +135,10 @@ pub enum Cut {
 pub fn cut_in(heard: &str, saying: &str) -> Option<Cut> {
     let (heard, saying) = (words(heard), words(saying));
     let mine = |w: &str| saying.iter().any(|s| s == w);
-    if !mine("power") && heard.windows(2).any(|p| p[0] == "hey" && p[1] == "power") {
+    if !mine("power") && heard.windows(2).any(|p| matches!(p[0].as_str(), "hey" | "hai" | "hei") && p[1] == "power") {
         return Some(Cut::Wake);
     }
-    if heard.iter().any(|w| w == "stop") && !mine("stop") {
+    if heard.iter().any(|w| is_stop(w) && !mine(w)) {
         return Some(Cut::Stop);
     }
     // Little words match anything, so judge by the longer ones. A shared four-letter start
@@ -150,7 +159,7 @@ pub fn strip_echo(text: &str, saying: &str) -> String {
 
 pub fn is_only_stop(request: &str) -> bool {
     let all = words(request);
-    !all.is_empty() && all.iter().all(|w| w == "stop")
+    !all.is_empty() && all.iter().all(|w| is_stop(w))
 }
 
 /// Like `strip_wake`, but the wake phrase may follow the tail end of Power's own sentence.
@@ -165,7 +174,8 @@ pub fn is_unfinished(text: &str) -> bool {
     t.ends_with([',', '-'])
         || t.ends_with("...")
         || words(t).last().is_some_and(|w| {
-            matches!(w.as_str(), "and" | "or" | "but" | "then" | "the" | "a" | "an" | "to" | "for" | "with" | "of" | "my")
+            matches!(w.as_str(), "and" | "or" | "but" | "then" | "the" | "a" | "an" | "to" | "for" | "with" | "of" | "my"
+                | "dan" | "atau" | "tapi" | "lalu" | "terus" | "yang" | "untuk" | "ke" | "di" | "dari" | "dengan")
         })
 }
 
@@ -176,7 +186,7 @@ pub fn is_noise(text: &str) -> bool {
         return true;
     }
     let bare: String = t.to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
-    matches!(bare.trim(), "" | "you" | "thank you" | "thanks for watching" | "thank you for watching")
+    matches!(bare.trim(), "" | "you" | "thank you" | "thanks for watching" | "thank you for watching" | "terima kasih" | "terima kasih telah menonton")
 }
 
 struct Mic {
@@ -434,18 +444,21 @@ impl Whisper {
         }
     }
 
-    pub fn transcribe(&mut self, samples: &[f32]) -> Result<String, String> {
-        self.request(samples).or_else(|e| {
+    /// What was said, and whether it was Indonesian. `detect`: it may be in either language.
+    pub fn transcribe(&mut self, samples: &[f32], detect: bool) -> Result<(String, bool), String> {
+        let language = if detect && lang::both() { "auto" } else { lang::pick("en", "id") };
+        self.request(samples, language).or_else(|e| {
             eprintln!("whisper: {e}; restarting it");
             self.launch()?;
-            self.request(samples)
+            self.request(samples, language)
         })
     }
 
-    fn request(&self, samples: &[f32]) -> Result<String, String> {
+    fn request(&self, samples: &[f32], language: &str) -> Result<(String, bool), String> {
         const B: &str = "power-audio-boundary";
         let mut body = format!(
-            "--{B}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\njson\r\n\
+            "--{B}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n\
+             --{B}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{language}\r\n\
              --{B}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
         )
         .into_bytes();
@@ -458,8 +471,18 @@ impl Whisper {
             .send(&body[..])
             .and_then(|mut r| r.body_mut().read_json())
             .map_err(|e| e.to_string())?;
+        let mut indonesian = language == "id";
+        if language == "auto" {
+            // Only two languages are spoken here; Malay and its neighbours are Indonesian misheard.
+            let chance = |l: &str| reply["language_probabilities"][l].as_f64().unwrap_or(0.0);
+            indonesian = ["id", "ms", "jw", "su"].map(chance).iter().sum::<f64>() > chance("en");
+            let (name, code) = if indonesian { ("indonesian", "id") } else { ("english", "en") };
+            if reply["language"] != name {
+                return self.request(samples, code);
+            }
+        }
         let text = reply["text"].as_str().ok_or("no text in the answer")?;
-        Ok(text.split_whitespace().collect::<Vec<_>>().join(" "))
+        Ok((text.split_whitespace().collect::<Vec<_>>().join(" "), indonesian))
     }
 }
 
@@ -477,6 +500,7 @@ mod tests {
     fn wake_phrase_is_required() {
         assert_eq!(strip_wake("Hey, Power. Open Notepad."), Some("Open Notepad.".into()));
         assert_eq!(strip_wake("Okay Power"), Some(String::new()));
+        assert_eq!(strip_wake("Hai Power, buka YouTube."), Some("buka YouTube.".into()));
         for other in ["the power is out", "Power off the computer", "hey there", "hey powerful friend", ""] {
             assert_eq!(strip_wake(other), None, "{other}");
         }
@@ -513,6 +537,8 @@ mod tests {
         assert_eq!(cut_in("your computer is fine", "Your computer is fine."), None);
         assert_eq!(after_wake("is fine. Hey Power, open Chrome."), Some("open Chrome.".into()));
         assert!(is_only_stop("Stop. Stop."));
+        assert_eq!(cut_in("Berhenti.", "Kondisi komputer Tuan baik."), Some(Cut::Stop));
+        assert!(is_only_stop("Berhenti."));
         assert_eq!(cut_in("open google chrome instead", "Your computer is fine."), Some(Cut::Talk));
         assert_eq!(cut_in("your computers doing fine today", "Your computer is doing fine."), None);
         assert_eq!(strip_echo("is fine. Open Chrome.", "Your computer is fine."), "Open Chrome.");
