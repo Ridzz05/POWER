@@ -5,10 +5,12 @@ use serde_json::{json, Value};
 pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     let original = request.trim().trim_end_matches(['.', '!', '?', ',']);
     let mut text = original.to_lowercase().replace(',', "");
-    for lead in ["please ", "can you ", "could you ", "no ", "okay ", "ok ", "just ", "now "] {
-        if let Some(rest) = text.strip_prefix(lead) {
-            text = rest.to_string();
-        }
+    // Again until nothing comes off: "could you please ..." has two.
+    while let Some(rest) = ["please ", "can you ", "could you ", "no ", "okay ", "ok ", "just ", "now "]
+        .iter()
+        .find_map(|lead| text.strip_prefix(lead))
+    {
+        text = rest.to_string();
     }
     for tail in [" please", " for me", " again", " a bit", " a little", " more", " now"] {
         if let Some(rest) = text.strip_suffix(tail) {
@@ -52,9 +54,10 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
                 let at = lower.rfind(found)?;
                 Some(original.get(at..).unwrap_or(found).to_string())
             };
-            for prefix in ["search youtube for ", "open youtube and search for ", "open youtube and search "] {
+            for prefix in ["search youtube for ", "open youtube and search for ", "open youtube and search ", "open youtube and type "] {
                 if let Some(q) = rest(prefix) {
-                    return open(&format!("https://www.youtube.com/results?search_query={}", crate::tools::encode(&q)));
+                    let q = q.trim_matches(['"', '\'']);
+                    return open(&format!("https://www.youtube.com/results?search_query={}", crate::tools::encode(q)));
                 }
             }
             if let Some(q) = rest("search for ").or_else(|| rest("google ")) {
@@ -77,6 +80,8 @@ mod tests {
         assert_eq!(parse("No, just scroll down again.").unwrap().1["direction"], "down");
         assert_eq!(parse("Open Google Chrome.").unwrap().1["target"], "chrome");
         assert_eq!(parse("Click on the Subscribe button.").unwrap().1["target"], "the Subscribe button");
+        let youtube = parse("Could you please open YouTube and type \"SpongeBob\"?").unwrap();
+        assert_eq!(youtube.1["target"], "https://www.youtube.com/results?search_query=SpongeBob");
         assert_eq!(parse("Search for SpongeBob movies").unwrap().1["query"], "SpongeBob movies");
     }
 
