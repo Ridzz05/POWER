@@ -10,8 +10,12 @@ use crate::{
     widget::{self, State},
 };
 
-/// Follow-ups need no wake phrase for this long after Power answers.
-const FOLLOW_UP: Duration = Duration::from_secs(30);
+/// How long follow-ups need no wake phrase after Power answers: 30 s, or `POWER_FOLLOW_UP` seconds. In a room
+/// where others talk, a short one stops Power answering them; 0 asks for "hey Power" every time.
+fn follow_up() -> Duration {
+    let seconds = std::env::var("POWER_FOLLOW_UP").ok().and_then(|v| v.trim().parse().ok());
+    Duration::from_secs(seconds.unwrap_or(30))
+}
 /// How long to wait for the rest of a sentence that stops at "and", "to", a comma…
 const CONTINUATION: Duration = Duration::from_secs(2);
 /// "Hey Power" alone: the request often follows a breath later, so "Yes, sir?" must not talk over it.
@@ -153,8 +157,8 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
                 if !awake {
                     room.voice.rest();
                 } else {
-                    follow_until = Some(Instant::now() + FOLLOW_UP);
-                    widget::listen_for(FOLLOW_UP);
+                    follow_until = Some(Instant::now() + follow_up());
+                    widget::listen_for(follow_up());
                 }
             }
         }
@@ -216,8 +220,8 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
         }
         // "Stop" said when there is nothing left to stop.
         if ears::is_only_stop(&request) {
-            follow_until = Some(Instant::now() + FOLLOW_UP);
-            widget::listen_for(FOLLOW_UP);
+            follow_until = Some(Instant::now() + follow_up());
+            widget::listen_for(follow_up());
             continue;
         }
 
@@ -274,7 +278,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
             }
         }
         joins = 0;
-        follow_until = Some(Instant::now() + FOLLOW_UP);
-        widget::listen_for(FOLLOW_UP);
+        follow_until = Some(Instant::now() + follow_up());
+        widget::listen_for(follow_up());
     }
 }

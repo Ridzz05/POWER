@@ -1,5 +1,11 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: follow-up window can be set
+**Cause found:** Power "answering itself" was other talk in the room taken in the 30 s after a reply, not echo
+(on this laptop the mic array removes the speakers' sound).
+**Added:** `POWER_FOLLOW_UP` (seconds, default 30 as before).
+**Ilham's side:** pull. Nothing else.
+
 ## 2026-12-27, Ridzz05's agent: quiet Pocket voices are turned up
 **Changed:** `voice/playback.rs` raises Pocket TTS audio so its loudest sample reaches 0.8 (at most 5x);
 `peter_yearsley` was about 10 dB quieter than `alba`. Supertonic and Melo are not touched.

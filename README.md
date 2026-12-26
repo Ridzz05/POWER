@@ -40,6 +40,7 @@ Power uses the first voice it finds:
 | `POWER_VISION_MODEL` | Optional: a different model to read the screen |
 | `POWER_LANGUAGE` | Optional: `id` for Indonesian or `zh` for Mandarin, as well as English |
 | `POWER_SERVER` | Optional: the command that starts a model server on this PC |
+| `POWER_FOLLOW_UP` | Optional: seconds after a reply in which no wake phrase is needed; default 30, `0` to always need it |
 | `POWER_VOICE` | Optional: another Pocket TTS voice, such as `george`, `paul` or `charles`; else `alba` |
 | `POWER_MIC` | Optional: part of a microphone's name, such as `AudioRelay`; else the Windows default |
 
