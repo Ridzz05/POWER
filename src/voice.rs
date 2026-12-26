@@ -18,22 +18,28 @@ impl Voice {
         Self(engine.map_err(|e| eprintln!("no voice: {e}")).ok())
     }
 
-    /// Returns once the sentence has been spoken, so the caller can then ignore the echo.
-    pub fn say(&mut self, text: &str) {
+    /// Speaks until done, or until `stop` says so. Returns true when it was cut off.
+    pub fn say(&mut self, text: &str, mut stop: impl FnMut() -> bool) -> bool {
         println!("power> {text}");
-        let Some(tts) = &mut self.0 else { return };
+        let Some(tts) = &mut self.0 else { return false };
         let before = widget::set(State::Speaking);
         if let Err(e) = tts.speak(text, true) {
             eprintln!("voice: {e}");
             widget::set(before);
-            return;
+            return false;
         }
-        // shortcut: you cannot talk over Power; interrupting needs echo cancellation.
-        thread::sleep(Duration::from_millis(400));
-        while tts.is_speaking().unwrap_or(false) {
+        thread::sleep(Duration::from_millis(300));
+        let mut cut = false;
+        while !cut && tts.is_speaking().unwrap_or(false) {
             thread::sleep(Duration::from_millis(100));
+            cut = stop();
+        }
+        if cut {
+            let _ = tts.stop();
+        } else {
+            thread::sleep(Duration::from_millis(200)); // the room's echo
         }
         widget::set(before);
-        thread::sleep(Duration::from_millis(300)); // the room's echo
+        cut
     }
 }

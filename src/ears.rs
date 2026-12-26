@@ -19,9 +19,10 @@ use cpal::{
 pub const RATE: u32 = 16_000;
 const FRAME: usize = 480; // 30 ms
 const PREROLL: usize = 13; // 0.4 s: the soft start of a word is under the threshold
-const END_SILENCE: usize = 27; // 0.8 s
+const END_SILENCE: usize = 20; // 0.6 s: a longer pause is handled by joining, not by waiting
 const MIN_VOICED: usize = 5;
 const MAX_FRAMES: usize = 1000; // 30 s
+const TAIL: usize = RATE as usize * 5 / 2; // what is checked for "stop" while Power speaks
 
 /// Splits a 16 kHz stream into utterances by loudness.
 pub struct Segmenter {
@@ -106,6 +107,50 @@ pub fn strip_wake(text: &str) -> Option<String> {
     Some(words.collect::<Vec<_>>().join(" "))
 }
 
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Cut {
+    Stop,
+    Wake,
+}
+
+/// Said over Power. Words Power is saying itself do not count: that is its own voice.
+pub fn cut_in(heard: &str, saying: &str) -> Option<Cut> {
+    let (heard, saying) = (words(heard), words(saying));
+    let mine = |w: &str| saying.iter().any(|s| s == w);
+    if !mine("power") && heard.windows(2).any(|p| p[0] == "hey" && p[1] == "power") {
+        return Some(Cut::Wake);
+    }
+    (heard.iter().any(|w| w == "stop") && !mine("stop")).then_some(Cut::Stop)
+}
+
+pub fn is_only_stop(request: &str) -> bool {
+    let all = words(request);
+    !all.is_empty() && all.iter().all(|w| w == "stop")
+}
+
+/// Like `strip_wake`, but the wake phrase may follow the tail end of Power's own sentence.
+pub fn after_wake(text: &str) -> Option<String> {
+    let all: Vec<&str> = text.split_whitespace().collect();
+    (0..all.len()).rev().find_map(|i| strip_wake(&all[i..].join(" ")))
+}
+
+/// A pause after "and", "to" or a comma is not the end of the request.
+pub fn is_unfinished(text: &str) -> bool {
+    let t = text.trim();
+    t.ends_with([',', '-'])
+        || t.ends_with("...")
+        || words(t).last().is_some_and(|w| {
+            matches!(w.as_str(), "and" | "or" | "but" | "then" | "the" | "a" | "an" | "to" | "for" | "with" | "of" | "my")
+        })
+}
+
 /// Whisper writes these for silence and background noise.
 pub fn is_noise(text: &str) -> bool {
     let t = text.trim();
@@ -165,11 +210,12 @@ pub struct Ears {
     live: bool,
     segmenter: Segmenter,
     ready: VecDeque<Vec<f32>>,
+    tail: VecDeque<f32>,
 }
 
 impl Ears {
     pub fn microphone() -> Self {
-        Self { mic: None, live: true, segmenter: Segmenter::new(), ready: VecDeque::new() }
+        Self { mic: None, live: true, segmenter: Segmenter::new(), ready: VecDeque::new(), tail: VecDeque::new() }
     }
 
     /// Recorded audio in place of the microphone.
@@ -206,13 +252,51 @@ impl Ears {
                 continue;
             };
             match mic.audio.recv_timeout(Duration::from_secs(3)) {
-                Ok(chunk) => self.segmenter.push(&resample(&chunk, mic.rate), &mut self.ready),
+                Ok(chunk) => {
+                    let audio = resample(&chunk, mic.rate);
+                    self.take(&audio);
+                }
                 Err(_) => {
                     eprintln!("microphone went quiet; reopening it");
                     self.mic = None;
                 }
             }
         }
+    }
+
+    fn take(&mut self, audio: &[f32]) {
+        self.segmenter.push(audio, &mut self.ready);
+        self.tail.extend(audio);
+        let extra = self.tail.len().saturating_sub(TAIL);
+        self.tail.drain(..extra);
+    }
+
+    /// Take in what has arrived, without waiting.
+    pub fn poll(&mut self) {
+        while let Some((chunk, rate)) = self.mic.as_ref().and_then(|m| Some((m.audio.try_recv().ok()?, m.rate))) {
+            self.take(&resample(&chunk, rate));
+        }
+    }
+
+    /// Has the owner started talking again? Never for a recording: all of it is already there.
+    pub fn resumed(&mut self) -> bool {
+        self.poll();
+        self.live && (!self.ready.is_empty() || self.segmenter.voiced >= MIN_VOICED && self.segmenter.speaking())
+    }
+
+    /// The last moments of audio, if anything in them is loud enough to be speech.
+    pub fn tail(&self) -> Option<Vec<f32>> {
+        let audio: Vec<f32> = self.tail.iter().copied().collect();
+        let level = (audio.iter().map(|s| s * s).sum::<f32>() / audio.len().max(1) as f32).sqrt();
+        (level > 0.008).then_some(audio)
+    }
+
+    /// After an interruption: keep the words that did the interrupting.
+    pub fn restart_from_tail(&mut self) {
+        let audio: Vec<f32> = self.tail.drain(..).collect();
+        self.segmenter = Segmenter::new();
+        self.ready.clear();
+        self.take(&audio);
     }
 
     /// Throw away what the microphone picked up meanwhile, such as Power's own voice.
@@ -225,6 +309,7 @@ impl Ears {
         }
         self.segmenter = Segmenter::new();
         self.ready.clear();
+        self.tail.clear();
     }
 }
 
@@ -393,6 +478,27 @@ mod tests {
         segmenter.push(&vec![0.1; FRAME], &mut out); // a click, not speech
         segmenter.push(&vec![0.0; 16_000], &mut out);
         assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn stop_interrupts_but_powers_own_words_do_not() {
+        assert_eq!(cut_in("Stop.", "Your computer is fine."), Some(Cut::Stop));
+        assert_eq!(cut_in("is fine hey, Power", "Your computer is fine."), Some(Cut::Wake));
+        assert_eq!(cut_in("the bus stop", "Turn left at the bus stop."), None);
+        assert_eq!(cut_in("your computer is fine", "Your computer is fine."), None);
+        assert_eq!(after_wake("is fine. Hey Power, open Chrome."), Some("open Chrome.".into()));
+        assert!(is_only_stop("Stop. Stop."));
+        assert!(!is_only_stop("stop the music"));
+    }
+
+    #[test]
+    fn a_dangling_word_means_more_is_coming() {
+        for more in ["open Chrome and", "search for,", "I want to"] {
+            assert!(is_unfinished(more), "{more}");
+        }
+        for done in ["open Chrome.", "what time is it?", ""] {
+            assert!(!is_unfinished(done), "{done}");
+        }
     }
 
     #[test]
