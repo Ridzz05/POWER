@@ -3,7 +3,7 @@
 use std::{
     ptr::{null, null_mut},
     sync::{
-        atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering},
         Mutex,
     },
     thread,
@@ -106,6 +106,33 @@ pub enum State {
 static STATE: AtomicU8 = AtomicU8::new(0);
 static LISTEN_UNTIL: AtomicU64 = AtomicU64::new(0);
 static AWAKE: AtomicBool = AtomicBool::new(false);
+/// How many are looking at the screen, and whether the windows have got out of the way.
+static LOOKING: AtomicUsize = AtomicUsize::new(0);
+static HIDDEN: AtomicBool = AtomicBool::new(false);
+static RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// While this lives the orb and captions are off the screen: Dude must not see them, nor click them.
+pub struct OutOfSight;
+
+pub fn out_of_sight() -> OutOfSight {
+    LOOKING.fetch_add(1, Ordering::SeqCst);
+    if RUNNING.load(Ordering::SeqCst) {
+        let asked = Instant::now();
+        // Not for ever: the window thread stands still while the orb is being dragged.
+        while !HIDDEN.load(Ordering::SeqCst) && asked.elapsed() < Duration::from_millis(500) {
+            thread::sleep(Duration::from_millis(10));
+        }
+        thread::sleep(Duration::from_millis(50)); // until the desktop is redrawn without them
+    }
+    OutOfSight
+}
+
+impl Drop for OutOfSight {
+    fn drop(&mut self) {
+        LOOKING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Seconds to surface or to sink.
 const SURFACING: f32 = 0.7;
 
@@ -230,10 +257,20 @@ unsafe fn window() {
         let started = last;
         let mut drawn = settings().size;
         let (mut up, mut shown_window) = (0.0f32, false);
+        RUNNING.store(true, Ordering::SeqCst);
         loop {
             let mut message: MSG = std::mem::zeroed();
             while PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) != 0 {
                 DispatchMessageW(&message);
+            }
+            HIDDEN.store(false, Ordering::SeqCst);
+            if LOOKING.load(Ordering::SeqCst) > 0 {
+                ShowWindow(hwnd, SW_HIDE);
+                shown_window = false;
+                captions.hide();
+                HIDDEN.store(true, Ordering::SeqCst);
+                thread::sleep(Duration::from_millis(15));
+                continue;
             }
             let passed = last.elapsed().as_secs_f32().min(0.2);
             last = Instant::now();
@@ -299,6 +336,29 @@ mod tests {
     fn surfacing_starts_under_and_ends_in_place() {
         assert_eq!((surfaced(0.0), surfaced(1.0)), (0.0, 1.0));
         assert!((0..=100).all(|i| surfaced(i as f32 / 100.0) < 1.05), "would clip the top");
+    }
+
+    /// Opens the real windows, so run it by hand with Dude stopped:
+    /// `cargo test --release -- --ignored out_of_the_way`.
+    #[test]
+    #[ignore]
+    fn orb_and_captions_get_out_of_the_way() {
+        let visible = |class: &str| {
+            let name: Vec<u16> = format!("{class}\0").encode_utf16().collect();
+            unsafe { IsWindowVisible(FindWindowW(name.as_ptr(), null())) != 0 }
+        };
+        let both = || (visible("DudeCharacter"), visible("DudeCaptions"));
+        show();
+        awake(true);
+        crate::captions::you("Can you see yourself?");
+        thread::sleep(Duration::from_millis(1500));
+        assert_eq!(both(), (true, true), "not shown to begin with");
+        {
+            let _away = out_of_sight();
+            assert_eq!(both(), (false, false), "still on screen");
+        }
+        thread::sleep(Duration::from_millis(500));
+        assert_eq!(both(), (true, true), "did not come back");
     }
 
     #[test]

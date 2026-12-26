@@ -24,6 +24,8 @@ kept in `settings.json` (`size`, `colour` as a name or `#rrggbb`, `captions`). C
 | `dude hear <file.wav>` | Treat a recording as the microphone (16-bit PCM) |
 | `dude say <text>` | Speak a sentence, to check the voice |
 
+While Dude looks at the screen or clicks, its orb and captions are hidden, so it never reads or clicks itself.
+
 ## Waking and sleeping
 `dude autostart on` installs a copy to `%LOCALAPPDATA%\dude` and starts it at logon, hidden and asleep.
 Say **"hello there"** and the orb surfaces. "Goodbye", "go to sleep" or "shut down" sinks it until the next "hello there".

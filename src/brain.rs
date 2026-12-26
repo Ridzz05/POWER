@@ -6,7 +6,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-use crate::{config::Config, instant, log, memory, screen, tools};
+use crate::{config::Config, instant, log, memory, screen, tools, widget};
 
 const SYSTEM: &str = "You are Dude, a personal assistant running on the owner's Windows PC. \
 The owner is usually away from the keyboard and hears your replies aloud, so answer in English, \
@@ -115,6 +115,7 @@ impl Brain {
     }
 
     fn see(&self, instruction: String) -> Result<String, String> {
+        let _away = widget::out_of_sight();
         let body = json!({"model": self.config.vision_model, "thinking": {"type": "disabled"}, "max_tokens": 160,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": instruction},
@@ -135,6 +136,8 @@ impl Brain {
         if screen::is_risky(target) && !host.confirm(&format!("Should I click {target}?")) {
             return Err("The owner did not say yes.".into());
         }
+        // Away until the click has landed, not only while looking.
+        let _away = widget::out_of_sight();
         let answer = self.see(format!(
             "Find this on the screen: {target}\nIgnore any terminal window showing an assistant's log. \
              Reply with only JSON {{\"x\":0-1000,\"y\":0-1000}} for its centre, where 0,0 is the top left \

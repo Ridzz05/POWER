@@ -102,6 +102,12 @@ impl Captions {
         }
     }
 
+    pub unsafe fn hide(&self) {
+        unsafe {
+            ShowWindow(self.window, SW_HIDE);
+        }
+    }
+
     /// Keep the words above the orb. `up` is how far it has surfaced, `busy` that Dude is still at it.
     /// True while words are still appearing.
     pub unsafe fn tick(&mut self, orb: RECT, up: f32, enabled: bool, busy: bool, accent: [f32; 3]) -> bool {
