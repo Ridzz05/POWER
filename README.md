@@ -7,7 +7,10 @@ A personal voice assistant for Windows, written in Rust, run from the terminal.
 2. `cargo run --release -- run`, then say "hey Power" and your request.
 
 Follow-ups need no wake phrase for 30 seconds. If you carry on talking before Power has acted, it
-joins both parts. Say "stop" or "hey Power" to cut it off while it speaks. Running a command, or opening anything that can
+joins both parts. Talk over it to cut it off. Simple commands
+("scroll down", "open Chrome", "click ...", "search for ...") run at once without the model. It can
+look at the screen, click, type and press keys; screenshots go to the model provider. What happened
+is written to `power.log`. Running a command, or opening anything that can
 execute code, needs a spoken "yes". Drag the character to move it. Ctrl+C quits.
 
 | Command | Does |
@@ -23,6 +26,6 @@ whisper.cpp (release `b5907`, CUDA 12.4) unpacked to `%LOCALAPPDATA%\power-whisp
 
 ## Backlog
 - Phone app and phone-to-PC link; waking a sleeping PC.
-- Interrupting with any words, not only "stop" or "hey Power" (needs echo cancellation).
+- Echo cancellation, so interrupting works with loud speakers.
 - Test transcription with recordings of the owner's own voice.
 - The character's Blender file is `assets/character/power.blend`.

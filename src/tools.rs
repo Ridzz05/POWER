@@ -8,6 +8,8 @@ use std::{
 };
 
 use serde_json::{json, Value};
+
+use crate::{log, screen};
 use windows_sys::Win32::UI::{
     Input::KeyboardAndMouse::{
         keybd_event, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VK_END, VK_HOME, VK_NEXT, VK_PRIOR, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
@@ -36,6 +38,10 @@ pub fn specs() -> Value {
         tool("web_search", "Show web search results in the browser.", "query", "What to search for"),
         tool("media", "Press a media or volume key.", "action", "play_pause, next, previous, volume_up, volume_down or mute"),
         tool("scroll", "Scroll the window in front, such as a web page. Call again to go further.", "direction", "down, up, top or bottom"),
+        tool("look", "Look at the screen and answer a question about it.", "question", "What to find out"),
+        tool("click", "Find something on the screen by sight and click it.", "target", "What to click, described as seen, for example: the second video thumbnail"),
+        tool("type_text", "Type into the focused field. Does not press Enter.", "text", "The text"),
+        tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, close_tab, new_tab, address_bar, select_all, copy, paste, refresh or fullscreen"),
         tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),
         tool("system_status", "CPU, memory and uptime.", "", ""),
         {"type": "function", "function": {
@@ -63,11 +69,29 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
         "media" => media(&arg("action")),
         "scroll" => scroll(&arg("direction")),
+        "type_text" => {
+            let text = arg("text");
+            if screen::terminal_in_front() && !confirm(&format!("A terminal is in front. Should I type {text} into it?")) {
+                Err("The owner did not say yes.".into())
+            } else {
+                screen::type_text(&text).map(|()| "Typed.".into())
+            }
+        }
+        "press_key" => {
+            let key = arg("key");
+            if matches!(key.as_str(), "enter" | "paste") && screen::terminal_in_front()
+                && !confirm(&format!("A terminal is in front. Should I press {key} there?"))
+            {
+                Err("The owner did not say yes.".into())
+            } else {
+                screen::press(&key).map(|()| format!("Pressed {key}."))
+            }
+        }
         "list_files" => list_files(&expand(&arg("path"))),
         "system_status" => Ok(system_status()),
         "run_command" => {
             let command = arg("command");
-            println!("  command: {command}");
+            log!("  command: {command}");
             // Spoken in words: nobody can follow code read aloud. The command itself is printed above.
             let purpose = arg("purpose");
             let purpose = if purpose.is_empty() { "something I cannot describe" } else { purpose.trim_end_matches(['.', '?']) };
@@ -137,7 +161,7 @@ fn open(target: &str) -> Result<String, String> {
     }
 }
 
-fn encode(query: &str) -> String {
+pub fn encode(query: &str) -> String {
     query
         .bytes()
         .map(|b| match b {

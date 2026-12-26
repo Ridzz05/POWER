@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use crate::{
     brain::{Brain, Host},
     ears::{self, Ears, Whisper},
-    tools,
+    log, tools,
     voice::Voice,
     widget::{self, State},
 };
@@ -23,7 +23,8 @@ struct Room {
     ears: Ears,
     whisper: Whisper,
     voice: Voice,
-    interrupted: bool,
+    /// What Power was saying when it was cut off.
+    interrupted: Option<String>,
     may_join: bool,
 }
 
@@ -33,8 +34,8 @@ impl Room {
         widget::set(State::Thinking);
         let text = self.whisper.transcribe(audio);
         widget::set(State::Idle);
-        let text = text.map_err(|e| eprintln!("error: {e}")).ok()?;
-        println!("  (transcribed in {:.1} s)", started.elapsed().as_secs_f32());
+        let text = text.map_err(|e| log!("error: {e}")).ok()?;
+        log!("  (transcribed in {:.1} s)", started.elapsed().as_secs_f32());
         (!ears::is_noise(&text)).then_some(text)
     }
 
@@ -44,24 +45,26 @@ impl Room {
         ears.flush();
         let mut checked = Instant::now();
         let mut cut = None;
-        *interrupted = voice.say(text, || {
+        let cut_off = voice.say(text, || {
             ears.poll();
             if checked.elapsed() < Duration::from_millis(600) {
                 return false;
             }
             checked = Instant::now();
-            // shortcut: no echo cancellation, so only these two phrases interrupt; loud speakers can hide them.
+            // shortcut: no echo cancellation; speech is told apart from Power's own by its words,
+            // so loud speakers can hide it.
             cut = ears.tail()
                 .and_then(|audio| whisper.transcribe(&audio).ok())
                 .and_then(|heard| ears::cut_in(&heard, text));
             cut.is_some()
         });
-        if *interrupted {
-            println!("(interrupted)");
+        *interrupted = cut_off.then(|| text.to_string());
+        if cut_off {
+            log!("(interrupted)");
         }
-        // Only "hey Power" begins a new request worth keeping; after "stop" the buffer is mostly echo.
+        // "hey Power" or a new sentence begins a new request worth keeping; after "stop" the buffer is mostly echo.
         match cut {
-            Some(ears::Cut::Wake) => ears.restart_from_tail(),
+            Some(ears::Cut::Wake | ears::Cut::Talk) => ears.restart_from_tail(),
             _ => ears.flush(),
         }
     }
@@ -74,7 +77,7 @@ impl Host for Room {
         widget::set(State::Listening);
         let deadline = Instant::now() + Duration::from_secs(15);
         let answer = self.ears.next(Some(deadline)).and_then(|a| self.hear(&a));
-        println!("answer: {}", answer.as_deref().unwrap_or("(none)"));
+        log!("answer: {}", answer.as_deref().unwrap_or("(none)"));
         widget::set(State::Thinking);
         answer.is_some_and(|a| tools::is_yes(&ears::strip_wake(&a).unwrap_or(a)))
     }
@@ -86,7 +89,7 @@ impl Host for Room {
 }
 
 pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
-    let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: false, may_join: true };
+    let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true };
     widget::show(&crate::config::root().join("assets/character"));
     brain.warm_up();
     let mut follow_until: Option<Instant> = None;
@@ -104,19 +107,23 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
         let length = audio.as_ref().map_or(0.0, |a| a.len() as f32 / ears::RATE as f32);
         let began = Instant::now() - Duration::from_secs_f32(length);
         let heard = audio.and_then(|a| room.hear(&a));
-        let interrupted = std::mem::take(&mut room.interrupted);
+        let interrupted = room.interrupted.take();
 
         let mut request = match (held.take(), heard) {
             (Some(first), Some(rest)) => format!("{first} {}", ears::strip_wake(&rest).unwrap_or(rest)),
             (Some(first), None) => first,
             (None, None) => continue,
             (None, Some(text)) => {
-                let addressed = if interrupted { ears::after_wake(&text) } else { ears::strip_wake(&text) };
+                // Talking over Power is talking to Power: no wake phrase needed.
+                let addressed = match &interrupted {
+                    Some(said) => Some(ears::after_wake(&text).unwrap_or_else(|| ears::strip_echo(&text, said))),
+                    None => ears::strip_wake(&text),
+                };
                 match addressed {
                     Some(rest) => rest,
                     None if follow_until.is_some_and(|until| began < until) => text,
                     None => {
-                        println!("ignored (no \"hey Power\"): {text}");
+                        log!("ignored (no \"hey Power\"): {text}");
                         continue;
                     }
                 }
@@ -143,24 +150,34 @@ pub fn run(brain: &mut Brain, ears: Ears) -> Result<(), String> {
 
         if request.is_empty() {
             room.say("Yes?");
+        } else if let Some(done) = {
+            log!("you> {request}");
+            widget::set(State::Thinking);
+            let done = brain.instant(&request, &mut room);
+            widget::set(State::Idle);
+            done
+        } {
+            // Said nothing on success: the screen shows it, and you can give the next command at once.
+            if let Err(why) = done {
+                room.say(&why);
+            }
         } else {
-            println!("you> {request}");
             let started = Instant::now();
             room.may_join = joins < MAX_JOINS;
             widget::set(State::Thinking);
             let reply = brain.ask(&request, &mut room);
             widget::set(State::Idle);
-            println!("  (model took {:.1} s)", started.elapsed().as_secs_f32());
+            log!("  (model took {:.1} s)", started.elapsed().as_secs_f32());
             match reply {
                 Ok(Some(reply)) => room.say(&reply),
                 Ok(None) => {
-                    println!("  (you were still talking)");
+                    log!("  (you were still talking)");
                     held = Some(request);
                     joins += 1;
                     continue;
                 }
                 Err(e) => {
-                    eprintln!("error: {e}");
+                    log!("error: {e}");
                     room.say("Sorry, I could not reach my brain. Please try again.");
                 }
             }

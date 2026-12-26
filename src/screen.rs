@@ -1,0 +1,154 @@
+//! Seeing the screen, and acting on it with the mouse and keyboard.
+// shortcut: the primary monitor only; add the virtual desktop when a second one is used.
+
+use std::ptr::null_mut;
+
+use base64::Engine;
+use windows_sys::Win32::{
+    Graphics::Gdi::*,
+    UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+};
+
+const WIDTH: i32 = 1280;
+
+/// The screen as a PNG data URL, shrunk to 1280 wide.
+pub fn capture() -> Result<String, String> {
+    unsafe {
+        let (full_w, full_h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        if full_w <= 0 || full_h <= 0 {
+            return Err("there is no screen".into());
+        }
+        let (width, height) = (WIDTH.min(full_w), (full_h * WIDTH.min(full_w)) / full_w);
+        let screen = GetDC(null_mut());
+        let memory = CreateCompatibleDC(screen);
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
+        info.bmiHeader.biWidth = width;
+        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        let mut bits = null_mut();
+        let bitmap = CreateDIBSection(memory, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        let mut pixels = Vec::new();
+        if !bitmap.is_null() {
+            let old = SelectObject(memory, bitmap);
+            SetStretchBltMode(memory, HALFTONE);
+            if StretchBlt(memory, 0, 0, width, height, screen, 0, 0, full_w, full_h, SRCCOPY) != 0 {
+                let bgra = std::slice::from_raw_parts(bits as *const u8, (width * height * 4) as usize);
+                pixels = bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
+            }
+            SelectObject(memory, old);
+            DeleteObject(bitmap);
+        }
+        DeleteDC(memory);
+        ReleaseDC(null_mut(), screen);
+        if pixels.is_empty() {
+            return Err("the screen could not be captured; is it locked?".into());
+        }
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, width as u32, height as u32);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_compression(png::Compression::Fast);
+        encoder
+            .write_header()
+            .and_then(|mut w| w.write_image_data(&pixels))
+            .map_err(|e| e.to_string())?;
+        Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(file)))
+    }
+}
+
+/// Left click at a point on the 0-1000 grid the model answers in.
+pub fn click(x: f64, y: f64) -> Result<(), String> {
+    if !(0.0..=1000.0).contains(&x) || !(0.0..=1000.0).contains(&y) {
+        return Err("that point is off the screen".into());
+    }
+    unsafe {
+        let px = (x / 1000.0 * (GetSystemMetrics(SM_CXSCREEN) - 1) as f64).round() as i32;
+        let py = (y / 1000.0 * (GetSystemMetrics(SM_CYSCREEN) - 1) as f64).round() as i32;
+        if SetCursorPos(px, py) == 0 {
+            return Err("the mouse could not be moved".into());
+        }
+        send(&[mouse(MOUSEEVENTF_LEFTDOWN), mouse(MOUSEEVENTF_LEFTUP)])
+    }
+}
+
+fn mouse(flags: u32) -> INPUT {
+    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+}
+
+fn key(vk: u16, scan: u16, flags: u32) -> INPUT {
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+}
+
+fn send(inputs: &[INPUT]) -> Result<(), String> {
+    let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) };
+    if sent as usize == inputs.len() {
+        Ok(())
+    } else {
+        Err("Windows refused the input; the window in front may be running as administrator".into())
+    }
+}
+
+/// Type into whatever has the focus. Line breaks become spaces: typing never presses Enter.
+pub fn type_text(text: &str) -> Result<(), String> {
+    let inputs: Vec<INPUT> = text
+        .replace(['\r', '\n', '\t'], " ")
+        .encode_utf16()
+        .flat_map(|c| [key(0, c, KEYEVENTF_UNICODE), key(0, c, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)])
+        .collect();
+    send(&inputs)
+}
+
+/// One named key or shortcut from a fixed list.
+pub fn press(name: &str) -> Result<(), String> {
+    let keys: &[u16] = match name {
+        "enter" => &[VK_RETURN],
+        "escape" => &[VK_ESCAPE],
+        "tab" => &[VK_TAB],
+        "space" => &[VK_SPACE],
+        "backspace" => &[VK_BACK],
+        "back" => &[VK_MENU, VK_LEFT],
+        "next_tab" => &[VK_CONTROL, VK_TAB],
+        "close_tab" => &[VK_CONTROL, b'W' as u16],
+        "new_tab" => &[VK_CONTROL, b'T' as u16],
+        "address_bar" => &[VK_CONTROL, b'L' as u16],
+        "select_all" => &[VK_CONTROL, b'A' as u16],
+        "copy" => &[VK_CONTROL, b'C' as u16],
+        "paste" => &[VK_CONTROL, b'V' as u16],
+        "refresh" => &[VK_F5],
+        "fullscreen" => &[b'F' as u16],
+        _ => return Err(format!("unknown key {name}")),
+    };
+    let down = keys.iter().map(|&k| key(k, 0, 0));
+    let up = keys.iter().rev().map(|&k| key(k, 0, KEYEVENTF_KEYUP));
+    send(&down.chain(up).collect::<Vec<_>>())
+}
+
+/// Typing into a terminal runs code, so it has to be asked first.
+// shortcut: a terminal built into another app (an editor) is not recognised.
+pub fn terminal_in_front() -> bool {
+    let mut class = [0u16; 64];
+    let length = unsafe { GetClassNameW(GetForegroundWindow(), class.as_mut_ptr(), class.len() as i32) };
+    let class = String::from_utf16_lossy(&class[..length.max(0) as usize]);
+    ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "PseudoConsoleWindow"].contains(&class.as_str())
+}
+
+/// Clicking these may send, delete or spend something.
+pub fn is_risky(target: &str) -> bool {
+    target.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|w| {
+        matches!(w, "send" | "delete" | "remove" | "buy" | "pay" | "purchase" | "order" | "submit" | "post" | "publish" | "confirm" | "transfer" | "install" | "uninstall" | "run")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sending_and_deleting_are_risky() {
+        assert!(is_risky("the Send button"));
+        assert!(is_risky("Delete."));
+        assert!(!is_risky("the second video"));
+        assert!(!is_risky("the runner video"));
+    }
+}

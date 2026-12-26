@@ -1,6 +1,9 @@
 use std::{thread, time::Duration};
 
-use crate::widget::{self, State};
+use crate::{
+    log,
+    widget::{self, State},
+};
 
 /// Windows' built-in English voice. Without one, replies are only printed.
 pub struct Voice(Option<tts::Tts>);
@@ -20,7 +23,7 @@ impl Voice {
 
     /// Speaks until done, or until `stop` says so. Returns true when it was cut off.
     pub fn say(&mut self, text: &str, mut stop: impl FnMut() -> bool) -> bool {
-        println!("power> {text}");
+        log!("power> {text}");
         let Some(tts) = &mut self.0 else { return false };
         let before = widget::set(State::Speaking);
         if let Err(e) = tts.speak(text, true) {

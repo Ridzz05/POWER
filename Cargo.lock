@@ -1109,6 +1109,7 @@ dependencies = [
 name = "power"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "cpal",
  "dotenvy",
  "png",

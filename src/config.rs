@@ -4,6 +4,7 @@ pub struct Config {
     pub api_base: String,
     pub api_key: String,
     pub model: String,
+    pub vision_model: String,
 }
 
 /// The folder holding `.env` and `assets`: the current one, else the project the binary was built from.
@@ -30,6 +31,7 @@ impl Config {
             api_base: get("POWER_API_BASE")?.trim_end_matches('/').to_string(),
             api_key: get("POWER_API_KEY")?,
             model: get("POWER_MODEL")?,
+            vision_model: get("POWER_VISION_MODEL").unwrap_or_else(|_| "deepseek-v4.1-flash-1214-fast".into()),
         })
     }
 }

@@ -118,6 +118,8 @@ fn words(text: &str) -> Vec<String> {
 pub enum Cut {
     Stop,
     Wake,
+    /// Any other sentence that is clearly not Power hearing itself.
+    Talk,
 }
 
 /// Said over Power. Words Power is saying itself do not count: that is its own voice.
@@ -127,7 +129,23 @@ pub fn cut_in(heard: &str, saying: &str) -> Option<Cut> {
     if !mine("power") && heard.windows(2).any(|p| p[0] == "hey" && p[1] == "power") {
         return Some(Cut::Wake);
     }
-    (heard.iter().any(|w| w == "stop") && !mine("stop")).then_some(Cut::Stop)
+    if heard.iter().any(|w| w == "stop") && !mine("stop") {
+        return Some(Cut::Stop);
+    }
+    // Little words match anything, so judge by the longer ones. A shared four-letter start
+    // counts as Power's own: its voice comes back slightly misheard.
+    let long: Vec<&String> = heard.iter().filter(|w| w.len() > 3).collect();
+    let echoed = long.iter().filter(|w| saying.iter().any(|s| s == **w || s.get(..4).is_some_and(|p| w.starts_with(p)))).count();
+    (long.len() >= 3 && echoed * 10 < long.len() * 3).then_some(Cut::Talk)
+}
+
+/// The recording of an interruption may begin with the last words Power said.
+pub fn strip_echo(text: &str, saying: &str) -> String {
+    let saying = words(saying);
+    text.split_whitespace()
+        .skip_while(|w| words(w).iter().all(|w| saying.contains(w)))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn is_only_stop(request: &str) -> bool {
@@ -184,7 +202,13 @@ where
                     .collect();
                 let _ = send.send(mono);
             },
-            |e| eprintln!("microphone: {e}"),
+            |e| {
+                // Overruns happen under load and cost a few milliseconds of audio.
+                let e = e.to_string();
+                if !e.contains("underrun") {
+                    eprintln!("microphone: {e}");
+                }
+            },
             None,
         )
         .map_err(|e| e.to_string())?;
@@ -488,6 +512,9 @@ mod tests {
         assert_eq!(cut_in("your computer is fine", "Your computer is fine."), None);
         assert_eq!(after_wake("is fine. Hey Power, open Chrome."), Some("open Chrome.".into()));
         assert!(is_only_stop("Stop. Stop."));
+        assert_eq!(cut_in("open google chrome instead", "Your computer is fine."), Some(Cut::Talk));
+        assert_eq!(cut_in("your computers doing fine today", "Your computer is doing fine."), None);
+        assert_eq!(strip_echo("is fine. Open Chrome.", "Your computer is fine."), "Open Chrome.");
         assert!(!is_only_stop("stop the music"));
     }
 

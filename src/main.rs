@@ -1,6 +1,9 @@
 mod brain;
 mod config;
 mod ears;
+mod instant;
+mod log;
+mod screen;
 mod session;
 mod tools;
 mod voice;
@@ -19,17 +22,19 @@ fn main() {
 }
 
 fn run() -> Result<(), String> {
+    // Screen coordinates must be real pixels for clicks to land.
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetProcessDPIAware() };
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut brain = brain::Brain::new(config::Config::load()?);
     match args.first().map(String::as_str) {
-        Some("ask") => println!("{}", brain.ask(&args[1..].join(" "), &mut Typed)?.unwrap_or_default()),
+        Some("ask") => println!("{}", answer(&mut brain, &args[1..].join(" "))?),
         Some("chat") => loop {
             let Some(line) = prompt("you> ") else { break };
             if line.is_empty() {
                 continue;
             }
-            match brain.ask(&line, &mut Typed) {
-                Ok(reply) => println!("power> {}", reply.unwrap_or_default()),
+            match answer(&mut brain, &line) {
+                Ok(reply) => println!("power> {reply}"),
                 Err(e) => eprintln!("error: {e}"),
             }
         },
@@ -41,6 +46,14 @@ fn run() -> Result<(), String> {
         _ => println!("usage: power run | power chat | power ask <request> | power hear <file.wav>"),
     }
     Ok(())
+}
+
+/// A typed request, by the same route as a spoken one.
+fn answer(brain: &mut brain::Brain, request: &str) -> Result<String, String> {
+    match brain.instant(request, &mut Typed) {
+        Some(done) => done.map(|()| "Done.".into()),
+        None => Ok(brain.ask(request, &mut Typed)?.unwrap_or_default()),
+    }
 }
 
 fn prompt(label: &str) -> Option<String> {
