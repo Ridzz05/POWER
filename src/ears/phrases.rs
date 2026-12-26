@@ -7,6 +7,15 @@ fn is_greeting(word: &str) -> bool {
     matches!(word, "hey" | "hi" | "high" | "hay" | "okay" | "ok" | "hai" | "hei" | "halo" | "oke" | "嘿" | "嗨" | "喂" | "你好" | "您好")
 }
 
+/// A name that calls on its own, with no "hey": the owner's name for this voice.
+fn is_nickname(word: &str) -> bool {
+    matches!(word, "peter" | "pieter")
+}
+
+fn is_name(word: &str) -> bool {
+    word == "power" || is_nickname(word)
+}
+
 fn is_stop(word: &str) -> bool {
     matches!(word, "stop" | "berhenti" | "diam" | "setop" | "停" | "停止" | "停下")
 }
@@ -36,13 +45,16 @@ pub fn strip_wake(text: &str) -> Option<String> {
     let mut words = text.split_whitespace();
     let mut next = || words.next().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase());
     let greeting = next()?;
+    if is_nickname(&greeting) {
+        return Some(words.collect::<Vec<_>>().join(" "));
+    }
     // Sometimes written as one word.
     if greeting.strip_suffix("power").is_some_and(is_greeting) {
         return Some(words.collect::<Vec<_>>().join(" "));
     }
     let name = next()?;
     let hello = matches!(greeting.as_str(), "hello" | "hallo") && name == "there";
-    if !hello && !(is_greeting(&greeting) && name == "power") {
+    if !hello && !(is_greeting(&greeting) && is_name(&name)) {
         return None;
     }
     Some(words.collect::<Vec<_>>().join(" "))
@@ -63,7 +75,8 @@ pub enum Cut {
 pub fn cut_in(heard: &str, saying: &str) -> Option<Cut> {
     let (heard, saying) = (words(heard), words(saying));
     let mine = |w: &str| saying.iter().any(|s| s == w);
-    if !mine("power") && heard.windows(2).any(|p| matches!(p[0].as_str(), "hey" | "hai" | "hei" | "high") && p[1] == "power") {
+    let called = |p: &[String]| matches!(p[0].as_str(), "hey" | "hai" | "hei" | "high") && is_name(&p[1]) && !mine(&p[1]);
+    if heard.windows(2).any(called) {
         return Some(Cut::Wake);
     }
     heard.iter().any(|w| is_stop(w) && !mine(w)).then_some(Cut::Stop)
@@ -91,8 +104,8 @@ pub fn strip_echo(text: &str, saying: &str) -> String {
 /// nobody listening there would be no way to call it back.
 pub fn is_farewell(request: &str) -> bool {
     let mut all = words(request);
-    all.pop_if(|w| w == "power");
-    if all.first().is_some_and(|w| w == "power") {
+    all.pop_if(|w| is_name(w));
+    if all.first().is_some_and(|w| is_name(w)) {
         all.remove(0);
     }
     matches!(
@@ -266,6 +279,15 @@ mod tests {
         for done in ["open Chrome.", "what time is it?", ""] {
             assert!(!is_unfinished(done), "{done}");
         }
+    }
+
+    #[test]
+    fn peter_calls_without_a_greeting() {
+        assert_eq!(strip_wake("Peter, open YouTube."), Some("open YouTube.".into()));
+        assert_eq!(strip_wake("Peter?"), Some(String::new()));
+        assert_eq!(strip_wake("Hey Peter, what time is it?"), Some("what time is it?".into()));
+        assert_eq!(strip_wake("I talked to Peter yesterday"), None);
+        assert!(is_farewell("Goodbye, Peter."));
     }
 
     #[test]

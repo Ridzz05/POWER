@@ -115,7 +115,7 @@ pub fn is_yes(answer: &str) -> bool {
         .filter_map(|c| if c.is_alphabetic() || c == ' ' { Some(c) } else { (!c.is_ascii()).then_some(' ') })
         .collect();
     matches!(
-        words.split_whitespace().filter(|w| !matches!(*w, "power" | "please")).collect::<Vec<_>>().join(" ").as_str(),
+        words.split_whitespace().filter(|w| !matches!(*w, "power" | "peter" | "please")).collect::<Vec<_>>().join(" ").as_str(),
         "是" | "是的"
             | "好"
             | "好的"
