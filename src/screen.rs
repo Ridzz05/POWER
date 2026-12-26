@@ -133,6 +133,13 @@ pub fn terminal_in_front() -> bool {
     ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "PseudoConsoleWindow"].contains(&class.as_str())
 }
 
+/// The Claude app or a claude.ai tab: what is sent there may be run on this PC.
+pub fn claude_in_front() -> bool {
+    let mut title = [0u16; 256];
+    let length = unsafe { GetWindowTextW(GetForegroundWindow(), title.as_mut_ptr(), title.len() as i32) };
+    String::from_utf16_lossy(&title[..length.max(0) as usize]).to_lowercase().contains("claude")
+}
+
 /// Clicking these may send, delete or spend something.
 pub fn is_risky(target: &str) -> bool {
     target.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|w| {

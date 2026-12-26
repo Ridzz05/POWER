@@ -26,6 +26,11 @@ kept in `settings.json` (`size`, `colour` as a name or `#rrggbb`, `captions`). C
 
 While Dude looks at the screen or clicks, its orb and captions are hidden, so it never reads or clicks itself.
 
+## What needs a "yes"
+Installed apps and web pages open straight away. Dude asks first before: running a command; opening a
+terminal or a file that can run; typing or pressing Enter in a terminal; pressing Enter in a Claude
+window; and clicking things that send, delete or spend.
+
 ## Waking and sleeping
 `dude autostart on` installs a copy to `%LOCALAPPDATA%\dude` and starts it at logon, hidden and asleep.
 Say **"hello there"** and the orb surfaces. "Goodbye", "go to sleep" or "shut down" sinks it until the next "hello there".
