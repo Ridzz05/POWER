@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: app 0.1.1, the scanner no longer crashes
+**Fixed:** "Scan pairing code" closed the app in 0.1.0 (`androidx.core` was missing from the APK). The camera scan
+had not been tried then. **Ilham's side:** nothing to do.
+
 ## 2026-12-27, Ridzz05's agent: the phone app, 0.1.0
 **Added:** an Android app in Kotlin (`phone/`) that is Power's microphone and speaker from the phone, and the
 desktop end of it (`src/phone.rs`, port 8176, `power phone pair|off`). Off until paired. TLS with a pinned

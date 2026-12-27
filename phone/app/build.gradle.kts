@@ -14,8 +14,8 @@ android {
         applicationId = "com.power.phone"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
     signingConfigs {
         if (keystore != null) create("release") {
@@ -40,5 +40,6 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("androidx.core:core:1.13.1") // the scanner uses it but does not bring it
     testImplementation("junit:junit:4.13.2")
 }
