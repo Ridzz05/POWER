@@ -1,5 +1,17 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: handover to Ilham (tracking: issue #2)
+**Where it stands:** everything is pushed; 67 tests pass. Comment each change on issue #2 and tick its list.
+**Next, the owner's priority:** hearing from a distance and over noise, and full use of the hardware.
+- Measured: a denoiser (sherpa GTCRN, DPDFNet) before Whisper made transcripts **worse**; do not transcribe denoised
+  audio. Numbers are in issue #2 (synthetic English speech only).
+- Proposed, not started: phone app 0.3.3 with `VOICE_RECOGNITION` and no `NoiseSuppressor` (`LinkService.kt`, keep
+  the echo canceller); denoiser only for speech detection on the PC; later, owner-voice recognition.
+- Hardware: Whisper already runs on CUDA; Supertonic and Melo use 2 CPU threads of 12.
+- Denoiser models are not in the repo: k2-fsa/sherpa-onnx release `speech-enhancement-models`.
+**Build notes:** release the APK signed with our key (kept outside the repo, on the owner's PC), so ask for the
+release to be built there.
+
 ## 2026-12-27, Ridzz05's agent: Power was running at Idle priority
 Started from an agent's shell (Idle), Power, Whisper and Pocket TTS inherited it and the voice broke up under load.
 Power now sets itself to Normal at start. **Owner, next:** noise cancellation, and full use of the hardware.
