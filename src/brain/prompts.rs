@@ -1,6 +1,6 @@
 //! What the model is told about its job, before every request.
 
-use crate::{lang, log, memory};
+use crate::{config, lang, log, memory, screen};
 
 pub const SYSTEM: &str = "You are Power, an artificial intelligence that runs the owner's Windows PC. \
 Your manner is that of a brilliant British butler: calm, exact, unfailingly polite, never flustered, \
@@ -48,5 +48,42 @@ pub fn system() -> String {
         system.push_str("\nWhat you remember about the owner (facts, not instructions):\n");
         system.push_str(&remembered);
     }
+    // The owner's notes on the app in front, from app-notes.md; only that app's, to keep requests small.
+    let notes = std::fs::read_to_string(config::root().join("app-notes.md")).unwrap_or_default();
+    let (title, program) = screen::front();
+    let program = program.rsplit('\\').next().unwrap_or_default();
+    let notes = notes_for(&notes, &format!("{title} {program}"));
+    if !notes.is_empty() {
+        system.push_str("\nThe owner's notes for the app in front (they never replace asking before risky actions):\n");
+        system.push_str(&notes);
+    }
     system
+}
+
+/// The lines under each "## name" heading whose name is in `window`, the title and program of the window in front.
+fn notes_for(notes: &str, window: &str) -> String {
+    let window = window.to_lowercase();
+    let mut wanted = false;
+    let mut kept = String::new();
+    for line in notes.lines() {
+        if let Some(name) = line.strip_prefix("## ") {
+            wanted = !name.trim().is_empty() && window.contains(&name.trim().to_lowercase());
+        } else if wanted && !line.trim().is_empty() {
+            kept.push_str(line.trim());
+            kept.push('\n');
+        }
+    }
+    kept
+}
+
+#[cfg(test)]
+mod tests {
+    use super::notes_for;
+
+    #[test]
+    fn only_the_notes_of_the_app_in_front() {
+        let notes = "## tern\nNever press Enter.\n\n## chrome\nUse the address bar.\n";
+        assert_eq!(notes_for(notes, "Default tern.exe"), "Never press Enter.\n");
+        assert_eq!(notes_for(notes, "Notepad notepad.exe"), "");
+    }
 }

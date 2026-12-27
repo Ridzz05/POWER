@@ -36,6 +36,11 @@ pub fn click(client: &Client, target: &str, host: &mut dyn Host) -> Result<Strin
     {
         return Err(tools::refused());
     }
+    // By its label first: a fraction of a second and no model.
+    if let Some((x, y)) = screen::find(target) {
+        screen::click_at(x, y)?;
+        return Ok(format!("Clicked {target}."));
+    }
     // A small local model finds boxes better than points, and names a wrong one unless asked whether it matches.
     let answer = see(
         client,

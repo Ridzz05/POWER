@@ -45,6 +45,16 @@ pub fn needed(request: &str) -> Option<&'static str> {
     }
 }
 
+/// A question about what is on the screen, with nothing to be done there.
+pub fn asks_about_screen(request: &str) -> bool {
+    let lower = request.to_lowercase();
+    let acts = [
+        "click", "open", "scroll", "type", "close", "press", "search", "play", "remind", "klik", "buka", "gulir", "ketik", "tutup",
+        "tekan", "cari", "putar", "ingatkan",
+    ];
+    needed(request) == Some("look") && !lower.split(|c: char| !c.is_alphanumeric()).any(|w| acts.contains(&w))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,5 +81,7 @@ mod tests {
         assert_eq!(needed("What is on my screen"), Some("look"));
         assert_eq!(needed("bagaimana kondisi komputer saya?"), Some("system_status"));
         assert_eq!(needed("Buat jadi layar penuh"), None);
+        assert!(asks_about_screen("What is on my screen?"));
+        assert!(!asks_about_screen("Click the video on the screen") && !asks_about_screen("Scroll the screen"));
     }
 }

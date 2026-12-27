@@ -1,7 +1,16 @@
 //! Seeing the screen, and acting on it with the mouse and keyboard.
 // shortcut: the primary monitor only; add the virtual desktop when a second one is used.
 
-use std::ptr::null_mut;
+mod elements;
+
+use std::{
+    ptr::null_mut,
+    sync::atomic::{AtomicU32, Ordering},
+    thread,
+    time::Duration,
+};
+
+pub use elements::find;
 
 use crate::lang;
 use base64::Engine;
@@ -11,11 +20,48 @@ use windows_sys::Win32::{
         Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
         Gdi::*,
     },
+    System::SystemInformation::GetTickCount,
     System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION},
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
 const WIDTH: i32 = 1280;
+
+/// How long the owner's mouse and keyboard must be still before Power uses them, and how long it waits for that.
+const STILL: u32 = 1000;
+const WAIT: Duration = Duration::from_secs(5);
+/// When Power itself last sent input: Windows counts that as input too.
+static OURS: AtomicU32 = AtomicU32::new(0);
+
+/// Wait while the owner is using the mouse or keyboard, so that Power does not fight them for it.
+pub fn hands_off() -> Result<(), String> {
+    let started = std::time::Instant::now();
+    loop {
+        let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        let now = unsafe { GetTickCount() };
+        if unsafe { GetLastInputInfo(&mut last) } == 0 || free(now, last.dwTime, OURS.load(Ordering::Relaxed)) {
+            return Ok(());
+        }
+        if started.elapsed() > WAIT {
+            return Err(lang::pick(
+                "you are using the mouse or keyboard, so I left them alone",
+                "Tuan sedang memakai mouse atau keyboard, jadi tidak saya sentuh.",
+            )
+            .into());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The last input was Power's own, or long enough ago.
+fn free(now: u32, last: u32, ours: u32) -> bool {
+    last.wrapping_sub(ours) < 50 || ours.wrapping_sub(last) < 50 || now.wrapping_sub(last) >= STILL
+}
+
+/// Call after sending input.
+pub fn ours() {
+    OURS.store(unsafe { GetTickCount() }, Ordering::Relaxed);
+}
 
 /// The screen as a PNG data URL, shrunk to 1280 wide.
 pub fn capture() -> Result<String, String> {
@@ -96,9 +142,19 @@ pub fn click(x: f64, y: f64) -> Result<(), String> {
     if !(0.0..=1000.0).contains(&x) || !(0.0..=1000.0).contains(&y) {
         return Err("that point is off the screen".into());
     }
+    let (px, py) = unsafe {
+        (
+            (x / 1000.0 * (GetSystemMetrics(SM_CXSCREEN) - 1) as f64).round() as i32,
+            (y / 1000.0 * (GetSystemMetrics(SM_CYSCREEN) - 1) as f64).round() as i32,
+        )
+    };
+    click_at(px, py)
+}
+
+/// Left click at a pixel.
+pub fn click_at(px: i32, py: i32) -> Result<(), String> {
+    hands_off()?;
     unsafe {
-        let px = (x / 1000.0 * (GetSystemMetrics(SM_CXSCREEN) - 1) as f64).round() as i32;
-        let py = (y / 1000.0 * (GetSystemMetrics(SM_CYSCREEN) - 1) as f64).round() as i32;
         if SetCursorPos(px, py) == 0 {
             return Err("the mouse could not be moved".into());
         }
@@ -122,6 +178,7 @@ fn key(vk: u16, scan: u16, flags: u32) -> INPUT {
 
 fn send(inputs: &[INPUT]) -> Result<(), String> {
     let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) };
+    ours();
     if sent as usize == inputs.len() {
         Ok(())
     } else {
@@ -140,6 +197,7 @@ pub fn type_text(text: &str) -> Result<(), String> {
         .encode_utf16()
         .flat_map(|c| [key(0, c, KEYEVENTF_UNICODE), key(0, c, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)])
         .collect();
+    hands_off()?;
     send(&inputs)
 }
 
@@ -165,7 +223,9 @@ pub fn press(name: &str) -> Result<(), String> {
     };
     let down = keys.iter().map(|&k| key(k, 0, 0));
     let up = keys.iter().rev().map(|&k| key(k, 0, KEYEVENTF_KEYUP));
-    send(&down.chain(up).collect::<Vec<_>>())
+    let inputs: Vec<INPUT> = down.chain(up).collect();
+    hands_off()?;
+    send(&inputs)
 }
 
 /// Typing into a terminal runs code, so it has to be asked first.
@@ -179,9 +239,15 @@ pub fn terminal_in_front() -> bool {
 
 /// Claude (the app or a tab) or a terminal workspace: what is sent there may be run on this PC.
 pub fn agent_in_front() -> bool {
+    let (title, program) = front();
+    runs_commands(&title, &program)
+}
+
+/// The title and program path of the window in front.
+pub fn front() -> (String, String) {
     let mut title = [0u16; 256];
     let mut path = [0u16; 512];
-    let (title, program) = unsafe {
+    unsafe {
         let window = GetForegroundWindow();
         let length = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
         let mut id = 0;
@@ -195,8 +261,7 @@ pub fn agent_in_front() -> bool {
             CloseHandle(process);
         }
         (String::from_utf16_lossy(&title[..length.max(0) as usize]), String::from_utf16_lossy(&path[..size as usize]))
-    };
-    runs_commands(&title, &program)
+    }
 }
 
 fn runs_commands(title: &str, program: &str) -> bool {
@@ -253,6 +318,13 @@ mod tests {
         assert!(runs_commands("Default", r"C:\Apps\Tern\tern.exe"));
         assert!(runs_commands("Claude", r"C:\x\chrome.exe"));
         assert!(!runs_commands("YouTube", r"C:\x\chrome.exe"));
+    }
+
+    #[test]
+    fn power_waits_for_the_owner_but_not_for_itself() {
+        assert!(!free(10_000, 9_900, 5_000)); // the owner moved just now
+        assert!(free(10_000, 9_900, 9_895)); // that was Power
+        assert!(free(10_000, 8_000, 5_000)); // still for two seconds
     }
 
     #[test]

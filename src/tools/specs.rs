@@ -19,7 +19,7 @@ pub fn specs() -> Value {
         tool("media", "Press a media or volume key.", "action", "play_pause, next, previous, volume_up, volume_down or mute"),
         tool("scroll", "Scroll the window in front, such as a web page. Call again to go further.", "direction", "down, up, top or bottom"),
         tool("look", "Look at the screen and answer a question about it. The only way to know what is on it.", "question", "What to find out"),
-        tool("click", "Find something on the screen by sight and click it.", "target", "What to click, described as seen, for example: the second video thumbnail"),
+        tool("click", "Find something on the screen by sight and click it.", "target", "Its exact visible label when it has one, such as Sign in (much faster); otherwise describe it, such as: the second video thumbnail"),
         tool("type_text", "Type into the focused field. Does not press Enter.", "text", "The text"),
         tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, close_tab, new_tab, address_bar, select_all, copy, paste, refresh or fullscreen"),
         tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),

@@ -1471,6 +1471,7 @@ dependencies = [
  "sysinfo",
  "tts",
  "ureq 3.6.0",
+ "windows 0.62.2",
  "windows-sys 0.101.0",
 ]
 

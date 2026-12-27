@@ -14,7 +14,7 @@ use std::{
 use serde_json::{json, Value};
 
 use self::{
-    checks::{asks_for_reminder, has_more, needed, promises_reminder},
+    checks::{asks_about_screen, asks_for_reminder, has_more, needed, promises_reminder},
     client::Client,
 };
 use crate::{config::Config, lang, log, reminders, tools};
@@ -57,6 +57,7 @@ impl Brain {
     /// One request, including any tools it needs. None when the host abandoned it before
     /// anything was done; the history is then left as it was.
     pub fn ask(&mut self, text: &str, host: &mut dyn Host) -> Result<Option<String>, String> {
+        forget_old_results(&mut self.history);
         let before = self.history.len();
         // Said with each request: after some turns in one language the model would stay in it.
         let language = if lang::both() {
@@ -66,7 +67,8 @@ impl Brain {
         };
         self.history.push(json!({"role": "user", "content": format!("{}{language}", lang::plain_times(text))}));
         // A small local model may make up what is on the screen or how the PC is doing. So it is told first.
-        if let Some(name) = needed(text).filter(|_| self.client.local()) {
+        // Any model: a plain question about the screen is looked at first, which saves asking the model twice.
+        if let Some(name) = needed(text).filter(|_| self.client.local() || asks_about_screen(text)) {
             let args = if name == "look" { json!({"question": text}) } else { json!({}) };
             let seen = self.tool(name, &args, true, host);
             self.history.push(json!({"role": "assistant", "content": "", "tool_calls": [
@@ -274,6 +276,17 @@ fn undo(history: &mut Vec<Value>, before: usize) {
     }
 }
 
+/// The screen has moved on: of the exchanges before the last one, keep what was said and done, not the long
+/// things that were read. Every request would otherwise carry them all again.
+fn forget_old_results(history: &mut [Value]) {
+    let last = history.iter().rposition(|m| m["role"] == "user").unwrap_or_default();
+    for message in &mut history[..last] {
+        if message["role"] == "tool" && message["content"].as_str().is_some_and(|c| c.len() > 300) {
+            message["content"] = json!("(An older result, left out. Use the tool again if it is needed.)");
+        }
+    }
+}
+
 /// Drop the oldest turns, cutting only before a user message so tool calls keep their results.
 fn trim_history(history: &mut Vec<Value>, limit: usize) {
     if history.len() <= limit {
@@ -319,6 +332,17 @@ mod tests {
         let result = brain.tool("press_key", &json!({"key": " enter "}), false, &mut host);
         assert!(result.starts_with("Failed"));
         assert_eq!(host.0, ["Should I press enter to submit: I quit?"]);
+    }
+
+    #[test]
+    fn long_results_are_dropped_after_one_more_turn() {
+        let long = "x".repeat(400);
+        let tool = json!({"role": "tool", "content": long});
+        let user = json!({"role": "user", "content": "q"});
+        let mut history = vec![user.clone(), tool.clone(), user.clone(), tool.clone()];
+        forget_old_results(&mut history);
+        assert!(history[1]["content"].as_str().unwrap().starts_with("(An older"));
+        assert_eq!(history[3], tool);
     }
 
     #[test]

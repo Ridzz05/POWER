@@ -105,6 +105,19 @@ or Ctrl+C ends it.
 reads `.env` from this project folder, so keep the folder in place. After a rebuild, run `power stop` and
 `power autostart on` again to update the copy.
 
+## Speed and manners on the desktop
+
+- A click on something with its own label ("click Sign in") uses Windows' accessibility tree and needs no vision
+  model. Anything else is found on a picture of the screen, as before.
+- Power waits while you are using the mouse or keyboard, and gives up after a few seconds.
+- `app-notes.md`, beside `.env`, holds your notes for single apps; only the notes of the app in front are sent.
+  A heading is part of the window's title or program name:
+
+  ```
+  ## tern
+  Never press Enter here.
+  ```
+
 ## Phone
 
 The Android app in `phone/` (Android 10 or later) makes your phone Power's microphone and, if you like, its

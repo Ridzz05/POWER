@@ -1,5 +1,11 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: faster clicks and four ideas from openSkydive
+**Added:** click by accessibility label before the vision model (`screen/elements.rs`, library `windows`); Power
+waits while the owner uses mouse or keyboard; old long tool results leave the history; `app-notes.md`; a plain
+question about the screen is looked at before the model is asked.
+**Ilham's side:** pull and `cargo build`. Optional: write `app-notes.md`.
+
 ## 2026-12-27, Ridzz05's agent: app 0.1.1, the scanner no longer crashes
 **Fixed:** "Scan pairing code" closed the app in 0.1.0 (`androidx.core` was missing from the APK). The camera scan
 had not been tried then. **Ilham's side:** nothing to do.

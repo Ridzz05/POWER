@@ -156,6 +156,7 @@ fn media(action: &str) -> Result<String, String> {
             keybd_event(key as u8, 0, KEYEVENTF_KEYUP, 0);
         }
     }
+    screen::ours();
     Ok(format!("Pressed {action}."))
 }
 
@@ -167,10 +168,12 @@ fn scroll(direction: &str) -> Result<String, String> {
         "bottom" => VK_END,
         _ => return Err(format!("unknown direction {direction}")),
     };
+    screen::hands_off()?;
     unsafe {
         keybd_event(key as u8, 0, KEYEVENTF_EXTENDEDKEY, 0);
         keybd_event(key as u8, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
     }
+    screen::ours();
     Ok(format!("Scrolled {direction}."))
 }
 
