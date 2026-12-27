@@ -1,6 +1,6 @@
 //! The PC itself: how loud it is, and how bright its screen.
 
-use std::ptr::null;
+use std::{ptr::null, time::Duration};
 
 use windows::Win32::{
     Media::Audio::{eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator},
@@ -62,18 +62,28 @@ pub fn lock() -> Result<String, String> {
     }
 }
 
-/// The text that was copied last, or None when it is something else or nothing.
-fn copied() -> Option<String> {
+/// The text that was copied last. What the app it came from marked as private, as password managers do, is not read.
+fn copied() -> Result<String, String> {
     use windows_sys::Win32::System::{
-        DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard},
+        DataExchange::{CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW},
         Memory::{GlobalLock, GlobalSize, GlobalUnlock},
     };
     const CF_UNICODETEXT: u32 = 13;
-    unsafe {
-        if OpenClipboard(std::ptr::null_mut()) == 0 {
-            return None;
+    // Another program may be busy with it, for a moment.
+    let opened = (0..5).any(|_| {
+        let opened = unsafe { OpenClipboard(std::ptr::null_mut()) } != 0;
+        if !opened {
+            std::thread::sleep(Duration::from_millis(20));
         }
-        let held = GetClipboardData(CF_UNICODETEXT);
+        opened
+    });
+    if !opened {
+        return Err(lang::pick("Another program is using the clipboard, sir.", "Papan klipnya sedang dipakai program lain, Tuan.").into());
+    }
+    let found = unsafe {
+        let private: Vec<u16> = "ExcludeClipboardContentFromMonitorProcessing\0".encode_utf16().collect();
+        let private = IsClipboardFormatAvailable(RegisterClipboardFormatW(private.as_ptr())) != 0;
+        let held = if private { std::ptr::null_mut() } else { GetClipboardData(CF_UNICODETEXT) };
         let text = if held.is_null() { null() } else { GlobalLock(held) as *const u16 };
         let found = (!text.is_null()).then(|| {
             let all = std::slice::from_raw_parts(text, GlobalSize(held) / 2);
@@ -83,8 +93,17 @@ fn copied() -> Option<String> {
             found
         });
         CloseClipboard();
-        found.filter(|t| !t.trim().is_empty())
-    }
+        if private {
+            return Err(lang::pick(
+                "That was copied as private, sir, so I will not read it out.",
+                "Itu disalin sebagai rahasia, Tuan, jadi tidak saya bacakan.",
+            )
+            .into());
+        }
+        found
+    };
+    let none = || lang::pick("No text was copied, sir.", "Belum ada teks yang disalin, Tuan.").to_string();
+    found.filter(|t| !t.trim().is_empty()).ok_or_else(none)
 }
 
 /// As much of a copied text as is pleasant to listen to, up to the end of a word.
@@ -158,10 +177,7 @@ pub fn asked(request: &str) -> Option<String> {
         | "read clipboard aloud"
         | "read what i copied"
         | "read out clipboard"
-        | "what is in clipboard" => Some(
-            copied()
-                .map_or_else(|| lang::pick("No text was copied, sir.", "Belum ada teks yang disalin, Tuan.").into(), |text| aloud(&text)),
-        ),
+        | "what is in clipboard" => Some(copied().map_or_else(|why| why, |text| aloud(&text))),
         "apa saja yang terbuka"
         | "aplikasi apa saja yang terbuka"
         | "jendela apa saja yang terbuka"
@@ -211,10 +227,11 @@ fn space() -> String {
 }
 
 fn open_windows() -> String {
-    // The last part of a title names the app: "Inbox - Gmail - Google Chrome".
+    // The last part of a title names the app: "Inbox - Gmail - Google Chrome". A name may have a hyphen of its own.
     let mut names: Vec<String> = Vec::new();
-    for title in crate::screen::windows() {
-        let name = title.rsplit(['-', '\u{2013}', '\u{2014}', '|']).next().unwrap_or(&title).trim().to_string();
+    for title in crate::screen::open_titles() {
+        let title = title.replace(" \u{2013} ", " - ").replace(" \u{2014} ", " - ").replace(" | ", " - ");
+        let name = title.rsplit(" - ").next().unwrap_or(&title).trim().to_string();
         if !name.is_empty() && !names.contains(&name) {
             names.push(name);
         }

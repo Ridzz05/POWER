@@ -140,28 +140,39 @@ pub fn capture() -> Result<String, String> {
 
 /// Titles of the windows that are open and not minimised, the front one first.
 pub fn windows() -> Vec<String> {
+    titles().into_iter().filter(|w| !w.1).map(|w| w.0).collect()
+}
+
+/// The titles of all open windows, minimised ones as well.
+pub fn open_titles() -> Vec<String> {
+    titles().into_iter().map(|w| w.0).collect()
+}
+
+/// Each window's title, and whether it is minimised.
+fn titles() -> Vec<(String, bool)> {
     unsafe extern "system" fn add(hwnd: HWND, titles: LPARAM) -> i32 {
         unsafe {
             let (mut cloaked, mut process, mut area) = (0u32, 0u32, std::mem::zeroed::<RECT>());
             DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, &mut cloaked as *mut u32 as _, 4);
             GetWindowThreadProcessId(hwnd, &mut process);
             GetWindowRect(hwnd, &mut area);
-            let small = area.right - area.left < 100 || area.bottom - area.top < 60;
+            let minimised = IsIconic(hwnd) != 0;
+            let small = !minimised && (area.right - area.left < 100 || area.bottom - area.top < 60);
             let mut class = [0u16; 16];
             let length = GetClassNameW(hwnd, class.as_mut_ptr(), 16).max(0) as usize;
             let desktop = String::from_utf16_lossy(&class[..length]) == "Progman";
-            if IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 && cloaked == 0 && !small && !desktop && process != std::process::id() {
+            if IsWindowVisible(hwnd) != 0 && cloaked == 0 && !small && !desktop && process != std::process::id() {
                 let mut title = [0u16; 128];
                 let length = GetWindowTextW(hwnd, title.as_mut_ptr(), 128).max(0) as usize;
                 if length > 0 {
-                    (*(titles as *mut Vec<String>)).push(String::from_utf16_lossy(&title[..length]));
+                    (*(titles as *mut Vec<(String, bool)>)).push((String::from_utf16_lossy(&title[..length]), minimised));
                 }
             }
         }
         1
     }
     let mut titles = Vec::new();
-    unsafe { EnumWindows(Some(add), &mut titles as *mut Vec<String> as LPARAM) };
+    unsafe { EnumWindows(Some(add), &mut titles as *mut Vec<(String, bool)> as LPARAM) };
     titles
 }
 
