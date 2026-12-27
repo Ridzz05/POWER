@@ -161,7 +161,7 @@ Aplicativos instalados, pastas e páginas da web são abertos sem confirmação.
 
 O modo bypass, ativado e desativado por voz, dispensa essas perguntas. Ele está sempre desativado ao iniciar.
 
-As capturas de tela e a memória são enviadas ao modelo de linguagem que você configurar. Com um provedor externo, elas saem do seu PC. Os nomes das músicas vão para o YouTube, a cidade para o Open-Meteo e as perguntas para a web ao Google, ou ao Tavily, se houver uma chave. As moedas a converter vão para o Frankfurter, e as manchetes são lidas da Antara ou da BBC News.
+As capturas de tela e a memória são enviadas ao modelo de linguagem que você configurar. Com um provedor externo, elas saem do seu PC. Os nomes das músicas vão para o YouTube, a cidade para o Open-Meteo e as perguntas para a web ao Google, ou ao Tavily, se houver uma chave. As moedas a converter vão para o Frankfurter, e as manchetes são lidas da Antara ou da BBC News. A fala é reconhecida neste PC, a menos que você defina `POWER_STT=groq`: nesse caso, o que o microfone capta vai para a Groq.
 
 | Arquivo | Conteúdo |
 |---|---|

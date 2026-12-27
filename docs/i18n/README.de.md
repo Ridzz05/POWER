@@ -161,7 +161,7 @@ Installierte Apps, Ordner und Webseiten werden ohne Rückfrage geöffnet. Power 
 
 Der Bypass-Modus, den Sie per Sprache ein- und ausschalten, überspringt diese Rückfragen. Er ist bei jedem Start ausgeschaltet.
 
-Bildschirmfotos und das Gedächtnis gehen an das von Ihnen konfigurierte Sprachmodell. Bei einem externen Anbieter verlassen sie Ihren PC. Songtitel gehen an YouTube, der Ort an Open-Meteo und Fragen an das Web an Google oder, mit Schlüssel, an Tavily. Umzurechnende Währungen gehen an Frankfurter, und Schlagzeilen werden von Antara oder BBC News gelesen.
+Bildschirmfotos und das Gedächtnis gehen an das von Ihnen konfigurierte Sprachmodell. Bei einem externen Anbieter verlassen sie Ihren PC. Songtitel gehen an YouTube, der Ort an Open-Meteo und Fragen an das Web an Google oder, mit Schlüssel, an Tavily. Umzurechnende Währungen gehen an Frankfurter, und Schlagzeilen werden von Antara oder BBC News gelesen. Sprache wird auf diesem PC erkannt, es sei denn, Sie setzen `POWER_STT=groq`: Dann geht an Groq, was das Mikrofon aufnimmt.
 
 | Datei | Inhalt |
 |---|---|

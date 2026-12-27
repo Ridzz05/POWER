@@ -161,7 +161,7 @@ Las aplicaciones instaladas, las carpetas y las páginas web se abren sin confir
 
 El modo bypass, que se activa y desactiva con la voz, omite estas preguntas. Siempre está desactivado al iniciar.
 
-Las capturas de pantalla y la memoria se envían al modelo de lenguaje que usted configure. Con un proveedor externo, salen de su PC. Los títulos de canciones se envían a YouTube, la ciudad a Open-Meteo y las preguntas para la web a Google, o a Tavily si hay una clave. Las monedas que se convierten se envían a Frankfurter, y los titulares se leen de Antara o BBC News.
+Las capturas de pantalla y la memoria se envían al modelo de lenguaje que usted configure. Con un proveedor externo, salen de su PC. Los títulos de canciones se envían a YouTube, la ciudad a Open-Meteo y las preguntas para la web a Google, o a Tavily si hay una clave. Las monedas que se convierten se envían a Frankfurter, y los titulares se leen de Antara o BBC News. La voz se reconoce en este PC, salvo que usted configure `POWER_STT=groq`: en ese caso, lo que capta el micrófono se envía a Groq.
 
 | Archivo | Contenido |
 |---|---|

@@ -161,7 +161,7 @@ Aplikasi terpasang, folder, dan halaman web dibuka tanpa konfirmasi. Power memin
 
 Mode bypass, yang diaktifkan dan dimatikan lewat suara, melewati semua pertanyaan ini. Mode ini selalu mati saat Power dijalankan.
 
-Tangkapan layar dan memori dikirim ke model bahasa yang Anda atur. Bila modelnya dari penyedia, data tersebut keluar dari PC Anda. Judul lagu dikirim ke YouTube, nama kota ke Open-Meteo, dan pertanyaan untuk web ke Google, atau ke Tavily bila kuncinya diisi. Mata uang yang dikonversi dikirim ke Frankfurter, dan judul berita diambil dari Antara atau BBC News.
+Tangkapan layar dan memori dikirim ke model bahasa yang Anda atur. Bila modelnya dari penyedia, data tersebut keluar dari PC Anda. Judul lagu dikirim ke YouTube, nama kota ke Open-Meteo, dan pertanyaan untuk web ke Google, atau ke Tavily bila kuncinya diisi. Mata uang yang dikonversi dikirim ke Frankfurter, dan judul berita diambil dari Antara atau BBC News. Ucapan dikenali di PC ini, kecuali Anda mengatur `POWER_STT=groq`: suara yang ditangkap mikrofon lalu dikirim ke Groq.
 
 | File | Isi |
 |---|---|

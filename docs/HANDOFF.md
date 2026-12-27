@@ -64,6 +64,7 @@ Kept up to date with every commit of this series.
 - `power status` now names the command that downloads it.
 - Power looks for `.env` in the current folder, then beside `power.exe`, then in the project folder: a copy also works on a PC where it was not built. The installed copy has no `.env` beside it, so nothing changes for you.
 - A sleep timer: "matikan musik 30 menit lagi", "stop the music in an hour", "batalkan timer musik". Pauses whatever plays, as long as Power runs. Tried with a quiet tone in Edge.
+- The privacy section, in English and all eleven translations, now names `POWER_STT=groq`. Documentation only.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

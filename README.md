@@ -224,6 +224,7 @@ Bypass mode, which you turn on and off by voice, skips these questions. It is of
 Screenshots and the memory go to the language model you configure. With a hosted provider, they leave your PC. The
 names of songs go to YouTube, the city to Open-Meteo, the currencies to convert to Frankfurter, and questions for the web to
 Google, or to Tavily with a key. Headlines are read from Antara or BBC News.
+Speech is recognised on this PC, unless you set `POWER_STT=groq`: then what the microphone picks up goes to Groq.
 
 | File | Contents |
 |------|----------|

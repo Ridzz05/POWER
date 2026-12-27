@@ -161,7 +161,7 @@ Les applications installées, les dossiers et les pages web s'ouvrent sans confi
 
 Le mode bypass, que vous activez et désactivez à la voix, supprime ces questions. Il est désactivé à chaque démarrage.
 
-Les captures d'écran et la mémoire sont transmises au modèle de langage que vous configurez. Avec un fournisseur externe, elles quittent votre PC. Les titres de chansons sont envoyés à YouTube, la ville à Open-Meteo, et les questions destinées au web à Google, ou à Tavily si une clé est définie. Les devises à convertir sont envoyées à Frankfurter, et les titres de presse proviennent d'Antara ou de BBC News.
+Les captures d'écran et la mémoire sont transmises au modèle de langage que vous configurez. Avec un fournisseur externe, elles quittent votre PC. Les titres de chansons sont envoyés à YouTube, la ville à Open-Meteo, et les questions destinées au web à Google, ou à Tavily si une clé est définie. Les devises à convertir sont envoyées à Frankfurter, et les titres de presse proviennent d'Antara ou de BBC News. La parole est reconnue sur ce PC, sauf si vous définissez `POWER_STT=groq` : ce que capte le microphone est alors envoyé à Groq.
 
 | Fichier | Contenu |
 |---|---|
