@@ -6,6 +6,7 @@ How to talk to Power and what it does with each kind of request. For installatio
 - [Talking to Power](#talking-to-power)
 - [Apps, folders and files](#apps-folders-and-files)
 - [Songs, weather and questions](#songs-weather-and-questions)
+- [Quick answers](#quick-answers)
 - [Volume and screen](#volume-and-screen)
 - [Reminders and battery](#reminders-and-battery)
 - [Lists and notes](#lists-and-notes)
@@ -50,6 +51,10 @@ asked about.
   [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use).
 - "Who won the last Ballon d'Or?" or "berapa harga emas hari ini?" is looked up on the web. Without
   `POWER_SEARCH_KEY`, Power opens Google and reads the results off the screen, which takes longer.
+
+## Quick answers
+Power works these out itself, without the language model, so they are quick and exact:
+- Sums: "berapa 15 persen dari 240 ribu?", "what is 2 plus 3 times 4?". Times and divided go before plus and minus.
 
 ## Volume and screen
 "Volume 50", "atur suaranya ke 30 persen" or "set the volume to half" sets the volume to that level. "Volume up" and "kecilkan

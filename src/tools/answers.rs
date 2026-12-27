@@ -1,0 +1,218 @@
+//! Sums, answered at once and exactly: a small model is often wrong about them. Only when every word of the request belongs
+//! to one; anything else is the model's.
+
+use crate::lang;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Part {
+    Number(f64),
+    Sign(char),
+}
+
+/// "2,5" and "1.500" as Indonesians write them, "2.5" and "1,500" as English does.
+fn number(word: &str, indonesian: bool) -> Option<f64> {
+    if !word.starts_with(|c: char| c.is_ascii_digit()) {
+        const WORDS: [(&str, &str); 13] = [
+            ("nol", "zero"),
+            ("satu", "one"),
+            ("dua", "two"),
+            ("tiga", "three"),
+            ("empat", "four"),
+            ("lima", "five"),
+            ("enam", "six"),
+            ("tujuh", "seven"),
+            ("delapan", "eight"),
+            ("sembilan", "nine"),
+            ("sepuluh", "ten"),
+            ("sebelas", "eleven"),
+            ("duabelas", "twelve"),
+        ];
+        return WORDS.iter().position(|w| w.0 == word || w.1 == word).map(|n| n as f64);
+    }
+    let (thousands, decimal) = if indonesian { ('.', ',') } else { (',', '.') };
+    let grouped = |sign: char| word.split(sign).skip(1).all(|part| part.len() >= 3 && part[..3].bytes().all(|b| b.is_ascii_digit()));
+    // "2.5" in an Indonesian sentence can only be a decimal.
+    let decimal = if word.contains(thousands) && !grouped(thousands) { thousands } else { decimal };
+    word.chars()
+        .filter(|&c| c == decimal || !matches!(c, '.' | ','))
+        .map(|c| if c == decimal { '.' } else { c })
+        .collect::<String>()
+        .parse()
+        .ok()
+}
+
+fn parts(request: &str, indonesian: bool) -> Option<Vec<Part>> {
+    let mut text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("'s", " is");
+    for (said, sign) in [
+        ("divided by", "/"),
+        ("multiplied by", "*"),
+        ("dibagi dengan", "/"),
+        ("dikali dengan", "*"),
+        ("sama dengan berapa", " "),
+        ("persen dari", "% * "),
+        ("% dari", "% * "),
+        ("percent of", "% * "),
+        ("% of", "% * "),
+        ("+", " + "),
+        ("×", " * "),
+        ("÷", " / "),
+        ("*", " * "),
+        ("/", " / "),
+        ("%", " % "),
+        ("=", " "),
+        ("(", " ( "),
+        (")", " ) "),
+    ] {
+        text = text.replace(said, sign);
+    }
+    let mut found = Vec::new();
+    for word in text.split_whitespace().map(|w| w.trim_end_matches(',')) {
+        let sign = match word {
+            "kali" | "dikali" | "dikalikan" | "times" | "x" | "*" => '*',
+            "bagi" | "dibagi" | "per" | "over" | "/" => '/',
+            "tambah" | "ditambah" | "plus" | "+" => '+',
+            "kurang" | "dikurangi" | "dikurang" | "minus" | "-" => '-',
+            "pangkat" | "^" => '^',
+            "persen" | "percent" | "%" => '%',
+            "(" | ")" => return None,
+            "berapa" | "hitung" | "hitungkan" | "itu" | "hasil" | "hasilnya" | "dari" | "what" | "is" | "calculate" | "how" | "much"
+            | "tolong" | "coba" | "please" | "power" | "equals" | "sekarang" => continue,
+            "ribu" | "thousand" | "juta" | "million" | "miliar" | "milyar" | "billion" => {
+                let Some(Part::Number(last)) = found.last_mut() else { return None };
+                *last *= match word {
+                    "ribu" | "thousand" => 1e3,
+                    "juta" | "million" => 1e6,
+                    _ => 1e9,
+                };
+                continue;
+            }
+            // A minus written against its number: "10 -3".
+            _ => match word.strip_prefix('-').and_then(|rest| number(rest, indonesian)) {
+                Some(n) => {
+                    found.push(Part::Sign('-'));
+                    found.push(Part::Number(n));
+                    continue;
+                }
+                None => {
+                    found.push(Part::Number(number(word, indonesian)?));
+                    continue;
+                }
+            },
+        };
+        found.push(Part::Sign(sign));
+    }
+    Some(found)
+}
+
+/// Powers first, then times and divided, then plus and minus. "200 minus 10%" takes a tenth of the 200 off, as it is meant.
+fn work_out(parts: &[Part]) -> Option<f64> {
+    let mut numbers = Vec::new();
+    let mut signs = Vec::new();
+    let mut percent = Vec::new();
+    for part in parts {
+        match *part {
+            Part::Number(n) if numbers.len() == signs.len() => {
+                numbers.push(n);
+                percent.push(false);
+            }
+            Part::Sign('%') if numbers.len() == signs.len() + 1 => *percent.last_mut()? = true,
+            Part::Sign(sign) if numbers.len() == signs.len() + 1 => signs.push(sign),
+            _ => return None,
+        }
+    }
+    if signs.is_empty() || numbers.len() != signs.len() + 1 {
+        return None;
+    }
+    if let ([whole, part], [sign @ ('+' | '-')], [false, true]) = (&numbers[..], &signs[..], &percent[..]) {
+        return Some(whole * (1.0 + if *sign == '+' { *part } else { -part } / 100.0));
+    }
+    for (n, part) in numbers.iter_mut().zip(&percent) {
+        *n /= if *part { 100.0 } else { 1.0 };
+    }
+    for of_equal_rank in ["^", "*/", "+-"] {
+        let mut at = 0;
+        while at < signs.len() {
+            if of_equal_rank.contains(signs[at]) {
+                let (a, b) = (numbers[at], numbers.remove(at + 1));
+                numbers[at] = match signs.remove(at) {
+                    '^' => a.powf(b),
+                    '*' => a * b,
+                    '/' => a / b,
+                    '+' => a + b,
+                    _ => a - b,
+                };
+            } else {
+                at += 1;
+            }
+        }
+    }
+    numbers.pop()
+}
+
+/// With separators as the language writes them, and no more than four decimals.
+pub fn written(n: f64, indonesian: bool) -> String {
+    let text = format!("{:.4}", n.abs());
+    let (whole, rest) = text.split_once('.').unwrap_or((&text, ""));
+    let mut grouped = String::new();
+    for (i, digit) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i).is_multiple_of(3) {
+            grouped.push(if indonesian { '.' } else { ',' });
+        }
+        grouped.push(digit);
+    }
+    let rest = rest.trim_end_matches('0');
+    if !rest.is_empty() {
+        grouped.push(if indonesian { ',' } else { '.' });
+        grouped.push_str(rest);
+    }
+    format!("{}{grouped}", if n < 0.0 && grouped != "0" { "-" } else { "" })
+}
+
+pub fn sum(request: &str) -> Option<String> {
+    let indonesian = lang::indonesian();
+    let answer = work_out(&parts(request, indonesian)?)?;
+    Some(if !answer.is_finite() {
+        lang::pick("That has no answer, sir.", "Itu tidak ada hasilnya, Tuan.").into()
+    } else if indonesian {
+        format!("Hasilnya {}, Tuan.", written(answer, true))
+    } else {
+        format!("That is {}, sir.", written(answer, false))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sums_are_worked_out() {
+        let answer =
+            |request: &str, indonesian: bool| parts(request, indonesian).and_then(|p| work_out(&p)).map(|n| written(n, indonesian));
+        for (request, indonesian, wanted) in [
+            ("Berapa 25 kali 4?", true, "100"),
+            ("Berapa 15 persen dari 240 ribu?", true, "36.000"),
+            ("Hitung 2,5 juta dibagi 12", true, "208.333,3333"),
+            ("1.500 tambah 2.5", true, "1.502,5"),
+            ("dua tambah dua berapa", true, "4"),
+            ("What's 12.5% of 1,200?", false, "150"),
+            ("What is 2 plus 3 times 4", false, "14"),
+            ("200 minus 10%", false, "180"),
+            ("10 - 4 - 3", false, "3"),
+            ("5-8", false, ""),
+        ] {
+            assert_eq!(answer(request, indonesian).unwrap_or_default(), wanted, "{request}");
+        }
+        for not in [
+            "Berapa harga emas hari ini?",
+            "What is 25?",
+            "Jam 7 kurang 10 bangunkan saya",
+            "Volume 50",
+            "Play 2 times",
+            "plus minus",
+            "10 per",
+        ] {
+            assert_eq!(answer(not, false), None, "{not}");
+        }
+        assert_eq!(written(f64::from(-1234567) / 1000.0, false), "-1,234.567");
+    }
+}

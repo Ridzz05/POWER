@@ -1,5 +1,6 @@
 //! What Power can do on this PC when the model, or the owner, asks for it.
 
+mod answers;
 mod apps;
 mod command;
 mod device;
@@ -139,6 +140,11 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         _ => Err(format!("unknown tool {name}")),
     };
     result.unwrap_or_else(|e| format!("Failed: {e}"))
+}
+
+/// What can be answered exactly without the model.
+pub fn answer(request: &str) -> Option<String> {
+    answers::sum(request)
 }
 
 /// Whether the weather can be told without asking for a city.

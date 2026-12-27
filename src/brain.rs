@@ -100,6 +100,7 @@ impl Brain {
         let known = briefing::wanted(text)
             .then(briefing::today)
             .or_else(|| tools::browser_asked(text))
+            .or_else(|| tools::answer(text))
             .or_else(|| Some(self.tool("weather", &tools::weather_wanted(text)?, true, host)))
             .or_else(|| {
                 let wish = lists::wanted(text)?;
