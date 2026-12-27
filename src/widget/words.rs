@@ -19,9 +19,11 @@ struct Words {
     reply_at: Option<Instant>,
     /// Seconds of the reply played, and of all of it once all of it is made.
     played: Option<(f32, Option<f32>)>,
+    /// The phone has not been given the reply yet: it gets it with the first sound.
+    unsent: bool,
 }
 
-static WORDS: Mutex<Words> = Mutex::new(Words { you: String::new(), reply: String::new(), you_at: None, reply_at: None, played: None });
+static WORDS: Mutex<Words> = Mutex::new(Words { you: String::new(), reply: String::new(), you_at: None, reply_at: None, played: None, unsent: false });
 
 /// The owner's words; they start a new exchange.
 pub fn heard(text: &str) {
@@ -33,11 +35,19 @@ pub fn heard(text: &str) {
 
 /// Power is about to say this.
 pub fn saying(text: &str) {
-    phone::said(text);
     let mut words = WORDS.lock().unwrap();
     // On one paragraph: an empty line would take the room of a line of words.
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     (words.reply, words.reply_at, words.played) = (text, Some(Instant::now()), None);
+    words.unsent = true;
+}
+
+/// The voice can be heard now. The phone times its words from when they arrive, so they are sent only here.
+pub fn sounding() {
+    let mut words = WORDS.lock().unwrap();
+    if std::mem::take(&mut words.unsent) {
+        phone::said(&words.reply);
+    }
 }
 
 /// From the speaker, as it plays.
@@ -47,6 +57,7 @@ pub fn progress(played: f32, total: Option<f32>) {
 
 /// The voice is done, or was cut off: what was reached stays, and nothing more appears.
 pub fn said(cut: bool) {
+    sounding(); // no voice could be made: the words are still shown
     let mut words = WORDS.lock().unwrap();
     if cut {
         words.reply = reached(&words.reply, budget(&words)).concat().trim_end().to_string();

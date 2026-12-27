@@ -62,6 +62,7 @@ pub fn play(stop: &mut impl FnMut() -> bool, rate: f64, fill: impl FnOnce(Arc<Sh
             let clip = clip.lock().unwrap();
             if waiting && clip.started {
                 waiting = false;
+                widget::sounding();
                 log!("voice: first sound within {:.1} s", asked.elapsed().as_secs_f32());
             }
             if clip.done && clip.samples.is_empty() {
@@ -98,6 +99,7 @@ fn on_phone(stop: &mut impl FnMut() -> bool, rate: f64, clip: &SharedClip, asked
                 if taken == 0 {
                     log!("voice: first sound sent to the phone after {:.1} s", asked.elapsed().as_secs_f32());
                 }
+                widget::sounding();
                 phone::voice(&chunk, rate as u32);
                 widget::sound(&chunk);
                 taken += count;

@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: the phone's caption starts with the voice
+The reply's text went to the phone before the voice was made (0.8-1.7 s earlier in Indonesian). It is sent with the
+first sound now (`widget::sounding`). The phone still reveals words at a fixed 15 characters a second.
+
 ## 2026-12-27, Ridzz05's agent: "Peter, stop" during a task, fewer mishearings
 "Stop" / "berhenti" said while a task runs ends it before the next tool call (`Host::stopped`). Whisper gets the names
 as its prompt (`WORDS`); keep whole commands out of it. "Bay bus", "Vipass" and the like count as "bypass".

@@ -115,6 +115,7 @@ impl Voice {
             eprintln!("voice: {e}");
             return false;
         }
+        widget::sounding();
         thread::sleep(Duration::from_millis(300));
         let mut cut = false;
         while !cut && tts.is_speaking().unwrap_or(false) {
