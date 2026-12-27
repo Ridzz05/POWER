@@ -31,6 +31,7 @@ Kept up to date with every commit of this series.
 - Rupiah and dollars instead of IDR and USD.
 - "Geser jendela ke kiri", "snap the window to the right" (`arrange`).
 - "Ambil screenshot": Windows keeps it in Pictures\Screenshots, as with its own shortcut.
+- Battery, free space and what is open ("baterai tinggal berapa?", "aplikasi apa saja yang terbuka?"), without the model.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

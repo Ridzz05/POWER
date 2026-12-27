@@ -54,9 +54,133 @@ pub fn set_brightness(percent: Option<u32>, step: i32) -> Result<String, String>
     }
 }
 
+/// A question about the PC that has one exact answer: its battery, its free space, or what is open. Whole requests only.
+pub fn asked(request: &str) -> Option<String> {
+    let text = request.to_lowercase().replace(['.', '?', '!', ','], " ").replace("what's", "what is");
+    let idle = [
+        "power", "tolong", "coba", "sekarang", "now", "please", "my", "the", "saya", "ini", "itu", "currently", "right", "sih", "ya",
+        "laptop", "laptopku", "pc", "komputer", "on", "di",
+    ];
+    let words: Vec<&str> = text.split_whitespace().filter(|w| !idle.contains(w)).collect();
+    match words.join(" ").as_str() {
+        "berapa baterai"
+        | "berapa persen baterai"
+        | "baterai berapa"
+        | "baterai berapa persen"
+        | "berapa sisa baterai"
+        | "sisa baterai"
+        | "sisa baterai berapa"
+        | "baterainya berapa"
+        | "baterainya berapa persen"
+        | "baterai tinggal berapa"
+        | "baterai tinggal berapa persen"
+        | "cek baterai"
+        | "what is battery level"
+        | "battery level"
+        | "how much battery is left"
+        | "how much battery do i have"
+        | "how much battery do i have left"
+        | "what is battery percentage"
+        | "check battery" => Some(battery()),
+        "berapa sisa penyimpanan"
+        | "sisa penyimpanan"
+        | "sisa penyimpanan berapa"
+        | "sisa memori penyimpanan"
+        | "berapa sisa ruang disk"
+        | "berapa sisa hardisk"
+        | "sisa hardisk berapa"
+        | "berapa sisa ssd"
+        | "cek penyimpanan"
+        | "how much space is left"
+        | "how much disk space is left"
+        | "how much storage is left"
+        | "how much storage do i have left"
+        | "how much disk space do i have"
+        | "how much free space do i have"
+        | "disk space"
+        | "check storage" => Some(space()),
+        "apa saja yang terbuka"
+        | "aplikasi apa saja yang terbuka"
+        | "jendela apa saja yang terbuka"
+        | "aplikasi apa yang terbuka"
+        | "aplikasi apa yang sedang terbuka"
+        | "aplikasi apa saja yang sedang terbuka"
+        | "jendela apa yang terbuka"
+        | "what is open"
+        | "what apps are open"
+        | "what windows are open"
+        | "which windows are open"
+        | "which apps are open" => Some(open_windows()),
+        _ => None,
+    }
+}
+
+fn battery() -> String {
+    match (crate::reminders::battery(), lang::indonesian()) {
+        (Some((percent, true)), true) => format!("Baterainya {percent}% dan sedang diisi, Tuan."),
+        (Some((percent, false)), true) => format!("Baterainya {percent}% dan tidak sedang diisi, Tuan."),
+        (Some((percent, true)), false) => format!("The battery is at {percent}%, sir, and plugged in."),
+        (Some((percent, false)), false) => format!("The battery is at {percent}%, sir, and not plugged in."),
+        (None, _) => lang::pick("This PC has no battery, sir.", "PC ini tidak memakai baterai, Tuan.").into(),
+    }
+}
+
+fn space() -> String {
+    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else {
+        return lang::pick("I cannot read the drives, sir.", "Drive-nya tidak bisa saya baca, Tuan.").into();
+    };
+    let id = lang::indonesian();
+    let each = disks.iter().filter(|d| !d.is_removable()).map(|disk| {
+        let gb = |bytes: u64| super::answers::written((bytes as f64 / 1024f64.powi(3)).round(), id);
+        let (name, free, all) =
+            (disk.mount_point().display().to_string().replace([':', '\\'], ""), gb(disk.available_space()), gb(disk.total_space()));
+        if id {
+            format!("drive {name} sisa {free} dari {all} GB")
+        } else {
+            format!("drive {name} has {free} of {all} GB free")
+        }
+    });
+    let each = each.collect::<Vec<_>>().join(", ");
+    if each.is_empty() {
+        return lang::pick("I cannot read the drives, sir.", "Drive-nya tidak bisa saya baca, Tuan.").into();
+    }
+    format!("{}{}{}", each[..1].to_uppercase(), &each[1..], lang::pick(", sir.", ", Tuan."))
+}
+
+fn open_windows() -> String {
+    // The last part of a title names the app: "Inbox - Gmail - Google Chrome".
+    let mut names: Vec<String> = Vec::new();
+    for title in crate::screen::windows() {
+        let name = title.rsplit(['-', '\u{2013}', '\u{2014}', '|']).next().unwrap_or(&title).trim().to_string();
+        if !name.is_empty() && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    match (names.is_empty(), lang::indonesian()) {
+        (true, _) => lang::pick("Nothing is open, sir.", "Tidak ada yang terbuka, Tuan.").into(),
+        (_, true) => format!("Yang terbuka: {}.", names.join(", ")),
+        (_, false) => format!("Open now: {}.", names.join(", ")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_whole_questions_about_the_pc_are_answered() {
+        for said in [
+            "Baterai laptop tinggal berapa persen?",
+            "How much battery is left?",
+            "Berapa sisa penyimpanan laptop saya?",
+            "What windows are open?",
+        ] {
+            assert!(asked(said).is_some_and(|answer| answer.len() > 10), "{said}");
+        }
+        for said in ["Baterai HP yang bagus apa?", "Berapa harga baterai laptop?", "Toko apa saja yang terbuka hari ini?"] {
+            assert_eq!(asked(said), None, "{said}");
+        }
+    }
 
     #[test]
     #[ignore = "changes the volume for a moment"]

@@ -62,6 +62,7 @@ Power works these out itself, without the language model, so they are quick and 
 - Units: "5 mil berapa kilometer?", "how many cups are in 2 liters?", "100 fahrenheit ke celsius".
 - Money: "100 dolar berapa rupiah?", at the European Central Bank's reference rate of the last working day, from
   [Frankfurter](https://frankfurter.dev). Only the two currencies are sent.
+- This PC: "baterai tinggal berapa?", "how much disk space is left?", "aplikasi apa saja yang terbuka?".
 
 ## Volume and screen
 "Volume 50", "atur suaranya ke 30 persen" or "set the volume to half" sets the volume to that level. "Volume up" and "kecilkan
