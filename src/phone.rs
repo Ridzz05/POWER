@@ -39,6 +39,7 @@ const FLUSH: u8 = 3;
 const HEARD: u8 = 4;
 const SAID: u8 = 5;
 const STATE: u8 = 6;
+const TINT: u8 = 7; // [red, green, blue]
 
 const LONGEST: usize = 64 * 1024;
 /// A phone that says nothing for this long is gone; it pings every 3 s.
@@ -223,6 +224,7 @@ fn talk(mut stream: Stream) {
     *OUT.lock().unwrap() = Some(send);
     SPEAKING_THERE.store(false, Ordering::Relaxed);
     log!("phone connected");
+    tint(crate::widget::orb_colour()); // the app wears the same colour
     let why = exchange(&mut stream, &out, me);
     // A newer phone has taken over the globals; leave them to it.
     if NEWEST.load(Ordering::SeqCst) == me {
@@ -361,6 +363,10 @@ pub fn said(text: &str) {
     send(SAID, text.as_bytes());
 }
 
+pub fn tint(colour: [u8; 3]) {
+    send(TINT, &colour);
+}
+
 pub fn state(state: u8) {
     send(STATE, &[state]);
 }
@@ -408,6 +414,7 @@ mod tests {
 
         let mut phone = client(port, &pairing.cert, &pairing.token);
         assert_eq!(read(&mut phone).unwrap().0, OK);
+        assert_eq!(read(&mut phone).unwrap().0, TINT);
         phone.write_all(&frame(MIC, &[1])).unwrap();
         phone.write_all(&frame(AUDIO, &16_384i16.to_le_bytes())).unwrap();
         phone.write_all(&frame(SPEAKER, &[1])).unwrap();

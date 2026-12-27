@@ -17,7 +17,7 @@ use self::{
     checks::{asks_about_screen, asks_for_reminder, has_more, needed, promises_reminder},
     client::Client,
 };
-use crate::{config::Config, lang, log, reminders, tools};
+use crate::{config::Config, lang, log, reminders, screen, tools};
 
 const HISTORY_LIMIT: usize = 30;
 const MAX_ROUNDS: usize = 12;
@@ -112,7 +112,8 @@ impl Brain {
         let started = Instant::now();
         let key = if name == "press_key" { args["key"].as_str().unwrap_or_default().trim() } else { "" };
         // Enter may send a message or submit a form. In the address bar it only opens a page.
-        let submits = key == "enter" && !asked && !self.address_bar;
+        // In a search box Enter only looks something up. Not asked of the real screen in tests.
+        let submits = key == "enter" && !asked && !self.address_bar && (cfg!(test) || !screen::in_search_box());
         let result = match name {
             _ if submits && !host.confirm(&enter_question(&self.typed)) => Err(tools::refused()),
             "look" => sight::look(&self.client, args["question"].as_str().unwrap_or_default()),

@@ -103,42 +103,34 @@ pub fn strip_echo(text: &str, saying: &str) -> String {
 /// Said to send Power to sleep until the wake phrase. Nothing said aloud ends the program: with
 /// nobody listening there would be no way to call it back.
 pub fn is_farewell(request: &str) -> bool {
-    let mut all = words(request);
-    all.pop_if(|w| is_name(w));
-    if all.first().is_some_and(|w| is_name(w)) {
-        all.remove(0);
-    }
-    matches!(
-        all.join(" ").as_str(),
-        "再见"
-            | "拜拜"
-            | "晚安"
-            | "睡觉"
-            | "去睡觉"
-            | "睡觉吧"
-            | "goodbye"
-            | "good bye"
-            | "bye"
-            | "bye bye"
-            | "go to sleep"
-            | "sleep"
-            | "go away"
-            | "turn off"
-            | "shut down"
-            | "shut yourself down"
-            | "turn yourself off"
-            | "selamat tinggal"
-            | "sampai jumpa"
-            | "sampai nanti"
-            | "dadah"
-            | "tidur"
-            | "tidurlah"
-            | "tidur dulu"
-            | "istirahat"
-            | "istirahatlah"
-            | "istirahat dulu"
-            | "matikan dirimu"
-    )
+    let all = words(request);
+    // "you", "yourself" and Power's name say who is meant; politeness says nothing.
+    let meant = all.iter().any(|w| is_name(w) || matches!(w.as_str(), "yourself" | "self"));
+    let rest = all
+        .iter()
+        .map(String::as_str)
+        .filter(|w| !is_name(w))
+        .filter(|w| {
+            !matches!(
+                *w,
+                "yourself" | "self" | "you" | "can" | "could" | "just" | "please" | "now" | "ok" | "okay" | "hey" | "sir" | "then" | "dong"
+                    | "ya" | "saja" | "aja" | "sekarang"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    // A bare "off" is room talk; with the name it is meant for Power, and "of" is how it is often heard.
+    (meant && matches!(rest.as_str(), "off" | "of" | "turn it off" | "shut up and sleep" | "mati" | "matikan" | "shutdown"))
+        || matches!(
+            rest.as_str(),
+            "再见" | "拜拜" | "晚安" | "睡觉" | "去睡觉" | "睡觉吧"
+                | "goodbye" | "good bye" | "bye" | "bye bye"
+                | "go to sleep" | "sleep" | "go away"
+                | "turn off" | "turn it off yourself" | "switch off" | "shut down" | "shut down off" | "power off" | "go off"
+                | "selamat tinggal" | "sampai jumpa" | "sampai nanti" | "dadah"
+                | "tidur" | "tidurlah" | "tidur dulu" | "istirahat" | "istirahatlah" | "istirahat dulu"
+                | "matikan dirimu" | "matikan diri" | "nonaktif"
+        )
 }
 
 pub fn is_only_stop(request: &str) -> bool {
@@ -215,6 +207,16 @@ pub fn is_noise(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn off_in_any_form_sends_it_to_sleep_but_not_the_lights() {
+        for said in ["Just turn off yourself, Peter.", "Peter, off.", "Hey Peter of", "turn off", "you can switch off now", "Power off."] {
+            assert!(is_farewell(said), "{said}");
+        }
+        for said in ["turn off the lights", "turn off the volume", "off", "shut down the computer", "Peter, turn off the music"] {
+            assert!(!is_farewell(said), "{said}");
+        }
+    }
 
     #[test]
     fn wake_phrase_is_required() {

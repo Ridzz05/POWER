@@ -33,6 +33,7 @@ object Screen {
     var state = 0 // idle, listening, thinking, speaking
     var heard = ""
     var said = ""
+    var tint = Prefs.RED
 
     @Volatile var level = 0f
     var changed: (() -> Unit)? = null
@@ -145,6 +146,12 @@ class LinkService : Service() {
                     Link.FLUSH -> voice.flush()
                     Link.HEARD -> String(frame.body).let { text -> Screen.update { heard = text; said = "" } }
                     Link.SAID -> String(frame.body).let { text -> Screen.update { said = text } }
+                    Link.TINT -> if (frame.body.size == 3) {
+                        val (r, g, b) = frame.body.map { it.toInt() and 0xff }
+                        val colour = android.graphics.Color.rgb(r, g, b)
+                        Prefs.tint(this, colour)
+                        Screen.update { tint = colour }
+                    }
                     Link.STATE -> frame.body.firstOrNull()?.toInt()?.let { new -> Screen.update { state = new } }
                 }
             }
@@ -275,5 +282,8 @@ object Prefs {
     fun code(context: Context, value: String) = all(context).edit().putString("code", value).apply()
     fun mic(context: Context) = all(context).getBoolean("mic", true)
     fun speaker(context: Context) = all(context).getBoolean("speaker", true)
+    val RED = android.graphics.Color.rgb(255, 59, 48)
+    fun tint(context: Context) = all(context).getInt("tint", RED)
+    fun tint(context: Context, colour: Int) = all(context).edit().putInt("tint", colour).apply()
     fun set(context: Context, name: String, on: Boolean) = all(context).edit().putBoolean(name, on).apply()
 }

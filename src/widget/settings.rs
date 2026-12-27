@@ -67,6 +67,7 @@ pub fn restore() {
 
 fn keep(look: Look) {
     *LOOK.lock().unwrap() = look;
+    crate::phone::tint(super::orb_colour());
     if let Err(e) = std::fs::write(config::root().join("settings.json"), format!("{:#}\n", look.json())) {
         log!("error: settings not saved: {e}");
     }

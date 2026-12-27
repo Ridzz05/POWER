@@ -2,6 +2,7 @@
 //! Small in the corner while idle; it opens up, with captions, while Power is busy.
 
 mod captions;
+mod cursor;
 mod hologram;
 mod settings;
 mod words;
@@ -110,6 +111,13 @@ pub fn unseen<T>(work: impl FnOnce() -> T) -> T {
     let result = work();
     unsafe { SetWindowDisplayAffinity(hwnd, WDA_NONE) };
     result
+}
+
+pub use cursor::point as pointer;
+
+/// The colour Power wears, as red, green and blue.
+pub fn orb_colour() -> [u8; 3] {
+    accent(hologram::TINTS[settings::look().tint].1).map(|c| (c * 255.0) as u8)
 }
 
 /// Show the hologram open for a moment, awake or not, to judge its size.

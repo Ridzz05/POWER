@@ -4,29 +4,110 @@
 use std::{sync::mpsc, thread, time::Duration};
 
 use windows::Win32::{
-    Foundation::HWND,
+    Foundation::{HWND, POINT},
     System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED},
     UI::Accessibility::*,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
+use crate::widget;
+
 /// A window too big to list in this time is left to the vision model.
 const PATIENCE: Duration = Duration::from_millis(900);
 
-/// The centre, in pixels, of the one control in the front window whose label is exactly what `target` names.
-/// None when there is none or more than one: a wrong click is worse than a slower one.
-pub fn find(target: &str) -> Option<(i32, i32)> {
+/// Press the one control in the front window whose label is exactly what `target` names, without the mouse where
+/// the control allows it. False when there is none or more than one: a wrong click is worse than a slower one.
+pub fn press(target: &str) -> Result<bool, String> {
     let wanted = label(target);
     // The title bar's own buttons close and hide the whole window; "close" may well mean something inside it.
     if wanted.is_empty() || ["close", "minimize", "maximize", "restore", "tutup"].contains(&wanted.as_str()) {
-        return None;
+        return Ok(false);
     }
-    let (send, receive) = mpsc::channel();
-    // Its own thread: an app that does not answer must not hold Power up.
-    thread::spawn(move || {
-        let _ = send.send(search(&wanted).unwrap_or_default());
+    act(move |automation| {
+        let found = search(automation, &wanted).unwrap_or_default();
+        let at = only(found.iter().map(|f| f.0).collect())?;
+        Some((at, found.into_iter().next().map(|f| f.1)))
+    })
+}
+
+/// Press what is at a pixel the vision model chose, without the mouse where that control allows it.
+pub fn press_at(x: i32, y: i32) -> Result<(), String> {
+    let pressed = act(move |automation| {
+        let element = unsafe { automation.ElementFromPoint(POINT { x, y }) }.ok();
+        Some(((x, y), element))
+    })?;
+    if pressed {
+        Ok(())
+    } else {
+        super::click_at(x, y)
+    }
+}
+
+/// Find on a thread of its own, since an app that does not answer must not hold Power up, show the pointer, then
+/// press. Nothing is pressed unless this side is still waiting and says so.
+fn act(
+    find: impl FnOnce(&IUIAutomation) -> Option<((i32, i32), Option<IUIAutomationElement>)> + Send + 'static,
+) -> Result<bool, String> {
+    let (found, finding) = mpsc::channel();
+    let (go, asked) = mpsc::channel::<()>();
+    let (done, pressing) = mpsc::channel();
+    thread::spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let Ok(automation) = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) else { return };
+        let Some((at, element)) = find(&automation) else { return };
+        if found.send(at).is_ok() && asked.recv().is_ok() {
+            let _ = done.send(element.is_some_and(|e| invoke(&e).is_some()));
+        }
     });
-    only(receive.recv_timeout(PATIENCE).ok()?)
+    let Ok((x, y)) = finding.recv_timeout(PATIENCE) else { return Ok(false) };
+    widget::pointer(x, y);
+    let _ = go.send(());
+    // No answer in time means the press opened a window that holds the call up: it was pressed.
+    if pressing.recv_timeout(PATIENCE).unwrap_or(true) {
+        return Ok(true);
+    }
+    super::click_at(x, y)?;
+    Ok(true)
+}
+
+/// Buttons, links, menu entries, tabs and check boxes can be pressed by the app itself.
+fn invoke(element: &IUIAutomationElement) -> Option<()> {
+    unsafe {
+        let kind = element.CurrentControlType().ok()?;
+        if [UIA_ButtonControlTypeId, UIA_HyperlinkControlTypeId, UIA_MenuItemControlTypeId, UIA_SplitButtonControlTypeId].contains(&kind)
+        {
+            element.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).ok()?.Invoke().ok()
+        } else if [UIA_TabItemControlTypeId, UIA_RadioButtonControlTypeId].contains(&kind) {
+            element.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId).ok()?.Select().ok()
+        } else if kind == UIA_CheckBoxControlTypeId {
+            element.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId).ok()?.Toggle().ok()
+        } else {
+            None
+        }
+    }
+}
+
+/// Is the focus in a box for searching? Enter there looks something up; it sends nothing to anyone.
+pub fn in_search_box() -> bool {
+    let (send, receive) = mpsc::channel();
+    thread::spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let focused = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER)
+            .and_then(|a| a.GetFocusedElement())
+            .and_then(|e| Ok((e.CurrentControlType()?, e.CurrentName()?.to_string())));
+        let _ = send.send(focused.is_ok_and(|(kind, name)| {
+            [UIA_EditControlTypeId, UIA_ComboBoxControlTypeId].contains(&kind) && names_a_search(&name)
+        }));
+    });
+    receive.recv_timeout(PATIENCE).unwrap_or(false)
+}
+
+fn names_a_search(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).collect();
+    ["search", "cari", "telusuri", "penelusuran"].iter().any(|w| words.contains(w))
+        // A box that also takes messages is not only for searching.
+        && !["message", "chat", "ask", "pesan", "tanya"].iter().any(|w| words.contains(w))
 }
 
 /// What is left of a description once the words about its kind are gone: "the Send button" is "send".
@@ -50,11 +131,9 @@ fn only(found: Vec<(i32, i32)>) -> Option<(i32, i32)> {
     found.iter().all(|p| (p.0 - first.0).abs() <= 8 && (p.1 - first.1).abs() <= 8).then_some(first)
 }
 
-fn search(wanted: &str) -> windows::core::Result<Vec<(i32, i32)>> {
+fn search(automation: &IUIAutomation, wanted: &str) -> windows::core::Result<Vec<((i32, i32), IUIAutomationElement)>> {
     let mut found = Vec::new();
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
         let window = automation.ElementFromHandle(HWND(GetForegroundWindow()))?;
         let cache = automation.CreateCacheRequest()?;
         for property in [UIA_NamePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsOffscreenPropertyId, UIA_ControlTypePropertyId] {
@@ -75,7 +154,7 @@ fn search(wanted: &str) -> windows::core::Result<Vec<(i32, i32)>> {
             }
             let area = element.CachedBoundingRectangle()?;
             if area.right > area.left && area.bottom > area.top {
-                found.push(((area.left + area.right) / 2, (area.top + area.bottom) / 2));
+                found.push((((area.left + area.right) / 2, (area.top + area.bottom) / 2), element));
             }
         }
     }
@@ -94,5 +173,7 @@ mod tests {
         assert_eq!(only(vec![(10, 10), (12, 11)]), Some((10, 10)));
         assert_eq!(only(vec![(10, 10), (300, 10)]), None);
         assert_eq!(only(vec![]), None);
+        assert!(names_a_search("Search") && names_a_search("Cari di YouTube"));
+        assert!(!names_a_search("Message #general") && !names_a_search("Ask or search anything") && !names_a_search("Research notes"));
     }
 }

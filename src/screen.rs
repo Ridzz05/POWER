@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-pub use elements::find;
+pub use elements::{in_search_box, press as press_labelled, press_at};
 
 use crate::lang;
 use base64::Engine;
@@ -148,7 +148,7 @@ pub fn click(x: f64, y: f64) -> Result<(), String> {
             (y / 1000.0 * (GetSystemMetrics(SM_CYSCREEN) - 1) as f64).round() as i32,
         )
     };
-    click_at(px, py)
+    press_at(px, py)
 }
 
 /// Left click at a pixel.

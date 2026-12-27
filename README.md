@@ -109,7 +109,12 @@ reads `.env` from this project folder, so keep the folder in place. After a rebu
 
 - A click on something with its own label ("click Sign in") uses Windows' accessibility tree and needs no vision
   model. Anything else is found on a picture of the screen, as before.
+- Buttons, links, tabs and check boxes found that way are pressed without your mouse: Power's own pointer, in its
+  colour, shows where. Other things are still clicked with the mouse.
 - Power waits while you are using the mouse or keyboard, and gives up after a few seconds.
+- Enter in a search box needs no "yes". Anywhere else Power still asks before it submits.
+- "Off" sends it to sleep in any form that means Power: "turn off", "Peter, off", "switch off now". Say
+  "hey Power" to wake it; `power stop` ends the program.
 - `app-notes.md`, beside `.env`, holds your notes for single apps; only the notes of the app in front are sent.
   A heading is part of the window's title or program name:
 
@@ -123,7 +128,7 @@ reads `.env` from this project folder, so keep the folder in place. After a rebu
 The Android app in `phone/` (Android 10 or later) makes your phone Power's microphone and, if you like, its
 speaker. Everything still runs on the PC.
 
-1. Install `power-phone-0.1.0.apk` from the [releases](../../releases).
+1. Install the APK from the latest [release](../../releases).
 2. On the PC, run `power phone pair`, then `power stop` and `power run`. Allow Power in the Windows firewall.
 3. In the app, scan the code, then talk: "hey Power", as at the desk.
 

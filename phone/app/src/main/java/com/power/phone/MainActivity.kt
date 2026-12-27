@@ -5,86 +5,149 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.Gravity
-import android.widget.Button
+import android.view.View
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 import com.google.zxing.integration.android.IntentIntegrator
 
 class MainActivity : Activity() {
-    private lateinit var status: TextView
+    private val states = listOf("READY", "LISTENING", "THINKING", "SPEAKING")
+    private val pale = Color.rgb(232, 238, 245)
+    private val dim = Color.rgb(130, 138, 150)
+
+    private lateinit var title: TextView
+    private lateinit var chip: TextView
+    private lateinit var word: TextView
     private lateinit var heard: TextView
     private lateinit var said: TextView
-    private lateinit var connect: Button
-    private val states = listOf("Ready", "Listening", "Thinking", "Speaking")
+    private lateinit var pairing: TextView
+    private lateinit var mic: Round
+    private lateinit var link: Round
+    private lateinit var speaker: Round
+    /** The colour the screen is painted in now. */
+    private var painted = 0
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun text(size: Float, colour: Int, spacing: Float = 0f) = TextView(this).apply {
+        textSize = size
+        setTextColor(colour)
+        gravity = Gravity.CENTER
+        letterSpacing = spacing
+    }
+
+    /** A round button with its name under it. */
+    private inner class Round(icon: Int, name: String, size: Int, action: () -> Unit) {
+        val button = ImageView(this@MainActivity).apply {
+            setImageResource(icon)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            val inset = dp(size / 3 - 1)
+            setPadding(inset, inset, inset, inset)
+            isClickable = true
+            isFocusable = true
+            contentDescription = name
+            setOnClickListener { action() }
+        }
+        private val label = text(11f, dim, 0.12f).apply {
+            text = name.uppercase()
+            setPadding(0, dp(8), 0, 0)
+        }
+        val view = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(button, dp(size), dp(size))
+            addView(label)
+        }
+
+        fun paint(tint: Int, on: Boolean) {
+            val circle = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (on) tint and 0x00ffffff or 0x40000000 else Color.rgb(18, 20, 26))
+                setStroke(dp(1), if (on) tint else Color.rgb(52, 56, 66))
+            }
+            button.background = RippleDrawable(ColorStateList.valueOf(tint and 0x00ffffff or 0x55000000), circle, null)
+            button.imageTintList = ColorStateList.valueOf(if (on) Color.WHITE else dim)
+            button.isSelected = on
+        }
+    }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        val dp = resources.displayMetrics.density
-        fun text(size: Float, colour: Int) = TextView(this).apply {
-            textSize = size
-            setTextColor(colour)
+        Screen.tint = Prefs.tint(this)
+        title = text(20f, Screen.tint, 0.9f).apply {
+            text = "POWER"
+            typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL)
+        }
+        chip = text(12f, dim, 0.08f).apply { setPadding(dp(14), dp(5), dp(14), dp(5)) }
+        word = text(12f, dim, 0.5f)
+        heard = text(15f, pale).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.START
+        }
+        said = text(19f, Screen.tint).apply {
+            maxLines = 4
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(10), 0, 0)
+        }
+        mic = Round(R.drawable.ic_mic, "Mic", 60) { toggle("mic", !Prefs.mic(this)) }
+        link = Round(R.drawable.ic_link, "Link", 80) {
+            if (Screen.running) LinkService.send(this, LinkService.STOP) else start()
+        }
+        speaker = Round(R.drawable.ic_speaker, "Speaker", 60) { toggle("speaker", !Prefs.speaker(this)) }
+        pairing = text(13f, dim, 0.1f).apply {
+            text = "PAIR THIS PHONE"
+            minHeight = dp(48)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { choose() }
+        }
+
+        val wide = LinearLayout.LayoutParams.MATCH_PARENT
+        val fit = LinearLayout.LayoutParams.WRAP_CONTENT
+        val captions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(0, (6 * dp).toInt(), 0, 0)
+            minimumHeight = dp(150)
+            addView(heard, wide, fit)
+            addView(said, wide, fit)
         }
-        fun button(label: String, action: () -> Unit) = Button(this).apply {
-            text = label
-            setOnClickListener { action() }
-        }
-        fun switch(label: String, name: String, on: Boolean) = Switch(this).apply {
-            text = label
-            isChecked = on
-            setTextColor(Color.WHITE)
-            minHeight = (48 * dp).toInt()
-            setOnCheckedChangeListener { _, checked ->
-                Prefs.set(context, name, checked)
-                if (Screen.running) LinkService.send(context, LinkService.SWITCH)
+        val buttons = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            for (round in listOf(mic, link, speaker)) {
+                addView(round.view, LinearLayout.LayoutParams(0, fit, 1f))
             }
         }
-
-        val title = text(22f, Color.rgb(255, 59, 48)).apply {
-            text = "P O W E R"
-            typeface = Typeface.MONOSPACE
-        }
-        status = text(14f, Color.LTGRAY)
-        heard = text(16f, Color.rgb(230, 235, 240))
-        said = text(18f, Color.rgb(255, 120, 110))
-        connect = button("Connect") { if (Screen.running) LinkService.send(this, LinkService.STOP) else start() }
-
-        val page = LinearLayout(this).apply {
+        setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((24 * dp).toInt(), (24 * dp).toInt(), (24 * dp).toInt(), (24 * dp).toInt())
-            val wide = LinearLayout.LayoutParams.MATCH_PARENT
-            addView(title)
-            addView(OrbView(context).apply { contentDescription = "Power's orb" }, wide, (260 * dp).toInt())
-            addView(status)
-            addView(heard)
-            addView(said)
-            addView(switch("Use this phone's microphone", "mic", Prefs.mic(context)), wide, LinearLayout.LayoutParams.WRAP_CONTENT)
-            addView(switch("Play Power's voice on this phone", "speaker", Prefs.speaker(context)), wide, LinearLayout.LayoutParams.WRAP_CONTENT)
-            addView(connect)
-            addView(button("Scan pairing code") {
-                IntentIntegrator(this@MainActivity).setOrientationLocked(false).setBeepEnabled(false)
-                    .setPrompt("Scan the code from: power phone pair").initiateScan()
-            })
-            addView(button("Paste pairing code") { paste() })
-        }
-        setContentView(ScrollView(this).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
             fitsSystemWindows = true
-            addView(page)
+            setBackgroundColor(Color.BLACK)
+            setPadding(dp(24), dp(16), dp(24), dp(8))
+            addView(title, wide, fit)
+            addView(chip, LinearLayout.LayoutParams(fit, fit).apply { topMargin = dp(10) })
+            addView(OrbView(context).apply { contentDescription = "Power's hologram" }, LinearLayout.LayoutParams(wide, 0, 1f))
+            addView(word, wide, fit)
+            addView(captions, wide, fit)
+            addView(buttons, LinearLayout.LayoutParams(wide, fit).apply { topMargin = dp(8) })
+            addView(pairing, wide, fit)
         })
     }
 
     override fun onResume() {
         super.onResume()
         Screen.changed = ::show
+        painted = 0
         show()
     }
 
@@ -93,15 +156,60 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    private fun toggle(name: String, on: Boolean) {
+        Prefs.set(this, name, on)
+        if (Screen.running) LinkService.send(this, LinkService.SWITCH)
+        painted = 0
+        show()
+    }
+
     private fun show() {
-        status.text = when {
-            Screen.connected -> "${states.getOrElse(Screen.state) { "Ready" }} · say \"hey Power\""
-            Prefs.code(this).isEmpty() -> "On your PC run: power phone pair"
-            else -> Screen.status
+        val tint = Screen.tint
+        // The buttons are only redrawn when something about them changed, not for every word heard.
+        val look = tint * 31 + (if (Screen.running) 1 else 0) + (if (Screen.connected) 2 else 0)
+        if (look != painted) {
+            painted = look
+            title.setTextColor(tint)
+            said.setTextColor(tint)
+            chip.background = GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), if (Screen.connected) tint else Color.rgb(52, 56, 66))
+            }
+            mic.paint(tint, Prefs.mic(this))
+            link.paint(tint, Screen.running)
+            speaker.paint(tint, Prefs.speaker(this))
         }
+        val paired = Prefs.code(this).isNotEmpty()
+        chip.text = when {
+            Screen.connected -> "●  CONNECTED"
+            Screen.running -> Screen.status
+            paired -> "○  NOT CONNECTED"
+            else -> "On your PC: power phone pair"
+        }
+        chip.setTextColor(if (Screen.connected) tint else dim)
+        word.text = if (Screen.connected) states.getOrElse(Screen.state) { "READY" } else ""
         heard.text = Screen.heard
-        said.text = Screen.said
-        connect.text = if (Screen.running) "Disconnect" else "Connect"
+        said.text = when {
+            Screen.said.isNotEmpty() -> Screen.said
+            Screen.connected && Screen.heard.isEmpty() -> "Say \"hey Power\""
+            !Screen.connected && !Screen.running && Screen.status != "Not connected" -> Screen.status
+            else -> ""
+        }
+        pairing.visibility = if (Screen.connected) View.INVISIBLE else View.VISIBLE
+    }
+
+    private fun choose() {
+        AlertDialog.Builder(this)
+            .setTitle("Pair this phone")
+            .setItems(arrayOf("Scan the code", "Paste the code")) { _, choice ->
+                if (choice == 0) {
+                    IntentIntegrator(this).setOrientationLocked(false).setBeepEnabled(false)
+                        .setPrompt("Scan the code from: power phone pair").initiateScan()
+                } else {
+                    paste()
+                }
+            }
+            .show()
     }
 
     private fun paste() {
@@ -127,7 +235,7 @@ class MainActivity : Activity() {
     /** The microphone permission comes first: Android will not start the service without it. */
     private fun start() {
         if (Pairing.parse(Prefs.code(this)) == null) {
-            paste()
+            choose()
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -140,6 +248,8 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(request: Int, permissions: Array<String>, results: IntArray) {
+        // The scanner asks for the camera itself; only our own request comes back here.
+        if (request != 1) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             start()
         } else {

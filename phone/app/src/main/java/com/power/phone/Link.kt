@@ -73,6 +73,7 @@ class Link private constructor(private val socket: Socket, private val input: Da
         const val HEARD = 4
         const val SAID = 5
         const val STATE = 6
+        const val TINT = 7
 
         private const val LONGEST = 64 * 1024
 

@@ -1,5 +1,14 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: own pointer, "off", search Enter, app 0.2.0
+**Added:** Power's pointer (`widget/cursor.rs`) and pressing through accessibility without the mouse; the phone
+app has a new screen in Power's colour (sent over the link).
+**Changed, a safety rule, at Ridzz05's request:** Enter in a box named for searching no longer asks. Boxes that
+also name messages or chat still ask, as do terminals and Claude's window. `is_farewell` takes "off" in more forms.
+**Tested:** `cargo test`; a button pressed on a test window in 39 ms with the mouse unmoved; app builds and lints.
+**Not tested:** the new app screen on a phone (no debugging device, at Ridzz05's request); the pointer in real apps.
+**Ilham's side:** pull and `cargo build`. Nothing to set.
+
 ## 2026-12-27, Ridzz05's agent: faster clicks and four ideas from openSkydive
 **Added:** click by accessibility label before the vision model (`screen/elements.rs`, library `windows`); Power
 waits while the owner uses mouse or keyboard; old long tool results leave the history; `app-notes.md`; a plain
