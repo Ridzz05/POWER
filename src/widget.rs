@@ -74,6 +74,7 @@ fn millis() -> u64 {
 
 /// Returns the state it replaced.
 pub fn set(state: State) -> State {
+    crate::phone::state(state as u8);
     match STATE.swap(state as u8, Ordering::Relaxed) {
         1 => State::Listening,
         2 => State::Thinking,

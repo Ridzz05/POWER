@@ -5,11 +5,11 @@ mod segmenter;
 mod wav;
 mod whisper;
 
-use crate::log;
+use crate::{log, phone};
 use std::{
     collections::VecDeque,
     path::Path,
-    sync::mpsc::{channel, Receiver},
+    sync::mpsc::{channel, Receiver, RecvTimeoutError},
     thread,
     time::{Duration, Instant},
 };
@@ -30,7 +30,8 @@ pub const RATE: u32 = 16_000;
 const TAIL: usize = RATE as usize * 5 / 2; // what is checked for "stop" while Power speaks
 
 struct Mic {
-    _stream: cpal::Stream,
+    /// None for the phone's microphone.
+    _stream: Option<cpal::Stream>,
     audio: Receiver<Vec<f32>>,
     rate: u32,
 }
@@ -88,7 +89,7 @@ fn open_mic() -> Result<Mic, String> {
         SampleFormat::I32 => stream::<i32>(&device, config.into())?,
         other => return Err(format!("unsupported microphone format {other}")),
     };
-    Ok(Mic { _stream, audio, rate })
+    Ok(Mic { _stream: Some(_stream), audio, rate })
 }
 
 pub struct Ears {
@@ -129,6 +130,7 @@ impl Ears {
             if !self.live || (!self.segmenter.speaking() && deadline.is_some_and(|d| Instant::now() > d)) {
                 return None;
             }
+            self.switch_to_phone();
             let Some(mic) = &self.mic else {
                 match open_mic() {
                     Ok(mic) => {
@@ -147,11 +149,21 @@ impl Ears {
                     let audio = resample(&chunk, mic.rate);
                     self.take(&audio);
                 }
+                // A phone on a slow network is waited for; one that left closes its channel.
+                Err(RecvTimeoutError::Timeout) if mic._stream.is_none() => {}
                 Err(_) => {
                     eprintln!("microphone went quiet; reopening it");
                     self.mic = None;
                 }
             }
+        }
+    }
+
+    /// A phone that switched its microphone on is heard instead of the PC's.
+    fn switch_to_phone(&mut self) {
+        if let Some(audio) = phone::new_mic().filter(|_| self.live) {
+            log!("listening on the phone");
+            self.mic = Some(Mic { _stream: None, audio, rate: RATE });
         }
     }
 
@@ -165,6 +177,7 @@ impl Ears {
 
     /// Take in what has arrived, without waiting.
     pub fn poll(&mut self) {
+        self.switch_to_phone();
         while let Some((chunk, rate)) = self.mic.as_ref().and_then(|m| Some((m.audio.try_recv().ok()?, m.rate))) {
             self.take(&resample(&chunk, rate));
         }

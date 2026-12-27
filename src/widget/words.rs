@@ -2,7 +2,7 @@
 
 use std::{sync::Mutex, time::Instant};
 
-use crate::lang;
+use crate::{lang, phone};
 
 /// Characters a second: the voice, and the quicker writing-out of what was heard.
 const SPOKEN: f32 = 15.0;
@@ -25,6 +25,7 @@ static WORDS: Mutex<Words> = Mutex::new(Words { you: String::new(), reply: Strin
 
 /// The owner's words; they start a new exchange.
 pub fn heard(text: &str) {
+    phone::heard(text);
     let mut words = WORDS.lock().unwrap();
     (words.you, words.you_at) = (text.to_string(), Some(Instant::now()));
     (words.reply, words.reply_at, words.played) = (String::new(), None, None);
@@ -32,6 +33,7 @@ pub fn heard(text: &str) {
 
 /// Power is about to say this.
 pub fn saying(text: &str) {
+    phone::said(text);
     let mut words = WORDS.lock().unwrap();
     // On one paragraph: an empty line would take the room of a line of words.
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");

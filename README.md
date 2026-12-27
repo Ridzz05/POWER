@@ -58,6 +58,7 @@ The commands below assume `target\release` is on your `PATH`. Otherwise, replace
 | `power run` | Listen on the microphone |
 | `power run --asleep` | Start hidden and wait for the wake phrase |
 | `power stop` | Stop the running assistant |
+| `power phone pair` or `off` | Show the phone pairing code, or withdraw it |
 | `power autostart on` or `off` | Start at logon, or stop doing so |
 | `power chat` | Type requests |
 | `power ask <request>` | Send one request |
@@ -103,6 +104,25 @@ or Ctrl+C ends it.
 `power autostart on` installs a copy in `%LOCALAPPDATA%\power` and starts it asleep at logon. The copy still
 reads `.env` from this project folder, so keep the folder in place. After a rebuild, run `power stop` and
 `power autostart on` again to update the copy.
+
+## Phone
+
+The Android app in `phone/` (Android 10 or later) makes your phone Power's microphone and, if you like, its
+speaker. Everything still runs on the PC.
+
+1. Install `power-phone-0.1.0.apk` from the [releases](../../releases).
+2. On the PC, run `power phone pair`, then `power stop` and `power run`. Allow Power in the Windows firewall.
+3. In the app, scan the code, then talk: "hey Power", as at the desk.
+
+The phone and the PC must reach each other: the same Wi-Fi, or a VPN such as [Tailscale](https://tailscale.com)
+on both when you are away. With Tailscale running, run `power phone pair` again and rescan. Do not forward
+port 8176 on your router.
+
+While the phone's microphone is on, the PC's is not heard. The link is TLS to a certificate the pairing code
+pins, with a 256-bit token. Anyone with the code can talk to your PC, so do not share it; `power phone off`
+withdraws it, and `pair` then makes a new one. Questions Power asks before risky actions are asked of the phone too.
+
+To build the app: JDK 17 or later and the Android SDK, then `./gradlew assembleRelease` in `phone/`.
 
 ## Safety
 Installed apps and web pages open without confirmation. Power asks for a "yes" before it:

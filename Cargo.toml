@@ -18,6 +18,10 @@ base64 = "0.23.1"
 cpal = "0.18.2"
 dotenvy = "0.15.7"
 png = "0.18.1"
+qrcode = { version = "0.15.0", default-features = false }
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "crypto"] }
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = "1.0.157"
 # Not 2.x: it dropped eSpeak and silently skips numbers and unknown words.
 sherpa-onnx = { version = "1.13.8", default-features = false, features = ["shared"] }

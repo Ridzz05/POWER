@@ -1,5 +1,16 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: the phone app, 0.1.0
+**Added:** an Android app in Kotlin (`phone/`) that is Power's microphone and speaker from the phone, and the
+desktop end of it (`src/phone.rs`, port 8176, `power phone pair|off`). Off until paired. TLS with a pinned
+certificate and a token. New libraries: rustls (ring), rcgen, ring, qrcode.
+**Changed:** `ears.rs` and `voice/playback.rs` use the phone when it asks; `widget` passes captions and state on.
+**Tested:** `cargo test`; a test client over the real link (question, spoken answer, disconnect); the app
+installs and opens on an emulator. **Not tested:** the app on a real phone, the camera scan, echo with the
+phone's speaker, Tailscale.
+**Ilham's side:** pull and `cargo build`. Nothing to set unless you pair a phone. The APK's signing key is on
+Ridzz05's PC only, so releases of the app are built there.
+
 ## 2026-12-27, Ridzz05's agent: licence and team
 **Added:** `LICENSE` (Apache 2.0 with the Commons Clause), `NOTICE`, authors in `Cargo.toml`, team and licence
 sections in the README. Licensors: M. Rizki Algipari, Muhammad Ilham Fajri, Yonathan Rinfi. Chosen by Ridzz05's

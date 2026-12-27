@@ -7,6 +7,7 @@ mod lang;
 mod log;
 mod memory;
 mod panel;
+mod phone;
 mod reminders;
 mod screen;
 mod session;
@@ -35,6 +36,13 @@ fn run() -> Result<(), String> {
     match command {
         Some("stop") => return system::stop(),
         Some("settings") => return panel::open(),
+        Some("phone") => {
+            return match args.get(1).map(String::as_str) {
+                Some("pair") => phone::pair(),
+                Some("off") => phone::off(),
+                _ => Err("usage: power phone pair|off".into()),
+            }
+        }
         Some("autostart") => {
             return match args.get(1).map(String::as_str) {
                 Some("on") => system::autostart(true),
@@ -46,6 +54,7 @@ fn run() -> Result<(), String> {
         Some("run") => {
             system::only_one()?;
             panel::serve();
+            phone::serve();
         }
         _ => {}
     }
@@ -78,7 +87,7 @@ fn run() -> Result<(), String> {
             session::run(&mut brain, ears::Ears::file(Path::new(path))?, false)?
         }
         _ => println!(
-            "usage: power run [--asleep] | settings | stop | autostart on|off | chat | ask <request> | hear <file.wav> | say <text>"
+            "usage: power run [--asleep] | settings | stop | autostart on|off | phone pair|off | chat | ask <request> | hear <file.wav> | say <text>"
         ),
     }
     Ok(())

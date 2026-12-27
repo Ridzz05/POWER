@@ -12,7 +12,7 @@ use cpal::{
     FromSample, SampleFormat, SizedSample,
 };
 
-use crate::{log, widget};
+use crate::{log, phone, widget};
 
 /// What the loudest sample is raised to, and by how much at the very most.
 const LOUD: f32 = 0.8;
@@ -51,6 +51,9 @@ pub fn play(stop: &mut impl FnMut() -> bool, rate: f64, fill: impl FnOnce(Arc<Sh
     let clip = Arc::new(Mutex::new(Clip::default()));
     let filled = clip.clone();
     thread::spawn(move || fill(filled));
+    if phone::speaker() {
+        return on_phone(stop, rate, &clip);
+    }
     let _speaker = speaker(clip.clone(), rate)?; // opening it takes a moment, so the speech is begun first
     let mut waiting = true;
     loop {
@@ -75,6 +78,43 @@ pub fn play(stop: &mut impl FnMut() -> bool, rate: f64, fill: impl FnOnce(Arc<Sh
     }
     thread::sleep(Duration::from_millis(300)); // the sound card's buffer and the room's echo
     Ok(false)
+}
+
+/// The phone as the speaker: the clip is sent at the pace it plays, so captions and "stop" keep working.
+fn on_phone(stop: &mut impl FnMut() -> bool, rate: f64, clip: &SharedClip) -> Result<bool, String> {
+    const AHEAD: Duration = Duration::from_millis(400);
+    // The network and the phone's buffer: without it the end of the reply is heard as the owner.
+    const TRAIL: Duration = Duration::from_millis(700);
+    let mut taken = 0usize;
+    let mut ends = Instant::now(); // when the phone will have played all it was sent
+    loop {
+        {
+            let mut clip = clip.lock().unwrap();
+            let now = Instant::now();
+            let room = (now + AHEAD).saturating_duration_since(ends.max(now));
+            let count = ((room.as_secs_f64() * rate) as usize).min(clip.samples.len());
+            if count > 0 {
+                let chunk: Vec<f32> = clip.samples.drain(..count).collect();
+                phone::voice(&chunk, rate as u32);
+                widget::sound(&chunk);
+                taken += count;
+                ends = ends.max(now) + Duration::from_secs_f64(count as f64 / rate);
+            }
+            let played = taken as f64 / rate - ends.saturating_duration_since(now).as_secs_f64();
+            widget::progress(played.max(0.0) as f32, clip.done.then(|| ((taken + clip.samples.len()) as f64 / rate) as f32));
+            if clip.done && clip.samples.is_empty() && now >= ends + TRAIL {
+                return match &clip.failed {
+                    Some(e) if !clip.started => Err(e.clone()),
+                    _ => Ok(false),
+                };
+            }
+        }
+        thread::sleep(Duration::from_millis(100));
+        if stop() {
+            phone::flush();
+            return Ok(true);
+        }
+    }
 }
 
 /// Plays the clip on the default speaker until dropped.
