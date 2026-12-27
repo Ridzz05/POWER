@@ -1,15 +1,19 @@
-//! Speech to text with whisper.cpp, which runs as a server on this PC.
+//! Speech to text with whisper.cpp, which runs as a server on this PC. With `POWER_STT=groq` and a `GROQ_API_KEY`, Groq's
+//! Whisper is asked first: faster, but what the microphone picks up then leaves this PC. The local one stays as the fallback.
 
 use std::{
     path::{Path, PathBuf},
     process::{Child, Command},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use super::wav;
-use crate::{lang, system};
+use crate::{lang, log, system};
 
 const PORT: u16 = 8178;
+const GROQ: &str = "https://api.groq.com/openai/v1/audio/transcriptions";
+/// Without a connection, Groq is not tried again for this long, so that not every sentence waits for it.
+const PAUSE: Duration = Duration::from_secs(60);
 /// The first one that is there. The larger hears short Indonesian commands much better, for 0.7 GB more on the GPU.
 const MODELS: [&str; 2] = ["ggml-large-v3-q5_0.bin", "ggml-large-v3-turbo-q5_0.bin"];
 /// How many times likelier than English Mandarin must be.
@@ -22,6 +26,18 @@ const WORDS: &str = "Peter, Power, bypass, GIMP, TERN.";
 /// The same, and the words of short Indonesian commands, which it otherwise takes for other languages.
 const KATA: &str = "Peter, Power, bypass, GIMP, TERN. Kata yang sering dipakai: buka, tutup, putar, ganti, cari, scroll, atas, bawah, \
                     perkecil, perbesar, matikan, setting, tab, file, folder, musik, warna, browser.";
+
+/// Only asked for, so that no one's voice leaves the PC just because a key is lying around.
+fn groq_key() -> Option<String> {
+    let chosen = std::env::var("POWER_STT").is_ok_and(|stt| stt.trim().eq_ignore_ascii_case("groq"));
+    std::env::var("GROQ_API_KEY").ok().map(|key| key.trim().to_string()).filter(|key| chosen && !key.is_empty())
+}
+
+/// Whether the language Groq named is the second one, or a neighbour it is misheard as.
+fn named_other(heard: &str, chinese: bool) -> bool {
+    let those: &[&str] = if chinese { &["chinese", "cantonese"] } else { &["indonesian", "malay", "javanese", "sundanese"] };
+    those.iter().any(|name| heard.eq_ignore_ascii_case(name))
+}
 
 /// Whether it was the second language, by how likely each is and whether that is the one being spoken `now`.
 fn is_other(second: f64, english: f64, now: bool, chinese: bool) -> bool {
@@ -44,13 +60,14 @@ pub struct Whisper {
     dir: PathBuf,
     server: Option<Child>,
     agent: ureq::Agent,
+    groq_failed: Option<Instant>,
 }
 
 impl Whisper {
     pub fn start() -> Result<Self, String> {
         let local = std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA is not set")?;
         let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(60))).build().into();
-        let mut whisper = Self { dir: Path::new(&local).join("power-whisper"), server: None, agent };
+        let mut whisper = Self { dir: Path::new(&local).join("power-whisper"), server: None, agent, groq_failed: None };
         whisper.launch()?;
         Ok(whisper)
     }
@@ -86,28 +103,50 @@ impl Whisper {
         } else {
             "en"
         };
-        self.request(samples, language).or_else(|e| {
+        if let Some(key) = groq_key().filter(|_| self.groq_failed.is_none_or(|at| at.elapsed() > PAUSE)) {
+            match self.request(samples, language, Some(&key)) {
+                Ok(heard) => return Ok(heard),
+                Err(e) => {
+                    log!("  (groq: {e}; using the local Whisper)");
+                    self.groq_failed = Some(Instant::now());
+                }
+            }
+        }
+        self.request(samples, language, None).or_else(|e| {
             eprintln!("whisper: {e}; restarting it");
             self.launch()?;
-            self.request(samples, language)
+            self.request(samples, language, None)
         })
     }
 
-    fn request(&self, samples: &[f32], language: &str) -> Result<(String, bool), String> {
+    fn request(&self, samples: &[f32], language: &str, groq: Option<&str>) -> Result<(String, bool), String> {
         const B: &str = "power-audio-boundary";
         let words = if language == "id" || language == "auto" && lang::indonesian() { KATA } else { WORDS };
-        let mut body = format!(
-            "--{B}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n\
-             --{B}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n{words}\r\n\
-             --{B}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{language}\r\n\
-             --{B}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
-        )
-        .into_bytes();
+        let mut body = String::new();
+        let mut field = |name: &str, value: &str| {
+            body += &format!("--{B}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n");
+        };
+        field("response_format", "verbose_json");
+        field("prompt", words);
+        if groq.is_some() {
+            field("model", "whisper-large-v3-turbo");
+        }
+        // Groq finds the language by itself when none is named.
+        if groq.is_none() || language != "auto" {
+            field("language", language);
+        }
+        body += &format!("--{B}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n");
+        let mut body = body.into_bytes();
         body.extend(wav::encode(samples));
         body.extend(format!("\r\n--{B}--\r\n").into_bytes());
-        let reply: serde_json::Value = self
-            .agent
-            .post(&format!("http://127.0.0.1:{PORT}/inference"))
+        let mut post = match groq {
+            Some(key) => self.agent.post(GROQ).header("Authorization", &format!("Bearer {key}")),
+            None => self.agent.post(&format!("http://127.0.0.1:{PORT}/inference")),
+        };
+        if groq.is_some() {
+            post = post.config().timeout_global(Some(Duration::from_secs(5))).build();
+        }
+        let reply: serde_json::Value = post
             .header("Content-Type", &format!("multipart/form-data; boundary={B}"))
             .send(&body[..])
             .and_then(|mut r| r.body_mut().read_json())
@@ -119,14 +158,19 @@ impl Whisper {
             let chinese = lang::chinese_enabled();
             let neighbours: &[&str] = if chinese { &["zh", "yue"] } else { &["id", "ms", "jw", "su"] };
             let (second, en) = (neighbours.iter().map(|l| chance(l)).sum::<f64>(), chance("en"));
-            other = is_other(second, en, lang::other(), chinese);
+            // Groq names the language and gives no odds for the others.
+            // shortcut: short English heard while Indonesian is spoken is taken as said; the local one asks for more.
+            other = match groq {
+                Some(_) => named_other(reply["language"].as_str().unwrap_or_default(), chinese),
+                None => is_other(second, en, lang::other(), chinese),
+            };
             let (name, code) = match (other, chinese) {
                 (true, true) => ("chinese", "zh"),
                 (true, false) => ("indonesian", "id"),
                 (false, _) => ("english", "en"),
             };
-            if reply["language"] != name {
-                return self.request(samples, code);
+            if !reply["language"].as_str().is_some_and(|heard| heard.eq_ignore_ascii_case(name)) {
+                return self.request(samples, code, groq);
             }
         }
         let text = reply["text"].as_str().ok_or("no text in the answer")?;
@@ -143,6 +187,12 @@ impl Drop for Whisper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_language_groq_names_is_understood() {
+        assert!(super::named_other("Indonesian", false) && super::named_other("malay", false) && super::named_other("Chinese", true));
+        assert!(!super::named_other("English", false) && !super::named_other("Indonesian", true));
+    }
 
     #[test]
     fn english_must_be_clear_while_indonesian_is_spoken() {

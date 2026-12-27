@@ -18,6 +18,9 @@ How to talk to Power and what it does with each kind of request. For installatio
 - [Mandarin](#mandarin)
 
 ## Talking to Power
+
+Speech is heard on this PC. With `POWER_STT=groq` and `GROQ_API_KEY` in `.env`, Groq's Whisper is asked first and the local one
+only when that fails: faster, but everything the microphone picks up, other people's talk too, is then sent to Groq.
 "Hey Power", "hi Power", "hello Power" and "okay Power" all call it. "Peter" also calls it, with or without "hey": "Peter, open
 YouTube".
 

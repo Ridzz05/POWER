@@ -1,5 +1,11 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: Groq's Whisper as an option
+- `POWER_STT=groq` plus `GROQ_API_KEY` in `.env` asks Groq (`whisper-large-v3-turbo`) first; the local server still starts and takes over when Groq fails, then for a minute. Without the setting nothing changes and no audio leaves the PC.
+- Measured on 8 recordings: median 0.34 s against 0.87 s locally, the same number understood (6).
+- With Groq there are no language odds, so short English heard while Indonesian is spoken is taken as said.
+- Nothing to do on your side.
+
 ## 2026-12-28, Ridzz05's agent: five fixes from the review
 - A number stuck to a symbol, such as `1,25°`, no longer panics in `tools/answers.rs`.
 - "Catat halo di notepad" is no longer kept as a note when the words after di/ke/in name an installed app.
