@@ -44,6 +44,8 @@ asked about.
 "Minimalkan jendela ini", "maximize the window" and "geser jendela ke kiri" (half of the
 screen) work on the window in front, and "tampilkan desktop" puts all of them away.
 
+"Ambil screenshot" or "take a screenshot" keeps a picture of the screen in Pictures\Screenshots.
+
 ## Songs, weather and questions
 - "Play the song Bohemian Rhapsody" or "putar lagu Kangen" pauses what is playing and starts the first video YouTube
   finds. If YouTube's page cannot be read, its results are opened instead.

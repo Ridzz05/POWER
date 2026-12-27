@@ -493,6 +493,15 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         | "taruh jendela di kanan"
         | "jendela ke kanan"
         | "pindahkan jendela ke kanan" => return arrange("right"),
+        "take a screenshot"
+        | "screenshot"
+        | "take a picture of the screen"
+        | "ambil screenshot"
+        | "ambil tangkapan layar"
+        | "tangkap layar"
+        | "tangkapan layar"
+        | "screenshot layar"
+        | "foto layar" => return Some(("screenshot", json!({}))),
         "restore the window" | "kembalikan ukuran jendela" | "kembalikan ukuran jendelanya" => return arrange("restore"),
         "show the desktop"
         | "show desktop"
@@ -827,6 +836,7 @@ mod tests {
         ] {
             assert_eq!(parse(said), Some(("arrange", json!({"how": how}))), "{said}");
         }
+        assert_eq!(parse("Ambil screenshot dong."), Some(("screenshot", json!({}))));
         for said in ["naikkan volume 10", "volume 500", "volume kubus 3 meter", "putar musik 50 volume"] {
             assert!(parse(said).is_none_or(|p| p.0 != "volume"), "{said}");
         }

@@ -300,6 +300,24 @@ pub fn close_app(name: &str) -> Result<String, String> {
     }
 }
 
+/// Windows' own picture of the whole screen, which it keeps in Pictures\Screenshots.
+pub fn take_picture() -> Result<String, String> {
+    with_windows_key(VK_SNAPSHOT)?;
+    Ok(lang::pick(
+        "The picture is in your Screenshots folder, under Pictures, sir.",
+        "Gambarnya ada di folder Screenshots, di dalam Pictures, Tuan.",
+    )
+    .into())
+}
+
+fn with_windows_key(other: u16) -> Result<(), String> {
+    hands_off()?;
+    // Both sides of the keyboard have this key; without the flag Windows takes it for the one on the number pad.
+    let extended = if other == VK_SNAPSHOT { KEYEVENTF_EXTENDEDKEY } else { 0 };
+    let up = KEYEVENTF_KEYUP;
+    send(&[key(VK_LWIN, 0, 0), key(other, 0, extended), key(other, 0, extended | up), key(VK_LWIN, 0, up)])
+}
+
 /// Put the window in front on one half of its monitor. Not with the Windows key and an arrow: what that does depends on where
 /// the window was.
 fn half(right: bool) -> Result<String, String> {
@@ -335,9 +353,7 @@ fn half(right: bool) -> Result<String, String> {
 pub fn arrange(how: &str) -> Result<String, String> {
     let how = match how {
         "desktop" => {
-            hands_off()?;
-            let keys = [(VK_LWIN, 0), (b'D' as u16, 0), (b'D' as u16, KEYEVENTF_KEYUP), (VK_LWIN, KEYEVENTF_KEYUP)];
-            return send(&keys.map(|(k, flags)| key(k, 0, flags))).map(|()| "The desktop is shown.".into());
+            return with_windows_key(b'D' as u16).map(|()| "The desktop is shown.".into());
         }
         "left" | "right" => return half(how == "right"),
         "minimize" => SW_MINIMIZE,
