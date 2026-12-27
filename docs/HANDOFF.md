@@ -22,6 +22,7 @@ Kept up to date with every commit of this series.
 - The README has 11 translations in `docs/i18n` (installation and use only; the English one takes precedence, not reviewed by native speakers). A change to installation, settings, commands or safety in `README.md` should be carried over to them. The README also names Mandarin, and no longer calls `power.log` "the same" as the wrong file.
 - With several monitors, Power looks at the one with the window in front, and clicks there; before, only the primary one. Tested with one monitor and by arithmetic, not with a second monitor.
 - A timer ("in ten minutes") keeps its length when the time zone or summer time changes; "at seven" stays seven on the clock.
+- `cargo clippy` runs before every commit of this series now; one had slipped through.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

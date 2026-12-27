@@ -43,7 +43,8 @@ pub fn wanted(request: &str) -> Option<Wish> {
     let split = |from: usize, joins: &[&str]| {
         let at = joins.iter().find_map(|join| Some((from + lower[from..].rfind(join)?, join.len())))?;
         let thing = said[from..at.0].trim();
-        Some((thing.to_string(), list_named(&lower[at.0 + at.1..])?)).filter(|_| !thing.is_empty())
+        let list = list_named(&lower[at.0 + at.1..])?;
+        (!thing.is_empty()).then(|| (thing.to_string(), list))
     };
     if let Some(from) = after(&["tambahkan ", "tambah ", "masukkan ", "masukin ", "catat ", "tulis ", "add ", "put "]) {
         if let Some((thing, list)) = split(from, &[" ke dalam ", " ke ", " di ", " to ", " on ", " in "]) {
