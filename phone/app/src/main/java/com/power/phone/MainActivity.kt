@@ -2,6 +2,7 @@ package com.power.phone
 
 import android.Manifest
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,8 +12,11 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.SpannableString
@@ -432,6 +436,15 @@ class MainActivity : Activity() {
             return
         }
         LinkService.send(this)
+        stayAwake()
+    }
+
+    /** Battery saving cuts the link some time after the screen goes off. Asked once: a no is a no. */
+    @SuppressLint("BatteryLife") // keeping a link up is what this app is for, and it is not on the Play Store
+    private fun stayAwake() {
+        if (Prefs.askedToStayAwake(this) || getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+        Prefs.set(this, Prefs.ASKED, true)
+        runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
     }
 
     override fun onRequestPermissionsResult(request: Int, permissions: Array<String>, results: IntArray) {

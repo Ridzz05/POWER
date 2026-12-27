@@ -138,7 +138,9 @@ class LinkService : Service() {
             .build()
     }
 
-    @Suppress("DEPRECATION") // WIFI_MODE_FULL_HIGH_PERF still keeps the radio awake with the screen off
+    // From Android 14 on, no lock keeps the radio awake with the screen off: this one then counts only while the app is shown.
+    // What helps there is being exempt from battery saving, which MainActivity asks for.
+    @Suppress("DEPRECATION")
     private fun hold() {
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "power:link").apply { acquire() }
         wifi = applicationContext.getSystemService(WifiManager::class.java)
@@ -147,6 +149,7 @@ class LinkService : Service() {
 
     private fun keepConnected(pairing: Pairing) {
         while (wanted) {
+            retry.drainPermits()
             try {
                 val link = Link.open(pairing)
                 this.link = link
@@ -162,7 +165,6 @@ class LinkService : Service() {
             link?.close()
             link = null
             try {
-                retry.drainPermits()
                 retry.tryAcquire(3, TimeUnit.SECONDS)
             } catch (_: InterruptedException) {
                 return
@@ -372,5 +374,7 @@ object Prefs {
     fun tint(context: Context, colour: Int) = all(context).edit().putInt("tint", colour).apply()
     fun indonesian(context: Context) = all(context).getBoolean("indonesian", Screen.indonesian)
     fun indonesian(context: Context, on: Boolean) = set(context, "indonesian", on)
+    const val ASKED = "asked_to_stay_awake"
+    fun askedToStayAwake(context: Context) = all(context).getBoolean(ASKED, false)
     fun set(context: Context, name: String, on: Boolean) = all(context).edit().putBoolean(name, on).apply()
 }
