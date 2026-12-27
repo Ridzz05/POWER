@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: Power was running at Idle priority
+Started from an agent's shell (Idle), Power, Whisper and Pocket TTS inherited it and the voice broke up under load.
+Power now sets itself to Normal at start. **Owner, next:** noise cancellation, and full use of the hardware.
+
 ## 2026-12-27, Ridzz05's agent: bypass mode takes looser wording (the owner asked)
 No fixed list to turn it on: "bypass" with "mode" or a verb, and no word outside the asking words (`bypass_wanted`),
 so negations and questions are still refused. "Turn on the bypass mode" had been missing from the old list.

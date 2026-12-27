@@ -12,6 +12,7 @@ use std::{
     time::Duration,
 };
 
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, NORMAL_PRIORITY_CLASS};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -72,6 +73,8 @@ fn tie(child: &Child) {
 /// Fails when another Power is listening. `power stop` ends this one.
 pub fn only_one() -> Result<(), String> {
     let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|_| "Power is already running; end it with: power stop")?;
+    // Started by a low-priority program, Power and the servers it starts would inherit that, and the voice stutters.
+    unsafe { SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS) };
     thread::spawn(move || {
         // Only the word itself: a bare connection, or a browser's request, is not an order.
         for mut caller in listener.incoming().flatten() {
