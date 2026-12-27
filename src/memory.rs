@@ -16,7 +16,9 @@ const REVIEW: &str = "You keep the long-term memory of a voice assistant. Given 
 and what its owner just said (speech recognition, may contain errors), reply with only JSON \
 {\"add\":[],\"remove\":[]}. Add short facts worth knowing weeks from now: who the owner is, their \
 preferences, projects, people, corrections of the assistant, things they asked it to remember. \
-Remove lines, copied exactly, that are now wrong or that they asked it to forget; merge when the \
+The recognition often garbles words, and the microphone also hears films, videos and other people: add a fact only when the owner \
+clearly states it about themselves or asks you to remember it. A question, a command, a strange name, a half sentence or \
+anything that makes little sense is not a fact. When in doubt, add nothing. Remove lines, copied exactly, that are now wrong or that they asked it to forget; merge when the \
 memory is nearly full. Never add one-off commands, guesses, passwords, keys or other secrets. \
 Both are lists of plain strings: \
 {\"add\":[\"Has a brother called Andi\"],\"remove\":[]}. Always add what they ask to be remembered, \

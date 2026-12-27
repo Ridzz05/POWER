@@ -1,5 +1,11 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: stricter memory, new app icon, app 0.2.1
+**Changed:** the memory review (`memory.rs`) no longer learns from garbled speech, questions, commands or
+film/video audio; only what the owner clearly states about themselves or asks to be remembered.
+**App:** adaptive launcher icon (foreground drawn in Krita, fits any mask) and its own notification icon.
+**Ilham's side:** pull and `cargo build`.
+
 ## 2026-12-27, Ridzz05's agent: close apps gently, fewer looks
 **Added:** tool `close_app` (WM_CLOSE to the app's windows, no "yes"; not for terminals or Claude's window).
 **Changed:** the model no longer looks just to check that a click worked.
