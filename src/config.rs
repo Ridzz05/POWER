@@ -13,14 +13,13 @@ pub struct Config {
     pub server: Option<String>,
 }
 
-/// The folder holding `.env` and `power.log`: the current one, else the project the binary was built from.
+/// The folder holding `.env` and `power.log`: the current one, else that of the program, else the project it was built from.
 pub fn root() -> PathBuf {
     let here = std::env::current_dir().unwrap_or_default();
-    if here.join(".env").is_file() {
-        here
-    } else {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-    }
+    // Beside the program: a copy of it on a PC where it was not built.
+    let beside = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.to_path_buf()));
+    let project = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    [Some(here), beside].into_iter().flatten().find(|folder| folder.join(".env").is_file()).unwrap_or(project)
 }
 
 impl Config {

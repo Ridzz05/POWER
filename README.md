@@ -63,7 +63,8 @@ The [user guide](docs/GUIDE.md) describes each of these in full.
 3. Run `cargo run --release -- run`, then say "hey Power" and your request.
 
 To start Power at every logon, run `cargo run --release -- autostart on`. This installs a copy in `%LOCALAPPDATA%\power`,
-which still reads `.env` from the project folder, so keep that folder in place.
+which still reads `.env` from the project folder, so keep that folder in place. Power looks for `.env` in the current folder,
+then beside `power.exe`, then in the project folder, and keeps its own files where it finds it.
 
 Sections 2 and 3 are for choosing the parts yourself.
 
