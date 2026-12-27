@@ -48,7 +48,11 @@ fn run() -> Result<(), String> {
             return match args.get(1).map(String::as_str) {
                 Some("on") => system::autostart(true),
                 Some("off") => system::autostart(false),
-                _ => Err("usage: power autostart on|off".into()),
+                None => {
+                    println!("Power {} at logon", if system::starts_at_logon() { "starts" } else { "does not start" });
+                    Ok(())
+                }
+                _ => Err("usage: power autostart [on|off]".into()),
             }
         }
         // Before the model server starts: a second one would take the memory of the first.

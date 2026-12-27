@@ -4,14 +4,18 @@ use std::{
     io::{Read, Write},
     net::{TcpListener, TcpStream},
     os::windows::io::AsRawHandle,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    ptr::null,
+    ptr::{null, null_mut},
     sync::OnceLock,
     thread,
     time::Duration,
 };
 
+use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
+use windows_sys::Win32::System::Registry::{
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_ANY,
+};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, NORMAL_PRIORITY_CLASS};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
@@ -22,7 +26,9 @@ use crate::{log, widget};
 
 /// Held while Power runs; anyone connecting asks it to stop.
 const PORT: u16 = 8177;
-const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+const RUN_NAME: &str = "Power";
 
 /// Start a server that Power ends with itself.
 pub fn start_server(command: &mut Command) -> Result<Child, String> {
@@ -95,15 +101,23 @@ pub fn stop() -> Result<(), String> {
     TcpStream::connect(("127.0.0.1", PORT)).and_then(|mut s| s.write_all(b"stop")).map_err(|_| "Power is not running".into())
 }
 
+/// A headless console: no window, and the speech servers inherit it.
+fn logon_line(exe: &Path) -> String {
+    format!("conhost.exe --headless \"{}\" run --asleep", exe.display())
+}
+
 /// Start hidden and asleep at logon, from a copy that a rebuild does not touch.
 pub fn autostart(on: bool) -> Result<(), String> {
+    if !on {
+        return forget(RUN_KEY);
+    }
     let local = std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA is not set")?;
     let exe = PathBuf::from(local).join(r"power\power.exe");
-    let mut reg = Command::new("reg");
-    if on {
-        let fail = |e: std::io::Error| format!("cannot install {}: {e} (is it running? power stop)", exe.display());
+    let fail = |e: std::io::Error| format!("cannot install {}: {e} (is it running? power stop)", exe.display());
+    let current = std::env::current_exe().map_err(fail)?;
+    // The installed copy itself is what runs when this is asked for on the settings page.
+    if !current.to_string_lossy().eq_ignore_ascii_case(&exe.to_string_lossy()) {
         std::fs::create_dir_all(exe.parent().ok_or("no folder")?).map_err(fail)?;
-        let current = std::env::current_exe().map_err(fail)?;
         std::fs::copy(&current, &exe).map_err(fail)?;
         // The voice's libraries are loaded from beside the program.
         for file in current.parent().ok_or("no folder")?.read_dir().map_err(fail)?.flatten() {
@@ -111,12 +125,32 @@ pub fn autostart(on: bool) -> Result<(), String> {
                 std::fs::copy(file.path(), exe.with_file_name(file.file_name())).map_err(fail)?;
             }
         }
-        // A headless console: no window, and the speech servers inherit it.
-        let line = format!("conhost.exe --headless \"{}\" run --asleep", exe.display());
-        reg.args(["add", RUN_KEY, "/v", "Power", "/t", "REG_SZ", "/d", &line, "/f"]);
-    } else {
-        reg.args(["delete", RUN_KEY, "/v", "Power", "/f"]);
     }
-    let done = reg.stdout(Stdio::null()).status().map_err(|e| e.to_string())?;
-    done.success().then_some(()).ok_or("the registry was not changed".into())
+    let line = wide(&logon_line(&exe));
+    let (key, name) = (wide(RUN_KEY), wide(RUN_NAME));
+    let status = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, line.as_ptr() as _, line.len() as u32 * 2) };
+    if status != 0 {
+        return Err(format!("the registry was not changed (error {status})"));
+    }
+    forget(APPROVED_KEY) // where Task Manager may have switched it off
+}
+
+fn forget(key: &str) -> Result<(), String> {
+    match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(RUN_NAME).as_ptr()) } {
+        0 | ERROR_FILE_NOT_FOUND => Ok(()),
+        status => Err(format!("the registry was not changed (error {status})")),
+    }
+}
+
+/// Whether Windows starts Power at logon. Task Manager's switch is another value, beside the first.
+pub fn starts_at_logon() -> bool {
+    let first_byte = |key: &str| unsafe {
+        let (mut data, mut size) = ([0u8; 2048], 2048);
+        let status = RegGetValueW(
+            HKEY_CURRENT_USER, wide(key).as_ptr(), wide(RUN_NAME).as_ptr(), RRF_RT_ANY, null_mut(), data.as_mut_ptr() as _, &mut size,
+        );
+        (status == 0).then_some(data[0])
+    };
+    // An odd number there means switched off.
+    first_byte(RUN_KEY).is_some() && first_byte(APPROVED_KEY).is_none_or(|state| state % 2 == 0)
 }

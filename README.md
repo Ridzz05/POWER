@@ -118,7 +118,7 @@ The commands below assume `target\release` is on your `PATH`. Otherwise, replace
 | `power stop` | Stop the running assistant |
 | `power settings` | Open the settings page |
 | `power phone pair` or `off` | Show the phone pairing code, or withdraw it |
-| `power autostart on` or `off` | Start at logon, or stop doing so |
+| `power autostart on` or `off` | Start at logon, or stop doing so. Without either word, tells which it is |
 | `power chat` | Type requests |
 | `power ask <request>` | Send one request |
 | `power hear <file.wav>` | Treat a recording as the microphone (16-bit PCM) |
