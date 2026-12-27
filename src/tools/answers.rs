@@ -203,40 +203,42 @@ const UNITS: [(char, f64, &[&str]); 31] = [
     ('d', 1_048_576.0, &["terabytes", "terabyte", "tb"]),
 ];
 
-/// A unit of measure, a scale of temperature (C, F or K), or a currency by its code.
+/// Currencies by their codes. The first two names are the ones said, in English and in Indonesian.
+const MONEY: [(&str, &[&str]); 16] = [
+    ("USD", &["dollars", "dolar", "dollar", "usd", "bucks"]),
+    ("IDR", &["rupiah", "rupiah", "idr", "rp", "rupiahs"]),
+    ("EUR", &["euros", "euro", "eur"]),
+    ("JPY", &["yen", "yen", "jpy"]),
+    ("SGD", &["singapore dollars", "dolar singapura", "singapore dollar", "sgd"]),
+    ("MYR", &["ringgit", "ringgit", "myr"]),
+    ("GBP", &["pounds sterling", "pound sterling", "poundsterling", "british pounds", "gbp"]),
+    ("AUD", &["australian dollars", "dolar australia", "australian dollar", "aud"]),
+    ("CNY", &["yuan", "yuan", "cny", "renminbi"]),
+    ("KRW", &["won", "won", "krw"]),
+    ("THB", &["baht", "baht", "thb"]),
+    ("INR", &["rupees", "rupee", "inr"]),
+    ("PHP", &["pesos", "peso", "php"]),
+    ("CHF", &["francs", "franc", "chf"]),
+    ("HKD", &["hong kong dollars", "dolar hong kong", "hkd"]),
+    ("CAD", &["canadian dollars", "dolar kanada", "canadian dollar", "cad"]),
+];
+
+/// A unit of measure, a scale of temperature (C, F or K), or a currency.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Unit {
     Measure(usize),
     Degrees(char),
-    Money(&'static str),
+    Money(usize),
 }
 
 fn unit(word: &str) -> Option<Unit> {
-    const MONEY: [(&str, &[&str]); 16] = [
-        ("USD", &["dollars", "dollar", "dolar", "usd", "bucks"]),
-        ("IDR", &["rupiah", "idr", "rp", "rupiahs"]),
-        ("EUR", &["euros", "euro", "eur"]),
-        ("JPY", &["yen", "jpy"]),
-        ("SGD", &["sgd", "dolar singapura", "singapore dollars", "singapore dollar"]),
-        ("MYR", &["ringgit", "myr"]),
-        ("GBP", &["poundsterling", "gbp", "british pounds", "pound sterling", "pounds sterling"]),
-        ("AUD", &["aud", "dolar australia", "australian dollars", "australian dollar"]),
-        ("CNY", &["yuan", "cny", "renminbi"]),
-        ("KRW", &["won", "krw"]),
-        ("THB", &["baht", "thb"]),
-        ("INR", &["rupees", "rupee", "inr"]),
-        ("PHP", &["pesos", "peso", "php"]),
-        ("CHF", &["francs", "franc", "chf"]),
-        ("HKD", &["hkd", "hong kong dollars"]),
-        ("CAD", &["cad", "canadian dollars", "canadian dollar"]),
-    ];
     match word {
         "celsius" | "celcius" | "selsius" | "c" | "°c" => return Some(Unit::Degrees('C')),
         "fahrenheit" | "f" | "°f" => return Some(Unit::Degrees('F')),
         "kelvin" | "k" => return Some(Unit::Degrees('K')),
         _ => {}
     }
-    let money = || MONEY.iter().find(|m| m.1.contains(&word)).map(|m| Unit::Money(m.0));
+    let money = || MONEY.iter().position(|m| m.1.contains(&word)).map(Unit::Money);
     UNITS.iter().position(|u| u.2.contains(&word)).map(Unit::Measure).or_else(money)
 }
 
@@ -293,7 +295,7 @@ fn converted(amount: f64, from: Unit, to: Unit, rate: impl FnOnce(&str, &str) ->
                 _ => celsius,
             }
         }
-        (Unit::Money(a), Unit::Money(b)) if a != b => return Some(rate(a, b).map(|rate| amount * rate)),
+        (Unit::Money(a), Unit::Money(b)) if a != b => return Some(rate(MONEY[a].0, MONEY[b].0).map(|rate| amount * rate)),
         _ => return None,
     }))
 }
@@ -310,7 +312,7 @@ fn spoken(amount: f64, unit: Unit, indonesian: bool) -> String {
                 .replace("degrees Kelvin", "Kelvin")
                 .replace("derajat Kelvin", "Kelvin")
         }
-        Unit::Money(code) => format!("{amount} {code}"),
+        Unit::Money(at) => format!("{amount} {}", MONEY[at].1[usize::from(indonesian)]),
     }
 }
 
@@ -399,8 +401,8 @@ mod tests {
             ("What is 100 fahrenheit in celsius?", false, "37.78 degrees Celsius"),
             ("30 derajat celsius berapa fahrenheit", true, "86 derajat Fahrenheit"),
             ("10 in to cm", false, "25.4 centimeters"),
-            ("100 dolar berapa rupiah?", true, "1.600.000 IDR"),
-            ("2 dolar singapura ke rupiah", true, "32.000 IDR"),
+            ("100 dolar berapa rupiah?", true, "1.600.000 rupiah"),
+            ("2 dolar singapura ke rupiah", true, "32.000 rupiah"),
         ] {
             assert_eq!(answer(request, indonesian).unwrap_or_default(), wanted, "{request}");
         }
