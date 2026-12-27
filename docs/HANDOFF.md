@@ -49,6 +49,7 @@ Kept up to date with every commit of this series.
 - "Ulangi" also repeats a reminder, and no longer reads out what a tool reported.
 - "Aplikasi apa saja yang terbuka?" counts minimised windows and keeps names with a hyphen whole. Text that a password manager marked as private is not read aloud, and a busy clipboard is tried again.
 - "Tutup task manager" when it is not open now says so; the small model ended it with taskkill /f.
+- "Tidurkan laptop", "put my PC to sleep": the small model closed Chrome or pressed Escape for it. It now asks, then sleeps. Tried up to the question and a "no"; the sleep itself was not tried.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

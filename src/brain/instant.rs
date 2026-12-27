@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 
-use crate::{tools, widget::tint_named};
+use crate::{lang, tools, widget::tint_named};
 
 /// "change color to blue", "ganti warnanya ke biru dong", "perkecil orbnya": what the orb should become, or "" for a
 /// colour that was not understood. Every word has to be one of these, but for a colour heard slightly wrong.
@@ -502,6 +502,27 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         | "tangkapan layar"
         | "screenshot layar"
         | "foto layar" => return Some(("screenshot", json!({}))),
+        "tidurkan laptop"
+        | "tidurkan laptopnya"
+        | "tidurkan laptop saya"
+        | "tidurkan pc"
+        | "tidurkan komputer"
+        | "tidurkan komputernya"
+        | "put the pc to sleep"
+        | "put my pc to sleep"
+        | "put the computer to sleep"
+        | "put my computer to sleep"
+        | "put the laptop to sleep"
+        | "put my laptop to sleep" => {
+            return Some((
+                "run_command",
+                json!({
+                    "command": "Add-Type -AssemblyName System.Windows.Forms; \
+                                [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)",
+                    "purpose": lang::pick("put this PC to sleep", "menidurkan PC ini"),
+                }),
+            ))
+        }
         "lock the pc" | "lock my pc" | "lock the computer" | "lock the laptop" | "lock my laptop" | "lock the screen"
         | "lock my computer" | "kunci laptop" | "kunci laptopnya" | "kunci laptop saya" | "kunci pc" | "kunci komputer" | "kunci layar"
         | "kunci layarnya" => return Some(("lock", json!({}))),
@@ -840,6 +861,9 @@ mod tests {
             assert_eq!(parse(said), Some(("arrange", json!({"how": how}))), "{said}");
         }
         assert_eq!(parse("Ambil screenshot dong."), Some(("screenshot", json!({}))));
+        for said in ["Tolong tidurkan laptop saya", "Put my PC to sleep."] {
+            assert_eq!(parse(said).map(|p| p.0), Some("run_command"), "{said}");
+        }
         assert_eq!(parse("Kunci laptopnya."), Some(("lock", json!({}))));
         assert_ne!(parse("Kunci jawaban matematika").map(|p| p.0), Some("lock"));
         for said in ["naikkan volume 10", "volume 500", "volume kubus 3 meter", "putar musik 50 volume"] {

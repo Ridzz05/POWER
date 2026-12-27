@@ -138,7 +138,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             }) {
                 powershell(&command)
             } else {
-                Err("The owner did not say yes, so it was not run.".into())
+                Err(refused())
             }
         }
         _ => Err(format!("unknown tool {name}")),
