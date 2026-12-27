@@ -20,6 +20,7 @@ Kept up to date with every commit of this series.
 - `lists.rs`: "tambahkan susu ke daftar belanja", "catat ...", "bacakan catatan saya", kept in `lists.md` (ignored by Git). Known by its words, no new tool for the model; emptying a list asks first.
 - `briefing.rs`: "ringkasan pagi", "what's on my agenda today?": date, weather, reminders left today, to-do list, low battery. Put together without the model; "selamat pagi" stays a greeting.
 - The README has 11 translations in `docs/i18n` (installation and use only; the English one takes precedence, not reviewed by native speakers). A change to installation, settings, commands or safety in `README.md` should be carried over to them. The README also names Mandarin, and no longer calls `power.log` "the same" as the wrong file.
+- With several monitors, Power looks at the one with the window in front, and clicks there; before, only the primary one. Tested with one monitor and by arithmetic, not with a second monitor.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

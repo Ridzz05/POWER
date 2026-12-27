@@ -1,11 +1,13 @@
 //! Seeing the screen, and acting on it with the mouse and keyboard.
-// shortcut: the primary monitor only; add the virtual desktop when a second one is used.
 
 mod elements;
 
 use std::{
     ptr::null_mut,
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        Mutex,
+    },
     thread,
     time::Duration,
 };
@@ -63,10 +65,35 @@ pub fn ours() {
     OURS.store(unsafe { GetTickCount() }, Ordering::Relaxed);
 }
 
-/// The screen as a PNG data URL, shrunk to 1280 wide.
+/// The monitor in the last picture, as left, top, width and height: a point the model finds on it is on that monitor.
+static VIEW: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
+
+/// The monitor with the window in front, which is the one the owner is looking at; else the primary one.
+fn view() -> (i32, i32, i32, i32) {
+    unsafe {
+        let window = GetForegroundWindow();
+        let monitor = MonitorFromWindow(if is_desktop(window) { null_mut() } else { window }, MONITOR_DEFAULTTOPRIMARY);
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(monitor, &mut info) == 0 {
+            return (0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        }
+        let area = info.rcMonitor;
+        (area.left, area.top, area.right - area.left, area.bottom - area.top)
+    }
+}
+
+/// The desktop and the taskbar are windows, too, but not ones the owner opened.
+fn is_desktop(window: HWND) -> bool {
+    let mut class = [0u16; 32];
+    let length = unsafe { GetClassNameW(window, class.as_mut_ptr(), class.len() as i32) }.max(0) as usize;
+    window.is_null() || ["Progman", "WorkerW", "Shell_TrayWnd"].contains(&String::from_utf16_lossy(&class[..length]).as_str())
+}
+
+/// The monitor with the window in front as a PNG data URL, shrunk to 1280 wide.
 pub fn capture() -> Result<String, String> {
     unsafe {
-        let (full_w, full_h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        let (left, top, full_w, full_h) = view();
         if full_w <= 0 || full_h <= 0 {
             return Err("there is no screen".into());
         }
@@ -85,7 +112,7 @@ pub fn capture() -> Result<String, String> {
         if !bitmap.is_null() {
             let old = SelectObject(memory, bitmap);
             SetStretchBltMode(memory, HALFTONE);
-            if StretchBlt(memory, 0, 0, width, height, screen, 0, 0, full_w, full_h, SRCCOPY) != 0 {
+            if StretchBlt(memory, 0, 0, width, height, screen, left, top, full_w, full_h, SRCCOPY) != 0 {
                 let bgra = std::slice::from_raw_parts(bits as *const u8, (width * height * 4) as usize);
                 pixels = bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]).collect();
             }
@@ -101,6 +128,7 @@ pub fn capture() -> Result<String, String> {
             )
             .into());
         }
+        *VIEW.lock().unwrap() = Some((left, top, full_w, full_h));
         let mut file = Vec::new();
         let mut encoder = png::Encoder::new(&mut file, width as u32, height as u32);
         encoder.set_color(png::ColorType::Rgb);
@@ -148,12 +176,12 @@ fn pixel(x: f64, y: f64) -> Result<(i32, i32), String> {
     if !(0.0..=1000.0).contains(&x) || !(0.0..=1000.0).contains(&y) {
         return Err("that point is off the screen".into());
     }
-    Ok(unsafe {
-        (
-            (x / 1000.0 * (GetSystemMetrics(SM_CXSCREEN) - 1) as f64).round() as i32,
-            (y / 1000.0 * (GetSystemMetrics(SM_CYSCREEN) - 1) as f64).round() as i32,
-        )
-    })
+    Ok(on(VIEW.lock().unwrap().unwrap_or_else(view), x, y))
+}
+
+fn on((left, top, width, height): (i32, i32, i32, i32), x: f64, y: f64) -> (i32, i32) {
+    let along = |part: f64, size: i32| (part / 1000.0 * (size - 1) as f64).round() as i32;
+    (left + along(x, width), top + along(y, height))
 }
 
 /// Two left clicks, which is what opens a desktop icon or a file. Always the mouse: a control's own "invoke" only selects those.
@@ -286,10 +314,7 @@ pub fn arrange(how: &str) -> Result<String, String> {
         _ => return Err(format!("unknown arrangement {how}")),
     };
     let window = unsafe { GetForegroundWindow() };
-    // The desktop itself is a window, too.
-    let mut class = [0u16; 32];
-    let length = unsafe { GetClassNameW(window, class.as_mut_ptr(), class.len() as i32) }.max(0) as usize;
-    if window.is_null() || ["Progman", "WorkerW", "Shell_TrayWnd"].contains(&String::from_utf16_lossy(&class[..length]).as_str()) {
+    if is_desktop(window) {
         return Err(lang::pick("there is no window in front", "Tidak ada jendela di depan, Tuan.").into());
     }
     unsafe { ShowWindow(window, how) };
@@ -450,6 +475,22 @@ pub fn is_risky(target: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "takes a picture of the screen"]
+    fn the_monitor_in_front_is_captured() {
+        assert!(super::capture().unwrap().len() > 10_000);
+        let (_, _, width, height) = super::VIEW.lock().unwrap().unwrap();
+        assert!(width > 0 && height > 0 && super::pixel(500.0, 500.0).is_ok());
+    }
+
+    #[test]
+    fn a_point_is_on_the_monitor_in_the_picture() {
+        assert_eq!(super::on((0, 0, 1920, 1080), 1000.0, 1000.0), (1919, 1079));
+        // One to the left of the primary monitor, and higher up.
+        assert_eq!(super::on((-2560, -300, 2560, 1440), 0.0, 0.0), (-2560, -300));
+        assert_eq!(super::on((-2560, -300, 2560, 1440), 1000.0, 1000.0), (-1, 1139));
+    }
 
     #[test]
     fn places_that_run_what_is_sent() {
