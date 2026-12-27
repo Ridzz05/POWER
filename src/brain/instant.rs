@@ -454,7 +454,38 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     if let Some(percent) = level_wanted(&text, &brightness).filter(|_| ["cerah", "bright", "terang"].iter().any(|w| text.contains(w))) {
         return Some(("brightness", json!({"percent": percent})));
     }
+    let arrange = |how: &str| Some(("arrange", json!({"how": how})));
     match text.as_str() {
+        "minimize"
+        | "minimize it"
+        | "minimize the window"
+        | "minimize this window"
+        | "minimalkan"
+        | "minimalkan jendela"
+        | "minimalkan jendelanya"
+        | "minimalkan jendela ini"
+        | "kecilkan jendela"
+        | "kecilkan jendelanya"
+        | "sembunyikan jendela ini" => return arrange("minimize"),
+        "maximize"
+        | "maximize it"
+        | "maximize the window"
+        | "maximize this window"
+        | "maksimalkan"
+        | "maksimalkan jendela"
+        | "maksimalkan jendelanya"
+        | "maksimalkan jendela ini"
+        | "besarkan jendela"
+        | "besarkan jendelanya" => return arrange("maximize"),
+        "restore the window" | "kembalikan ukuran jendela" | "kembalikan ukuran jendelanya" => return arrange("restore"),
+        "show the desktop"
+        | "show desktop"
+        | "tampilkan desktop"
+        | "ke desktop"
+        | "minimize all"
+        | "minimize everything"
+        | "minimalkan semua"
+        | "minimalkan semua jendela" => return arrange("desktop"),
         "terangkan layar"
         | "terangkan layarnya"
         | "cerahkan layar"
@@ -771,6 +802,10 @@ mod tests {
             ("Redupkan layarnya", json!({"step": -20})),
         ] {
             assert_eq!(parse(said), Some(("brightness", args)), "{said}");
+        }
+        for (said, how) in [("Minimalkan jendela ini", "minimize"), ("Maximize the window.", "maximize"), ("Tampilkan desktop", "desktop")]
+        {
+            assert_eq!(parse(said), Some(("arrange", json!({"how": how}))), "{said}");
         }
         for said in ["naikkan volume 10", "volume 500", "volume kubus 3 meter", "putar musik 50 volume"] {
             assert!(parse(said).is_none_or(|p| p.0 != "volume"), "{said}");

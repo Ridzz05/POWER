@@ -272,6 +272,30 @@ pub fn close_app(name: &str) -> Result<String, String> {
     }
 }
 
+/// Make the window in front small or large, or show the desktop.
+pub fn arrange(how: &str) -> Result<String, String> {
+    let how = match how {
+        "desktop" => {
+            hands_off()?;
+            let keys = [(VK_LWIN, 0), (b'D' as u16, 0), (b'D' as u16, KEYEVENTF_KEYUP), (VK_LWIN, KEYEVENTF_KEYUP)];
+            return send(&keys.map(|(k, flags)| key(k, 0, flags))).map(|()| "The desktop is shown.".into());
+        }
+        "minimize" => SW_MINIMIZE,
+        "maximize" => SW_MAXIMIZE,
+        "restore" => SW_RESTORE,
+        _ => return Err(format!("unknown arrangement {how}")),
+    };
+    let window = unsafe { GetForegroundWindow() };
+    // The desktop itself is a window, too.
+    let mut class = [0u16; 32];
+    let length = unsafe { GetClassNameW(window, class.as_mut_ptr(), class.len() as i32) }.max(0) as usize;
+    if window.is_null() || ["Progman", "WorkerW", "Shell_TrayWnd"].contains(&String::from_utf16_lossy(&class[..length]).as_str()) {
+        return Err(lang::pick("there is no window in front", "Tidak ada jendela di depan, Tuan.").into());
+    }
+    unsafe { ShowWindow(window, how) };
+    Ok("Done.".into())
+}
+
 /// Bring a window of the app called `name` to the front, the one used last when it has several.
 pub fn switch_to(name: &str) -> Result<String, String> {
     // Windows lists them front to back.
