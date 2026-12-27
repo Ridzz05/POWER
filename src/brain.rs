@@ -31,17 +31,29 @@ pub trait Host {
     }
 }
 
+/// Who answers in bypass mode.
+struct Yes;
+
+impl Host for Yes {
+    fn confirm(&mut self, question: &str) -> bool {
+        log!("  bypass: yes to \"{question}\"");
+        true
+    }
+}
+
 pub struct Brain {
     client: Client,
     history: Vec<Value>,
     /// What was typed since the last Enter, and whether it went into the browser's address bar.
     typed: String,
     address_bar: bool,
+    /// The owner said to stop asking yes or no. Only their own words switch it, and a restart ends it.
+    bypass: bool,
 }
 
 impl Brain {
     pub fn new(config: Config) -> Self {
-        Self { client: Client::new(config), history: Vec::new(), typed: String::new(), address_bar: false }
+        Self { client: Client::new(config), history: Vec::new(), typed: String::new(), address_bar: false, bypass: false }
     }
 
     /// Get the model ready in the background, before it is needed.
@@ -57,6 +69,18 @@ impl Brain {
     /// One request, including any tools it needs. None when the host abandoned it before
     /// anything was done; the history is then left as it was.
     pub fn ask(&mut self, text: &str, host: &mut dyn Host) -> Result<Option<String>, String> {
+        if let Some(on) = instant::bypass_wanted(text) {
+            self.bypass = on;
+            log!("  bypass mode {}", if on { "on" } else { "off" });
+            return Ok(Some(match on {
+                true => lang::pick(
+                    "Bypass mode is on, sir. I will no longer ask before I act.",
+                    "Mode bypass aktif, Tuan. Saya tidak akan bertanya ya atau tidak lagi.",
+                ),
+                false => lang::pick("Back to normal, sir. I will ask first again.", "Kembali ke mode awal, Tuan. Saya akan bertanya dulu lagi."),
+            }
+            .into()));
+        }
         forget_old_results(&mut self.history);
         let before = self.history.len();
         // Said with each request: after some turns in one language the model would stay in it.
@@ -114,6 +138,8 @@ impl Brain {
     fn tool(&mut self, name: &str, args: &Value, asked: bool, host: &mut dyn Host) -> String {
         log!("  [{name} {args}]");
         let started = Instant::now();
+        let mut yes = Yes;
+        let host: &mut dyn Host = if self.bypass { &mut yes } else { host };
         let key = if name == "press_key" { args["key"].as_str().unwrap_or_default().trim() } else { "" };
         // Enter may send a message or submit a form. In the address bar it only opens a page.
         // In a search box Enter only looks something up. Not asked of the real screen in tests.

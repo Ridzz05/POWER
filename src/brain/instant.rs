@@ -75,6 +75,34 @@ fn volume_wanted(text: &str) -> Option<&'static str> {
     }
 }
 
+/// "Aktifkan mode bypass" and back. Turning it on takes one of these sentences and nothing more, so that talk about
+/// it ("jangan aktifkan mode bypass") changes nothing; turning it off is taken more freely.
+pub fn bypass_wanted(request: &str) -> Option<bool> {
+    let mut text = request.to_lowercase().replace(['.', '!', '?', ',', '-'], " ");
+    for heard in ["by pass", "bye pass", "buy pass", "baypass", "baipas", "bypas "] {
+        text = text.replace(heard, if heard.ends_with(' ') { "bypass " } else { "bypass" });
+    }
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .filter(|w| !matches!(*w, "power" | "peter" | "please" | "tolong" | "coba" | "dong" | "ya" | "deh" | "sekarang" | "now"))
+        .collect();
+    let said = words.join(" ");
+    let on = [
+        "aktifkan mode bypass", "nyalakan mode bypass", "hidupkan mode bypass", "masuk mode bypass", "masuk ke mode bypass",
+        "ganti ke mode bypass", "pakai mode bypass", "mode bypass", "mode bypass aktif", "aktifkan bypass", "bypass mode",
+        "bypass mode on", "enable bypass mode", "activate bypass mode", "turn on bypass mode", "switch to bypass mode",
+    ];
+    if on.contains(&said.as_str()) {
+        return Some(true);
+    }
+    let back = ["mode awal", "mode normal", "mode biasa", "mode sebelumnya", "normal mode", "previous mode"];
+    let stop = ["matikan", "matiin", "nonaktifkan", "keluar", "stop", "off", "disable", "deactivate", "exit"];
+    let asked = ["balik", "kembali", "ganti", "aktifkan", "pakai", "switch", "go", "back", "mode", "normal"];
+    let returns = back.iter().any(|b| said.contains(b)) && words.iter().any(|w| asked.contains(w)) && words.len() <= 7;
+    let stops = words.contains(&"bypass") && words.iter().any(|w| stop.contains(w));
+    (returns || stops).then_some(false)
+}
+
 pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     let original = request.trim().trim_end_matches(['.', '!', '?', ',']);
     let mut text = original.to_lowercase().replace(',', "");
@@ -240,6 +268,19 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bypass_is_switched_only_on_purpose() {
+        for on in ["Aktifkan mode bypass.", "Peter, tolong aktifkan mode by pass", "Enable bypass mode"] {
+            assert_eq!(bypass_wanted(on), Some(true), "{on}");
+        }
+        for off in ["Matikan mode bypass", "Turn off bypass mode", "Balik lagi ke mode awal", "Kembali ke mode sebelumnya", "Normal mode"] {
+            assert_eq!(bypass_wanted(off), Some(false), "{off}");
+        }
+        for neither in ["Apa itu mode bypass?", "Jangan aktifkan mode bypass", "Cari cara bypass mode di YouTube", "Buka mode gelap"] {
+            assert_eq!(bypass_wanted(neither), None, "{neither}");
+        }
+    }
 
     #[test]
     fn simple_commands_skip_the_model() {

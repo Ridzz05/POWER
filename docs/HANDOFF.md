@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: bypass mode
+**Added (the owner asked):** "aktifkan mode bypass" / "enable bypass mode" answers every yes-or-no question with yes,
+commands included; "kembali ke mode awal" / "normal mode" or a restart ends it. Only the owner's words switch it
+(`bypass_wanted`), never a tool the model can call. In it, a misheard sentence or text on the screen can run things.
+
 ## 2026-12-27, Ridzz05's agent: Supertonic back to its default 5 steps
 3 steps started sooner but sounded unnatural ("alien", the owner's word). Do not lower it again without listening.
 
