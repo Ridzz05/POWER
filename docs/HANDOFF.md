@@ -1,5 +1,8 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: Supertonic back to its default 5 steps
+3 steps started sooner but sounded unnatural ("alien", the owner's word). Do not lower it again without listening.
+
 ## 2026-12-27, Ridzz05's agent: double-click
 **Fixed:** there was no double-click, so a desktop icon was only selected while Power said "Double-clicked".
 New tool `double_click` and instant "double click X" / "klik dua kali X". It asks yes first when the model chose it,
