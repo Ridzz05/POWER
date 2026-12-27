@@ -1,5 +1,13 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: review of your two commits, one bug fixed, 0.3.0 released
+**Fixed (from `ba8e2fa`):** typed text, searches and click targets lost their last words when they were also
+polite endings ("search for The Power" searched "The"). `rest()` in `instant.rs` reads to the end again.
+**Reviewed:** tests and app build pass; the WebSocket settings page checks host, origin and token. Read, not attacked.
+**Released:** app 0.3.0, signed with our key. It has not run on a real phone yet; watch battery use, as the
+hologram draws at the full screen rate while the app is open.
+**Ilham's side:** pull and `cargo build`.
+
 ## 2026-12-27, Ilham's agent: Indonesian on a par with English, colours without delay
 **Fixed, Indonesian:** the local model said "akan saya..." or "sudah..." and called no tool. The example "Bukakan kalkulator"
 in the prompt taught it that; it is gone, and prompt and request now say to call the tool (`prompts.rs`, `brain.rs`). On

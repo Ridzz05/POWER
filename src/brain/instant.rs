@@ -189,7 +189,8 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
                 let found = text.strip_prefix(prefix)?;
                 let lower = original.to_lowercase();
                 let at = lower.rfind(found)?;
-                Some(original.get(at..at + found.len()).unwrap_or(found).to_string())
+                // To the end: "ya", "lagi" or "Power" at the end belong to what is typed, searched or clicked.
+                Some(original.get(at..).unwrap_or(found).to_string())
             };
             // "cari resep rendang di youtube", as it is more often put.
             for (place, results) in [
@@ -201,7 +202,8 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
                 let Some(short) = text.strip_suffix(place) else { continue };
                 let lead = ["search for ", "carikan saya ", "carikan ", "cariin ", "cari "].iter().find(|lead| short.starts_with(**lead));
                 if let Some(q) = lead.and_then(|lead| rest(lead)) {
-                    return open(&format!("{results}{}", crate::tools::encode(q.get(..q.len() - place.len())?)));
+                    let end = q.to_lowercase().rfind(place)?;
+                    return open(&format!("{results}{}", crate::tools::encode(q.get(..end)?)));
                 }
             }
             for prefix in [
@@ -293,6 +295,18 @@ mod tests {
             let (name, args) = found.unwrap_or(("none", json!({})));
             let value = args.as_object().unwrap().values().next().and_then(Value::as_str).unwrap_or_default();
             assert_eq!((name, value), (tool, what), "{said}");
+        }
+    }
+
+    #[test]
+    fn what_is_typed_or_searched_keeps_its_last_words() {
+        for (said, key, what) in [
+            ("Ketik saya akan datang lagi.", "text", "saya akan datang lagi"),
+            ("ketik terima kasih ya Tuan", "text", "terima kasih ya Tuan"),
+            ("Type I will call you now", "text", "I will call you now"),
+            ("Search for The Power", "query", "The Power"),
+        ] {
+            assert_eq!(parse(said).unwrap().1[key], what, "{said}");
         }
     }
 
