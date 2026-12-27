@@ -38,8 +38,9 @@ provider with an OpenAI-compatible API.
 |------|------------------|
 | Apps, folders and files | "Open Microsoft Word", "buka folder skripsi di drive D", "open the file budget 2026" |
 | Browser and screen | "Search for train tickets", "click Sign in", "tutup tab YouTube" |
-| Windows, volume and brightness | "Switch to Chrome", "set the volume to 50%", "redupkan layar" |
+| Windows, volume and brightness | "Switch to Chrome", "set the volume to 50%", "redupkan layar", "take a screenshot" |
 | Music, weather and questions | "Play the song Bohemian Rhapsody", "cuaca hari ini gimana?" |
+| Quick answers | "What is 15% of 240?", "100 dolar berapa rupiah?", "what time is it in Tokyo?", "apa berita hari ini?" |
 | Reminders, lists and notes | "Remind me at 7 pm to call the bank", "tambahkan susu ke daftar belanja", "what's on my agenda today?" |
 | Power itself | "Change color to blue", "buka setting", "go to sleep" |
 

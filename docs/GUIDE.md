@@ -46,7 +46,7 @@ asked about.
 screen) work on the window in front, and "tampilkan desktop" puts all of them away.
 
 "Ambil screenshot" or "take a screenshot" keeps a picture of the screen in Pictures\Screenshots.
-"Kunci laptop" or "lock the PC" shows the lock screen.
+"Kunci laptop" or "lock the PC" shows the lock screen. "Tidurkan laptop" or "put my PC to sleep" asks first.
 
 ## Songs, weather and questions
 - "Play the song Bohemian Rhapsody" or "putar lagu Kangen" pauses what is playing and starts the first video YouTube
@@ -160,6 +160,10 @@ port 8176 on your router.
 While the phone's microphone is on, the PC's is not heard. The link is TLS to a certificate the pairing code
 pins, with a 256-bit token. Anyone with the code can talk to your PC, so do not share it; `power phone off`
 withdraws it, and `pair` then makes a new one. Questions Power asks before risky actions are asked of the phone too.
+
+The first time you turn the microphone on, the app asks to be left out of Android's battery saving. Without that, Android may
+cut the link while the screen is off. When the phone changes between Wi-Fi and mobile data, the app connects again by itself,
+as long as it can still reach the PC.
 
 ## Mandarin
 With `POWER_LANGUAGE=zh`, Power also understands Mandarin ("嘿 Power，打开记事本") and answers in the language you
