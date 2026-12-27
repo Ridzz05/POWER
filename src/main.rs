@@ -13,6 +13,7 @@ mod phone;
 mod reminders;
 mod screen;
 mod session;
+mod setup;
 mod status;
 mod system;
 mod tools;
@@ -43,6 +44,7 @@ fn run() -> Result<(), String> {
     match command {
         Some("stop") => return system::stop(),
         Some("status") => return status::show(),
+        Some("setup") => return setup::run(args.iter().any(|a| a == "--large"), prompt),
         Some("settings") => return panel::open(false),
         Some("score") => {
             let folder = args.get(1).ok_or("usage: power score <folder with name.wav and name.txt>")?;
@@ -105,7 +107,7 @@ fn run() -> Result<(), String> {
             session::run(&mut brain, ears::Ears::file(Path::new(path))?, false)?
         }
         _ => println!(
-            "usage: power run [--asleep] | status | settings | stop | autostart on|off | phone pair|off | chat | ask <request> | hear <file.wav> | score <folder> | say <text>"
+            "usage: power run [--asleep] | setup [--large] | status | settings | stop | autostart on|off | phone pair|off | chat | ask <request> | hear <file.wav> | score <folder> | say <text>"
         ),
     }
     Ok(())

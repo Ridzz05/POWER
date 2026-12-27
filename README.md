@@ -54,8 +54,19 @@ The [user guide](docs/GUIDE.md) describes each of these in full.
   the screen.
 
 ## Installation
+### 1. Power
+1. Clone this repository, copy `.env.example` to `.env` and fill in the [settings](#configuration).
+2. Run `cargo run --release -- setup`. It lists what speech needs and is not there yet, with sizes and addresses, asks, and
+   then downloads and checks it: whisper.cpp, a speech model, Smart Turn and the Supertonic voice, about 1.4 GB. With
+   `setup --large` it takes the larger speech model.
+3. Run `cargo run --release -- run`, then say "hey Power" and your request.
 
-### 1. Speech recognition
+To start Power at every logon, run `cargo run --release -- autostart on`. This installs a copy in `%LOCALAPPDATA%\power`,
+which still reads `.env` from the project folder, so keep that folder in place.
+
+Sections 2 and 3 are for choosing the parts yourself.
+
+### 2. Speech recognition
 1. Download `whisper-bin-win-cuda-12.4.0-x64.zip` from whisper.cpp release
    [`b5907`](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907) and unpack it to
    `%LOCALAPPDATA%\power-whisper\bin`.
@@ -71,7 +82,7 @@ The [user guide](docs/GUIDE.md) describes each of these in full.
 3. Optional: put [`smart-turn-v3.2-cpu.onnx`](https://huggingface.co/pipecat-ai/smart-turn-v3) (8 MB, BSD 2-clause) in the
    same `models` folder. With it, Power hears whether a sentence was finished and waits when you pause to think.
 
-### 2. Voice
+### 3. Voice
 Power uses the first voice it finds:
 1. Supertonic 3, the only one of the three set up for Indonesian. Unpack
    `sherpa-onnx-supertonic-3-tts-int8-2026-05-11` (sherpa-onnx release
@@ -82,14 +93,6 @@ Power uses the first voice it finds:
 
 With `POWER_VOICE` set, English stays with that Pocket TTS voice and Supertonic speaks only Indonesian. Mandarin has
 a [voice of its own](docs/GUIDE.md#mandarin).
-
-### 3. Power
-1. Clone this repository, copy `.env.example` to `.env` and fill in the [settings](#configuration).
-2. Run `cargo run --release -- run`.
-3. Say "hey Power" and your request.
-
-To start Power at every logon, run `cargo run --release -- autostart on`. This installs a copy in `%LOCALAPPDATA%\power`,
-which still reads `.env` from the project folder, so keep that folder in place.
 
 ## Configuration
 Power reads these settings from `.env`:
@@ -122,6 +125,7 @@ The commands below assume `target\release` is on your `PATH`. Otherwise, replace
 | `power run` | Listen on the microphone |
 | `power run --asleep` | Start hidden and wait for the wake phrase |
 | `power stop` | Stop the running assistant |
+| `power setup` or `setup --large` | Download what speech needs and is missing |
 | `power status` | Tell what is installed, running or missing |
 | `power settings` | Open the settings page |
 | `power phone pair` or `off` | Show the phone pairing code, or withdraw it |
@@ -235,7 +239,7 @@ Power is not written to them, unless you set `POWER_LOG_IGNORED`. Tell the peopl
 | Problem | What to try |
 |---------|-------------|
 | Power does not start, or something is missing | Run `power status`: a line marked with `!` says what to fix |
-| Power mishears short commands | Use the larger Whisper model from [Installation](#1-speech-recognition), and check `POWER_MIC` |
+| Power mishears short commands | Use the larger Whisper model from [Installation](#2-speech-recognition), and check `POWER_MIC` |
 | The GPU runs out of memory, or replies become slow | Remove `ggml-large-v3-q5_0.bin`, so that Power uses the smaller model |
 | Power opens nothing, or the wrong thing | Look in `power.log` for what it heard and what it did |
 | The phone does not connect | Allow Power in the Windows firewall, also for public networks if yours is one, and check that both are on the same network |
@@ -256,7 +260,7 @@ A module with parts of its own keeps them in a folder of the same name, for exam
 
 | Path in `src` | Contents |
 |---|---|
-| `main.rs`, `config.rs`, `log.rs`, `system.rs`, `status.rs` | Command line, `.env`, log file, processes and autostart, `power status` |
+| `main.rs`, `config.rs`, `log.rs`, `system.rs`, `status.rs`, `setup.rs` | Command line, `.env`, log file, processes and autostart, `power status`, `power setup` |
 | `session.rs` | The hands-free loop: wake phrase, pauses, interruptions, sleep |
 | `ears/` | Microphone, splitting speech into utterances, the end of a sentence, whisper.cpp, wake and stop phrases |
 | `brain/` | The conversation, model calls, instructions, instant commands, finding things on the screen |

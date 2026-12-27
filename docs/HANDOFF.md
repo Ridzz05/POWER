@@ -52,6 +52,7 @@ Kept up to date with every commit of this series.
 - "Tidurkan laptop", "put my PC to sleep": the small model closed Chrome or pressed Escape for it. It now asks, then sleeps. Tried up to the question and a "no"; the sleep itself was not tried.
 - New optional setting `POWER_LOG_IGNORED=1`: speech without the wake phrase also goes to `power.log`, to find out why it was ignored. Off by default, so nothing changes for you.
 - `power score <folder>` tells how many of your own recordings are heard word for word, so that a change to hearing can be measured with real voices. Tried with synthetic ones only.
+- `power setup` lists what is missing (whisper.cpp, a speech model, Smart Turn, Supertonic) with sizes and addresses, asks, downloads, checks the published SHA-256 and unpacks. `--large` takes the larger speech model. Tried with Smart Turn and Supertonic; of the whisper.cpp archive only the layout was checked. The README installation starts with it. Nothing to do on your side.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README
