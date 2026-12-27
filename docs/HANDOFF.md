@@ -36,6 +36,7 @@ Kept up to date with every commit of this series.
 - "Tunda 15 menit", "snooze", "remind me again in 2 hours" after a reminder was said; it is remembered until Power stops.
 - "Ulangi", "what did you say?": the last answer word for word, without the model.
 - "Apa berita hari ini?" reads four headlines from Antara, "what's in the news?" from BBC News: public feeds, no key.
+- "Bacakan yang saya salin", "read my clipboard": only on request, up to about 1000 characters. Like any answer it is part of the conversation the model sees; the guide says so.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

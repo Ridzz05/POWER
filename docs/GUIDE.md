@@ -66,6 +66,8 @@ Power works these out itself, without the language model, so they are quick and 
   [Frankfurter](https://frankfurter.dev). Only the two currencies are sent.
 - News: "apa berita hari ini?" reads four headlines from [Antara](https://www.antaranews.com), "what's in the news?" from
   [BBC News](https://www.bbc.com/news).
+- What you copied: "bacakan yang saya salin" or "read my clipboard" reads the text aloud, up to about 1000 characters. Like
+  any answer it stays in the conversation, which goes to the provider of your language model with the next question.
 - This PC: "baterai tinggal berapa?", "how much disk space is left?", "aplikasi apa saja yang terbuka?".
 
 ## Volume and screen

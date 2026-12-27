@@ -62,6 +62,44 @@ pub fn lock() -> Result<String, String> {
     }
 }
 
+/// The text that was copied last, or None when it is something else or nothing.
+fn copied() -> Option<String> {
+    use windows_sys::Win32::System::{
+        DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard},
+        Memory::{GlobalLock, GlobalSize, GlobalUnlock},
+    };
+    const CF_UNICODETEXT: u32 = 13;
+    unsafe {
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            return None;
+        }
+        let held = GetClipboardData(CF_UNICODETEXT);
+        let text = if held.is_null() { null() } else { GlobalLock(held) as *const u16 };
+        let found = (!text.is_null()).then(|| {
+            let all = std::slice::from_raw_parts(text, GlobalSize(held) / 2);
+            let end = all.iter().position(|c| *c == 0).unwrap_or(all.len());
+            let found = String::from_utf16_lossy(&all[..end]);
+            GlobalUnlock(held);
+            found
+        });
+        CloseClipboard();
+        found.filter(|t| !t.trim().is_empty())
+    }
+}
+
+/// As much of a copied text as is pleasant to listen to, up to the end of a word.
+fn aloud(text: &str) -> String {
+    const LONGEST: usize = 1000;
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match text.char_indices().nth(LONGEST) {
+        None => text,
+        Some((end, _)) => {
+            let end = text[..end].rfind(' ').unwrap_or(end);
+            format!("{}. {}", &text[..end], lang::pick("The rest is longer, sir.", "Selebihnya masih panjang, Tuan."))
+        }
+    }
+}
+
 /// A question about the PC that has one exact answer: its battery, its free space, or what is open. Whole requests only.
 pub fn asked(request: &str) -> Option<String> {
     let text = request.to_lowercase().replace(['.', '?', '!', ','], " ").replace("what's", "what is");
@@ -107,6 +145,23 @@ pub fn asked(request: &str) -> Option<String> {
         | "how much free space do i have"
         | "disk space"
         | "check storage" => Some(space()),
+        "bacakan clipboard"
+        | "bacakan isi clipboard"
+        | "baca clipboard"
+        | "baca isi clipboard"
+        | "bacakan papan klip"
+        | "bacakan yang salin"
+        | "bacakan yang tadi salin"
+        | "bacakan teks yang salin"
+        | "apa isi clipboard"
+        | "read clipboard"
+        | "read clipboard aloud"
+        | "read what i copied"
+        | "read out clipboard"
+        | "what is in clipboard" => Some(
+            copied()
+                .map_or_else(|| lang::pick("No text was copied, sir.", "Belum ada teks yang disalin, Tuan.").into(), |text| aloud(&text)),
+        ),
         "apa saja yang terbuka"
         | "aplikasi apa saja yang terbuka"
         | "jendela apa saja yang terbuka"
@@ -174,6 +229,13 @@ fn open_windows() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_copied_text_is_cut_at_a_word() {
+        assert_eq!(aloud("satu\r\n  dua"), "satu dua");
+        let cut = aloud(&"kata é ".repeat(300));
+        assert!(cut.chars().count() < 1050 && (cut.contains("kata. ") || cut.contains("é. ")), "{cut}");
+    }
 
     #[test]
     fn only_whole_questions_about_the_pc_are_answered() {
