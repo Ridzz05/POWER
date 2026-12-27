@@ -48,6 +48,7 @@ Kept up to date with every commit of this series.
 - Fixes from a review of this series: "0.125 kali 8", "Rp50.000 berapa dolar?", "20 berapa persen dari 80?" (now left to the model), "tunda satu setengah jam", "jam berapa di sini?". Reminders said together are put off together. Rates come from version 2 of the Frankfurter API; the first is deprecated. Your fix for "1,25°" is in, in a stricter form.
 - "Ulangi" also repeats a reminder, and no longer reads out what a tool reported.
 - "Aplikasi apa saja yang terbuka?" counts minimised windows and keeps names with a hyphen whole. Text that a password manager marked as private is not read aloud, and a busy clipboard is tried again.
+- "Tutup task manager" when it is not open now says so; the small model ended it with taskkill /f.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

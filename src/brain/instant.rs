@@ -381,7 +381,7 @@ fn app_wanted(text: &str) -> Option<(&'static str, Value)> {
     if closed.is_some_and(tools::is_browser) {
         return Some(("close_app", json!({"app": "browser"})));
     }
-    if let Some(app) = closed.filter(|app| tools::is_open(app)) {
+    if let Some(app) = closed.filter(|app| tools::is_open(app) || tools::is_app(app)) {
         return Some(("close_app", json!({"app": app})));
     }
     let shown = ["pindah ke ", "beralih ke ", "kembali ke ", "tampilkan ", "switch to ", "go back to ", "go to ", "show me ", "show "];
