@@ -52,7 +52,7 @@ pub fn play(stop: &mut impl FnMut() -> bool, rate: f64, fill: impl FnOnce(Arc<Sh
     let filled = clip.clone();
     thread::spawn(move || fill(filled));
     if phone::speaker() {
-        return on_phone(stop, rate, &clip);
+        return on_phone(stop, rate, &clip, asked);
     }
     let _speaker = speaker(clip.clone(), rate)?; // opening it takes a moment, so the speech is begun first
     let mut waiting = true;
@@ -81,7 +81,7 @@ pub fn play(stop: &mut impl FnMut() -> bool, rate: f64, fill: impl FnOnce(Arc<Sh
 }
 
 /// The phone as the speaker: the clip is sent at the pace it plays, so captions and "stop" keep working.
-fn on_phone(stop: &mut impl FnMut() -> bool, rate: f64, clip: &SharedClip) -> Result<bool, String> {
+fn on_phone(stop: &mut impl FnMut() -> bool, rate: f64, clip: &SharedClip, asked: Instant) -> Result<bool, String> {
     const AHEAD: Duration = Duration::from_millis(400);
     // The network and the phone's buffer: without it the end of the reply is heard as the owner.
     const TRAIL: Duration = Duration::from_millis(700);
@@ -95,6 +95,9 @@ fn on_phone(stop: &mut impl FnMut() -> bool, rate: f64, clip: &SharedClip) -> Re
             let count = ((room.as_secs_f64() * rate) as usize).min(clip.samples.len());
             if count > 0 {
                 let chunk: Vec<f32> = clip.samples.drain(..count).collect();
+                if taken == 0 {
+                    log!("voice: first sound sent to the phone after {:.1} s", asked.elapsed().as_secs_f32());
+                }
                 phone::voice(&chunk, rate as u32);
                 widget::sound(&chunk);
                 taken += count;

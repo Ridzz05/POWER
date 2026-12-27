@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: Supertonic starts sooner
+**Changed:** Supertonic uses 3 steps instead of its default: first sound about twice as soon on an i5 210H
+(0.4 s for short replies, 1 s for a long sentence). Quality not judged by ear yet. Affects your voice too.
+**Ilham's side:** pull and `cargo build`; say if it sounds worse.
+
 ## 2026-12-27, Ilham's agent: one hologram everywhere, splash screen, new app icon, app 0.3.0
 **Changed, at Ilham's request, and it replaces Ridzz05's look:** the settings page and the phone app now draw the
 desktop hologram itself (same seed, same traces) instead of an orb of their own. The launcher and notification icons

@@ -10,6 +10,8 @@ use crate::lang;
 pub const RATE: f64 = 44_100.0;
 /// The deepest of its five men, and the clearest in both languages.
 const SPEAKER: i32 = 6;
+/// Refinement passes: the model's default takes about twice as long before anything is heard.
+const STEPS: i32 = 3;
 /// The first part may end at a comma once it is this long, so that a long sentence starts at once.
 const OPENING: usize = 15;
 
@@ -38,7 +40,7 @@ pub fn load() -> Result<OfflineTts, String> {
 
 fn say(tts: &OfflineTts, text: &str) -> Option<Vec<f32>> {
     let extra = HashMap::from([("lang".into(), lang::pick("en", "id").into())]);
-    let config = GenerationConfig { sid: SPEAKER, extra: Some(extra), ..Default::default() };
+    let config = GenerationConfig { sid: SPEAKER, num_steps: STEPS, extra: Some(extra), ..Default::default() };
     tts.generate_with_config(text, &config, None::<fn(&[f32], f32) -> bool>).map(|a| trim(a.samples()).to_vec())
 }
 
