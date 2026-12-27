@@ -76,7 +76,8 @@ language you used.
 The hologram rests in a corner and can be dragged, also while open: rest the pointer on the orb, then drag. While Power listens, thinks or speaks, it opens to show
 captions, the time and the PC's load, and clicks pass through it.
 
-Say "change color to blue" (gold, blue, red, green, purple or white) or "make the orb smaller" or "bigger".
+Say "change color to blue" (gold, blue, red, green, purple or white) or "make the orb smaller" or "bigger",
+or in Indonesian "ganti warna ke biru" (emas, biru, merah, hijau, ungu, putih) or "perkecil orbnya".
 The choice is kept in `settings.json`.
 
 Say "open your settings", or run `power settings`, for a page with sliders for the resting orb, the open orb

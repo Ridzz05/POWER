@@ -266,7 +266,12 @@ pub fn close_app(name: &str) -> Result<String, String> {
         }
     }
     match (closed, kept) {
-        (0, true) => Err("that one runs commands, so I will not close it".into()),
+        (0, true) => Err(lang::pick(
+            "that one runs commands, so I will not close it",
+            "Yang itu menjalankan perintah, Tuan, jadi tidak saya tutup.",
+        )
+        .into()),
+        (0, false) if lang::indonesian() => Err(format!("Tidak ada jendela {name} yang terbuka, Tuan.")),
         (0, false) => Err(format!("no window of {name} is open")),
         _ => Ok(format!("Closed {name}.")),
     }

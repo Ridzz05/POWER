@@ -73,6 +73,12 @@ fn write(all: &[Value]) -> Result<(), String> {
     std::fs::write(config::root().join("reminders.json"), format!("{:#}\n", json!(all))).map_err(|e| format!("reminders not saved: {e}"))
 }
 
+/// "friday", "jumat" or "hari Jumat".
+fn weekday(name: &str) -> Option<usize> {
+    let name = name.trim_start_matches("hari ");
+    WEEKDAYS.iter().position(|d| d.0 == name || d.1.to_lowercase() == name)
+}
+
 /// When `args` ask for: `in_minutes`, or `time` with an optional `day`.
 fn when(args: &Value, now: i64) -> Result<i64, String> {
     // A small model writes numbers as text now and then.
@@ -97,8 +103,8 @@ fn when(args: &Value, now: i64) -> Result<i64, String> {
             "tomorrow" | "besok" => today + DAY,
             "day after tomorrow" | "lusa" => today + 2 * DAY,
             // The next one: a week from now when it is today and the time has passed.
-            name if WEEKDAYS.iter().any(|d| d.0 == name) => {
-                let wanted = WEEKDAYS.iter().position(|d| d.0 == name).unwrap_or_default() as i64;
+            name if weekday(name).is_some() => {
+                let wanted = weekday(name).unwrap_or_default() as i64;
                 let ahead = (wanted - clock(now).wDayOfWeek as i64).rem_euclid(7);
                 today + DAY * if ahead == 0 && today + of_day <= now { 7 } else { ahead }
             }
@@ -209,14 +215,15 @@ pub fn list() -> Result<String, String> {
 
 fn is_meant(reminder: &Value, which: &str) -> bool {
     let text = reminder["text"].as_str().unwrap_or_default().to_lowercase();
-    which == "all" || !which.is_empty() && (text.contains(which) || text.is_empty() && which.contains("timer"))
+    matches!(which, "all" | "semua") || !which.is_empty() && (text.contains(which) || text.is_empty() && which.contains("timer"))
 }
 
 pub fn cancel(which: &str) -> Result<String, String> {
     let which = which.trim().to_lowercase();
     let (gone, kept): (Vec<Value>, Vec<Value>) = read()?.into_iter().partition(|r| is_meant(r, &which));
     if gone.is_empty() {
-        return Err(format!("nothing is called {which}. {}", list()?));
+        let set = list()?;
+        return Err(if lang::indonesian() { format!("Tidak ada pengingat {which}. {set}") } else { format!("nothing is called {which}. {set}") });
     }
     write(&kept)?;
     let gone = gone.iter().map(describe).collect::<Vec<_>>().join("; ");

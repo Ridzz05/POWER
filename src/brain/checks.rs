@@ -2,6 +2,8 @@
 
 use serde_json::Value;
 
+use crate::widget::tint_named;
+
 /// Does `reply` say that a reminder is set when nothing was done in this exchange? `exchange` begins with the request.
 pub fn promises_reminder(exchange: &[Value], reply: &str) -> bool {
     let (request, reply) = (exchange[0]["content"].as_str().unwrap_or_default().to_lowercase(), reply.to_lowercase());
@@ -27,10 +29,27 @@ pub fn claims_close(exchange: &[Value], reply: &str) -> bool {
     let (request, reply) = (exchange[0]["content"].as_str().unwrap_or_default().to_lowercase(), reply.to_lowercase());
     let has = |text: &str, list: &[&str]| text.split(|c: char| !c.is_alphanumeric()).any(|w| list.contains(&w));
     !exchange.iter().any(|m| m["role"] == "tool")
-        && has(&request, &["close", "quit", "exit", "tutup"])
+        && has(&request, &["close", "quit", "exit", "tutup", "tutupkan", "keluar"])
         && !has(&request, &["tab", "tabs", "tabnya"])
         && has(&reply, &["closed", "ditutup", "tertutup", "tutup"])
         && !reply.trim_end().ends_with('?')
+}
+
+/// Does `reply` say that the orb was changed when no tool ran? Then what it should be changed to, if that was said.
+pub fn claims_look(exchange: &[Value], reply: &str) -> Option<Option<&'static str>> {
+    let request = exchange[0]["content"].as_str().unwrap_or_default().split("\n(").next().unwrap_or_default().to_lowercase();
+    let reply = reply.to_lowercase();
+    let words = |text: &str| text.split(|c: char| !c.is_alphanumeric()).map(str::to_string).collect::<Vec<_>>();
+    let (asked, said) = (words(&request), words(&reply));
+    let has = |text: &[String], list: &[&str]| text.iter().any(|w| list.contains(&w.as_str()));
+    let about = ["warna", "warnanya", "warnamu", "color", "colour", "orb", "orbnya", "hologram"];
+    let claims = !exchange.iter().any(|m| m["role"] == "tool")
+        && has(&asked, &about)
+        && has(&asked, &["ganti", "ubah", "berubah", "jadikan", "buat", "bikin", "change", "turn", "turns", "make", "set"])
+        && has(&said, &["mengubah", "diubah", "ubah", "mengganti", "diganti", "ganti", "berubah", "changed", "change", "turned", "set"])
+        && !has(&said, &["tidak", "belum", "maaf", "not", "cannot", "can", "sorry", "unable"])
+        && !reply.trim_end().ends_with('?');
+    claims.then(|| asked.iter().rev().find_map(|w| tint_named(w)))
 }
 
 /// The last request may ask for two things.
@@ -78,6 +97,20 @@ mod tests {
         assert!(!claims_close(&[asked("Close this tab.")], "Closed the tab."));
         assert!(!claims_close(&[asked("Close Chrome."), json!({"role": "tool", "content": "Closed chrome."})], "Closed."));
         assert!(!claims_close(&[asked("Is the shop closed?")], "It is closed today."));
+    }
+
+    #[test]
+    fn an_unchanged_colour_is_noticed() {
+        let asked = |text: &str| [json!({"role": "user", "content": format!("{text}\n(Jawab dalam bahasa Indonesia.)")})];
+        // All of these were said to it, and nothing changed.
+        let purple = asked("and I'll see you next time. Ganti ke warna ungu power");
+        assert_eq!(claims_look(&purple, "Saya akan mengubah warna Power menjadi ungu, Tuan."), Some(Some("purple")));
+        assert_eq!(claims_look(&asked("Turns color to red power."), "Changed to red, sir."), Some(Some("red")));
+        assert_eq!(claims_look(&asked("berubah warna ke warna"), "Sudah diubah warna menjadi biru, Tuan."), Some(None));
+        assert_eq!(claims_look(&asked("ubah warna ke kuasa gila"), "Maaf Tuan, saya tidak mengerti warna itu."), None);
+        assert_eq!(claims_look(&asked("Apa warna langit?"), "Biru, Tuan."), None);
+        let done = [purple[0].clone(), json!({"role": "tool", "content": "Changed."})];
+        assert_eq!(claims_look(&done, "Sudah diubah, Tuan."), None);
     }
 
     #[test]

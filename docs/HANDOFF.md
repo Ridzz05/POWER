@@ -1,5 +1,22 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ilham's agent: Indonesian on a par with English, colours without delay
+**Fixed, Indonesian:** the local model said "akan saya..." or "sudah..." and called no tool. The example "Bukakan kalkulator"
+in the prompt taught it that; it is gone, and prompt and request now say to call the tool (`prompts.rs`, `brain.rs`). On
+Qwen3.5-4B the right tool was chosen in 14 to 16 of 22 Indonesian requests before; 41 of 42 after, most of them the same
+requests (English 33 of 34, its prompt unchanged). Do not add examples of commands there again without measuring.
+**Added:** many more instant commands in Indonesian, also colloquial and slightly misheard ones; a colour that was not
+understood is asked for; a colour change claimed but not made is made (`claims_look`, both languages); "next song" and
+"search for X on YouTube" at once; a few errors that were spoken only in English. "Matikan" alone now sends Power to
+sleep, as "turn off" does. `close_app` is no longer repeated twelve times when it fails.
+**Fixed, delay:** the settings page asked every 3 s for changes made by voice, and each click was a new request, which the
+browser held back for up to 1.7 s while Windows looked for a proxy. Both now use one WebSocket (`/link` in `panel.rs`,
+the token is its first message, Host and Origin are checked): 0 to 3 ms either way. `/settings` and `/preview` are gone.
+**Tried and dropped:** a word list as whisper's prompt. It heard nothing better and wrote "Hey Power, change the color to
+gold" for plain noise.
+**Tested:** `cargo test`; the page in Edge; `power chat` with the local model. **Not tested:** real speech into the microphone.
+**Ridzz05's side:** pull and `cargo build`; reopen the settings page. The phone app is unchanged.
+
 ## 2026-12-27, Ridzz05's agent: Supertonic starts sooner
 **Changed:** Supertonic uses 3 steps instead of its default: first sound about twice as soon on an i5 210H
 (0.4 s for short replies, 1 s for a long sentence). Quality not judged by ear yet. Affects your voice too.

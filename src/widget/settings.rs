@@ -1,11 +1,14 @@
 //! How the owner likes the hologram: colour, sizes and captions, kept in `settings.json`.
 
-use std::sync::Mutex;
+use std::{
+    sync::{Condvar, Mutex},
+    time::Duration,
+};
 
 use serde_json::{json, Value};
 
 use super::hologram::TINTS;
-use crate::{config, log};
+use crate::{config, lang, log};
 
 /// The orbs, at rest and open, in percent of the designed size.
 pub const ORB_RANGE: (u32, u32) = (40, 140);
@@ -28,6 +31,31 @@ pub struct Look {
 const DEFAULT: Look = Look { tint: 0, idle: 100, open: 100, text: 100, captions: true, at: None };
 
 static LOOK: Mutex<Look> = Mutex::new(DEFAULT);
+
+/// Counts the changes the settings page shows, so that it can wait for the next one.
+static CHANGES: Mutex<u64> = Mutex::new(0);
+static CHANGED: Condvar = Condvar::new();
+
+/// The look and its number, as soon as that is not `seen` any more, or after `patience`.
+pub fn look_after(seen: Option<u64>, patience: Duration) -> (Look, u64) {
+    let changes = CHANGES.lock().unwrap();
+    let changes = CHANGED.wait_timeout_while(changes, patience, |now| Some(*now) == seen).unwrap().0;
+    (look(), *changes)
+}
+
+/// The colour with this name, in either language.
+pub fn tint_named(word: &str) -> Option<&'static str> {
+    let word = match word {
+        "emas" | "keemasan" | "golden" => "gold",
+        "biru" => "blue",
+        "merah" => "red",
+        "hijau" | "ijo" => "green",
+        "ungu" => "purple",
+        "putih" => "white",
+        other => other,
+    };
+    TINTS.iter().map(|t| t.0).find(|name| *name == word)
+}
 
 pub fn look() -> Look {
     *LOOK.lock().unwrap()
@@ -66,7 +94,12 @@ pub fn restore() {
 }
 
 fn keep(look: Look) {
-    *LOOK.lock().unwrap() = look;
+    let before = std::mem::replace(&mut *LOOK.lock().unwrap(), look);
+    // Where the orb stands is not on the page, and changes with every step while it is dragged.
+    if (Look { at: None, ..before }) != (Look { at: None, ..look }) {
+        *CHANGES.lock().unwrap() += 1;
+        CHANGED.notify_all();
+    }
     crate::phone::tint(super::orb_colour());
     if let Err(e) = std::fs::write(config::root().join("settings.json"), format!("{:#}\n", look.json())) {
         log!("error: settings not saved: {e}");
@@ -78,10 +111,8 @@ pub fn moved(x: i32, y: i32) {
 }
 
 /// Apply part of a look, from the settings page.
-pub fn apply(change: &Value) -> Look {
-    let new = look().with(change);
-    keep(new);
-    new
+pub fn apply(change: &Value) {
+    keep(look().with(change));
 }
 
 /// "bigger", "smaller" or the name of a colour, as spoken.
@@ -89,8 +120,12 @@ fn spoken(look: Look, to: &str) -> Result<Look, String> {
     Ok(match to {
         "bigger" => look.with(&json!({"idle": look.idle + STEP, "open": look.open + STEP})),
         "smaller" => look.with(&json!({"idle": look.idle.saturating_sub(STEP), "open": look.open.saturating_sub(STEP)})),
-        name if TINTS.iter().any(|t| t.0 == name) => look.with(&json!({"colour": name})),
-        other => return Err(format!("I cannot make the orb {other}.")),
+        "" => return Err(crate::tools::which_colour().into()),
+        other => match tint_named(other) {
+            Some(name) => look.with(&json!({"colour": name})),
+            None if lang::indonesian() => return Err(format!("Orbnya tidak bisa saya buat {other}, Tuan.")),
+            None => return Err(format!("I cannot make the orb {other}.")),
+        },
     })
 }
 
@@ -111,5 +146,20 @@ mod tests {
         let small = spoken(spoken(DEFAULT, "smaller").unwrap(), "blue").unwrap();
         assert_eq!((TINTS[small.tint].0, small.idle, small.open), ("blue", 80, 80));
         assert!(spoken(DEFAULT, "sideways").is_err());
+        assert_eq!(TINTS[spoken(DEFAULT, "ungu").unwrap().tint].0, "purple");
+    }
+
+    #[test]
+    fn the_page_hears_of_a_change_at_once() {
+        let (_, seen) = look_after(None, Duration::ZERO);
+        let waiting = std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            (look_after(Some(seen), Duration::from_secs(5)).1, started.elapsed())
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        *CHANGES.lock().unwrap() += 1;
+        CHANGED.notify_all();
+        let (now, waited) = waiting.join().unwrap();
+        assert!(now != seen && waited < Duration::from_secs(1), "{waited:?}");
     }
 }

@@ -93,22 +93,25 @@ pub fn pick<'a>(english: &'a str, indonesian: &'a str) -> &'a str {
 
 /// Common words counted: above zero it is Indonesian, below zero English.
 pub fn evidence(text: &str) -> i32 {
-    const INDONESIAN: [&str; 103] = [
+    const INDONESIAN: &[&str] = &[
         "ada", "adalah", "akan", "aku", "anda", "apa", "apakah", "bagaimana", "bahasa", "baik", "batalkan", "belum", "benar", "berapa",
         "bisa", "buatkan", "buka", "bukakan", "bukan", "cari", "carikan", "coba", "dan", "dari", "dengan", "di", "gulir", "hapus", "hari",
         "ingat", "ingatkan", "ini", "itu", "jam", "jangan", "kalau", "kamu", "kasih", "ke", "kenapa", "ketik", "klik", "lagi", "lagu",
-        "layar", "lihat", "maaf", "malam", "mana", "matikan", "menurutmu", "nanti", "pagi", "pakai", "pasang", "pengingat", "putar",
+        "layar", "lihat", "maaf", "malam", "mana", "menurutmu", "nanti", "pagi", "pakai", "pasang", "pengingat", "putar",
         "saja", "saya", "sekarang", "selalu", "selamat", "semua", "siang", "siapa", "sore", "sudah", "telah", "terima", "tidak", "tolong",
         "tuan", "tuliskan", "tutup", "untuk", "ya", "yang", "karena", "atau", "dalam", "pada", "juga", "sangat", "oleh", "seperti",
         "lebih", "dapat", "memiliki", "sekitar", "siap", "terbuka", "kota", "menit", "bahwa", "mau", "masuk", "lanjut", "lanjutkan",
         "ganti", "cek", "lagunya", "tutupkan", "cukup",
+        "aja", "bantu", "berhenti", "besarkan", "besok", "bikin", "biru", "buat", "ceritakan", "dong", "emas", "gak", "gimana", "hijau",
+        "jadi", "jeda", "jelaskan", "kapan", "kecilkan", "kembali", "matikan", "menjadi", "merah", "naikkan", "nggak", "perbesar",
+        "perkecil", "putih", "suara", "suaranya", "tekan", "tentang", "turunkan", "ubah", "udah", "ungu", "warna", "warnanya",
     ];
-    const ENGLISH: [&str; 67] = [
+    const ENGLISH: &[&str] = &[
         "a", "about", "all", "am", "an", "and", "any", "are", "be", "been", "can", "cancel", "close", "do", "for", "from", "good", "has",
         "have", "how", "i", "in", "is", "it", "me", "morning", "my", "not", "now", "of", "off", "on", "open", "or", "please", "read",
         "remind", "reminders", "right", "scroll", "search", "set", "show", "sir", "tell", "thank", "thanks", "that", "the", "there",
         "this", "to", "turn", "was", "what", "when", "where", "which", "who", "why", "will", "with", "would", "yes", "you", "your",
-        "evening",
+        "evening", "change", "color", "colour", "make",
     ];
     text.to_lowercase().split(|c: char| !c.is_alphanumeric()).map(|w| INDONESIAN.contains(&w) as i32 - ENGLISH.contains(&w) as i32).sum()
 }
@@ -321,6 +324,8 @@ mod tests {
             ("Masuk. Pass it.", Some(EN), ID, ID),
             ("Aku lagi capek", None, EN, ID),
             ("Terima kasih", Some(ID), EN, ID),
+            ("Ganti ke warna emas", Some(EN), EN, ID),
+            ("Besarkan suaranya", Some(EN), EN, ID),
             // And the other way round.
             ("Open YouTube and search for cats", Some(EN), ID, EN),
             ("What time is it?", Some(ID), ID, EN),

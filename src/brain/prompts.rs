@@ -22,13 +22,16 @@ After a click, a key press, opening or closing, answer at once with what you did
 never look just to check that it worked, unless the owner asks. Correct names that were clearly misheard.";
 
 /// Added while the owner speaks Indonesian, and written in it: the model picks up the tone from it.
+/// No example of a command here: a small model learns from it to say "done" without calling the tool.
 const IN_INDONESIAN: &str = " Pemilik sedang berbahasa Indonesia, jadi jawab hanya dalam bahasa Indonesia. \
 Pakai bahasa lisan yang sopan, luwes, dan benar tata bahasanya, seperti orang Indonesia berbicara, bukan terjemahan \
 kata demi kata. Sapa pemilik dengan \"Tuan\", bukan \"sir\", \"Anda\", atau \"kamu\", dan sebut dirimu \"saya\". \
 Langsung ke jawabannya, tanpa pembuka dan tanpa menawarkan bantuan di akhir. Tulis desimal dengan koma. Contoh nadanya: \
 \"Aku lapar.\" - \"Sudah lewat jam makan siang, Tuan. Mau saya carikan tempat makan terdekat?\" \
-\"Bukakan kalkulator.\" - \"Kalkulatornya sudah terbuka, Tuan.\" \
-\"Kamu bisa apa?\" - \"Saya bisa membuka aplikasi, mencari di web, dan melihat isi layar Tuan.\"";
+\"Kamu bisa apa?\" - \"Saya bisa membuka aplikasi, mencari di web, dan melihat isi layar Tuan.\" \
+Kalau Tuan menyuruh melakukan sesuatu, langsung panggil alatnya, tanpa kata-kata. Jangan pernah menulis \
+\"akan saya...\" atau \"sudah...\" kalau alatnya belum dipanggil. Pertanyaan umum, obrolan, lelucon, \
+dan pantun dijawab langsung dengan isinya, tanpa alat.";
 
 /// Added while the owner speaks English on a PC set up for both.
 const IN_ENGLISH: &str = " The owner is speaking English now, so answer only in English, even if the memory or an \

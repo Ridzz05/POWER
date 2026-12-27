@@ -251,16 +251,19 @@ let look = null, online = false;
 let resting = 0; // until when the stage shows the resting size
 let tint = TINTS.gold, before = TINTS.gold, wave = 9;
 
-async function call(path, body) {
-  try {
-    const reply = await fetch(path, { method: body ? "POST" : "GET", headers: { "X-Power-Token": token }, body: body && JSON.stringify(body) });
-    if (!reply.ok) throw new Error(reply.status === 403 ? "This page has expired. Say “open your settings” again." : "Power answered with error " + reply.status);
-    show(await reply.json());
-    say("Saved on this PC", true);
-  } catch (error) {
-    say(error instanceof TypeError ? "Power is not running. Start it, then open this page again." : error.message, false);
-  }
+// One connection both ways: what is set here is there at once, and so is what is changed by voice.
+let link;
+function connect() {
+  link = new WebSocket("ws://" + location.host + "/link");
+  link.onopen = () => link.send(token);
+  link.onmessage = event => { show(JSON.parse(event.data)); say("Saved on this PC", true); };
+  link.onclose = event => {
+    if (event.code === 1008) return say("This page has expired. Say “open your settings” again.", false);
+    say("Power is not running. Start it, then open this page again.", false);
+    setTimeout(connect, 3000);
+  };
 }
+const send = change => { if (link.readyState === WebSocket.OPEN) link.send(JSON.stringify(change)); };
 
 function say(text, good) {
   if ($("state").textContent !== text) $("state").textContent = text;
@@ -327,15 +330,13 @@ form.addEventListener("input", event => {
   if (input.type === "range") { resting = input.name === "idle" ? performance.now() + 2500 : 0; label(input); }
   if (input.name === "colour") wear(value); // at once, not when it is saved
   lay();
-  call("/settings", { [input.name]: value });
+  send({ [input.name]: value });
 });
 form.addEventListener("submit", event => event.preventDefault());
-$("preview").onclick = () => { wave = 0; before = tint; call("/preview", {}); };
-$("reset").onclick = () => { document.activeElement.blur(); call("/settings", { idle: 100, open: 100, text: 100 }); };
+$("preview").onclick = () => { wave = 0; before = tint; send({ preview: true }); };
+$("reset").onclick = () => { document.activeElement.blur(); send({ idle: 100, open: 100, text: 100 }); };
 
-call("/settings");
-// Voice commands change the look too.
-setInterval(() => { if (!document.hidden) call("/settings"); }, 3000);
+connect();
 
 // ---- Motion
 
@@ -375,7 +376,7 @@ function frame(now) {
   const woke = wake > .7;
   wake = Math.min(1, wake + seconds / 1.6);
   if (look && !woke && wake > .7) lay();
-  wave += seconds * 1.9;
+  wave += seconds * 4.5; // about 0.3 s from core to rim: the desktop changes at once
   if (!held) {
     turn = turn.map((t, i) => t + push[i] * seconds);
     turn[1] -= turn[1] * near(1.5); // it rights itself

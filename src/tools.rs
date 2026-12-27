@@ -104,6 +104,14 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
     result.unwrap_or_else(|e| format!("Failed: {e}"))
 }
 
+/// Asked when a new colour was wanted but not understood.
+pub fn which_colour() -> &'static str {
+    lang::pick(
+        "Which colour, sir? Gold, blue, red, green, purple or white.",
+        "Warna apa, Tuan? Pilihannya emas, biru, merah, hijau, ungu, atau putih.",
+    )
+}
+
 pub fn refused() -> String {
     lang::pick("The owner did not say yes.", "Baik, Tuan, tidak jadi.").into()
 }

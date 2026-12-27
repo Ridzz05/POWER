@@ -3,61 +3,131 @@
 
 use serde_json::{json, Value};
 
+use crate::widget::tint_named;
+
+/// "change color to blue", "ganti warnanya ke biru dong", "perkecil orbnya": what the orb should become, or "" for a
+/// colour that was not understood. Every word has to be one of these, but for a colour heard slightly wrong.
+fn look_wanted(text: &str) -> Option<&'static str> {
+    const VERBS: &[&str] = &[
+        "change", "make", "turn", "turns", "switch", "set", "ganti", "gantikan", "gantiin", "gantilah", "diganti", "ubah", "ubahlah",
+        "ubahkan", "ubahin", "rubah", "diubah", "berubah", "jadikan", "jadiin", "jadilah", "buat", "buatkan", "bikin", "bikinin", "pakai",
+    ];
+    const COLOUR: &[&str] = &["color", "colour", "warna", "warnanya", "warnamu"];
+    // "Orang" and "orp" are what whisper makes of "orb" in an Indonesian sentence.
+    const ORB: &[&str] = &[
+        "orb", "orbs", "orbnya", "orbmu", "orp", "orpnya", "orang", "orangnya", "hologram", "hologramnya", "hologrammu", "yourself", "dirimu",
+    ];
+    const LINKS: &[&str] = &[
+        "to", "the", "your", "into", "a", "ke", "jadi", "menjadi", "dengan", "lebih", "itu", "ini", "power", "kamu",
+    ];
+    const BIGGER: &[&str] = &["bigger", "larger", "besar", "besarkan", "perbesar", "besarin", "gede", "gedein"];
+    const SMALLER: &[&str] = &["smaller", "kecil", "kecilkan", "perkecil", "kecilin"];
+    let text = text.replace("kewarna", "ke warna");
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let known = |w: &&&str| VERBS.contains(w) || COLOUR.contains(w) || ORB.contains(w) || LINKS.contains(w);
+    let rest: Vec<&str> = words.iter().filter(|w| !known(w)).copied().collect();
+    // "Biru." alone answers "which colour?".
+    let [to] = rest[..] else {
+        return (rest.is_empty() && has(VERBS) && has(COLOUR)).then_some("");
+    };
+    if has(ORB) && !has(COLOUR) {
+        if BIGGER.contains(&to) {
+            return Some("bigger");
+        } else if SMALLER.contains(&to) {
+            return Some("smaller");
+        }
+    }
+    if let Some(name) = tint_named(to) {
+        return (words.len() == 1 || has(VERBS) || has(COLOUR)).then_some(name);
+    }
+    if !(has(VERBS) && has(COLOUR)) {
+        return None;
+    }
+    let near = |name: &&&str| one_letter_apart(name, to);
+    let names = ["gold", "blue", "red", "green", "purple", "white", "emas", "biru", "merah", "hijau", "ungu", "putih"];
+    Some(names.iter().find(near).and_then(|name| tint_named(name)).unwrap_or(""))
+}
+
+/// Equal but for one letter that is wrong, missing or too many: "mas" for "emas", "cold" for "gold".
+fn one_letter_apart(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let same = a.iter().zip(&b).take_while(|(a, b)| a == b).count();
+    let (a, b) = (&a[same..], &b[same..]);
+    a.len() + b.len() > 0 && (a.get(1..) == b.get(1..) && !a.is_empty() || a.get(1..) == Some(b) || b.get(1..) == Some(a))
+}
+
+/// "besarkan volume", "kecilin suaranya": the volume key for a verb and a word for the sound.
+fn volume_wanted(text: &str) -> Option<&'static str> {
+    let (verb, what) = text.split_once(' ')?;
+    if !["suara", "suaranya", "volume", "volumenya", "suara musiknya", "suara videonya"].contains(&what) {
+        return None;
+    }
+    match verb {
+        "besarkan" | "keraskan" | "naikkan" | "tambah" | "tambahkan" | "tinggikan" | "perbesar" | "naikin" | "kerasin" | "gedein" | "besarin" => {
+            Some("volume_up")
+        }
+        "kecilkan" | "pelankan" | "turunkan" | "kurangi" | "rendahkan" | "perkecil" | "turunin" | "kecilin" | "pelanin" | "kurangin" => {
+            Some("volume_down")
+        }
+        "matikan" | "nyalakan" | "hidupkan" | "senyapkan" | "bisukan" | "matiin" | "nyalain" | "hilangkan" => Some("mute"),
+        _ => None,
+    }
+}
+
 pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     let original = request.trim().trim_end_matches(['.', '!', '?', ',']);
     let mut text = original.to_lowercase().replace(',', "");
     // Again until nothing comes off: "could you please ..." has two.
     while let Some(rest) = [
         "please ", "can you ", "could you ", "no ", "okay ", "ok ", "just ", "now ", "tolong ", "coba ", "bisa ", "bisakah ", "kamu ",
-        "oke ", "sekarang ",
+        "oke ", "sekarang ", "mohon ", "silakan ", "saya mau ", "aku mau ", "saya ingin ", "ayo ", "eh ", "power ",
     ]
     .iter()
     .find_map(|lead| text.strip_prefix(lead))
     {
         text = rest.to_string();
     }
-    for tail in [
+    while let Some(rest) = [
         " please", " for me", " again", " a bit", " a little", " more", " now", " dong", " ya", " sekarang", " lagi", " sedikit", " saja",
-        " power", " peter",
-    ] {
-        if let Some(rest) = text.strip_suffix(tail) {
-            text = rest.to_string();
-        }
+        " power", " peter", " deh", " nih", " aja", " dikit", " tuan", " untuk saya", " buat saya",
+    ]
+    .iter()
+    .find_map(|tail| text.strip_suffix(tail))
+    {
+        text = rest.to_string();
     }
-    if let Some(what) = ["bukakan saya ", "bukakan ", "buka website ", "buka situs "].iter().find_map(|lead| text.strip_prefix(lead)) {
-        text = format!("buka {}", what.trim_start_matches("website ").trim_start_matches("situs "));
+    for (verb, spoken) in [
+        ("buka ", &["bukakan saya ", "bukakan ", "bukain ", "buka "][..]),
+        ("tutup ", &["tutupkan ", "tutupin ", "tutup "]),
+        ("scroll ", &["skrol ", "scroll "]),
+        ("klik ", &["klikkan ", "klik pada ", "klik di ", "tekan tombol ", "pencet tombol ", "klik "]),
+        ("tekan ", &["pencet ", "tekan "]),
+        ("ketik ", &["ketikkan ", "ketikin ", "ketik "]),
+    ] {
+        if let Some(what) = spoken.iter().find_map(|lead| text.strip_prefix(lead)) {
+            let kinds = ["website ", "situs ", "aplikasi "];
+            let what = if verb == "buka " || verb == "tutup " { kinds.iter().find_map(|k| what.strip_prefix(k)).unwrap_or(what) } else { what };
+            text = format!("{verb}{what}");
+            break;
+        }
     }
     let scroll = |d: &str| Some(("scroll", json!({"direction": d})));
     let key = |k: &str| Some(("press_key", json!({"key": k})));
     let media = |a: &str| Some(("media", json!({"action": a})));
     let open = |t: &str| Some(("open", json!({"target": t})));
     let look = |c: &str| Some(("appearance", json!({"change": c})));
-    // "change color to blue", "make the orb smaller", "ganti warna jadi biru"
-    let wanted = [
-        "change color to ", "change the color to ", "change your color to ", "change colour to ", "change the colour to ",
-        "change your colour to ", "make the orb ", "make yourself ", "change the orb to ", "ganti warna jadi ", "ganti warnanya jadi ",
-        "ubah warna jadi ", "ubah warnanya jadi ",
-    ]
-    .iter()
-    .find_map(|lead| text.strip_prefix(lead));
-    let wanted = wanted.map(|w| match w {
-        "emas" => "gold",
-        "biru" => "blue",
-        "merah" => "red",
-        "hijau" => "green",
-        "ungu" => "purple",
-        "putih" => "white",
-        other => other,
-    });
-    if let Some(c) = wanted.filter(|w| ["bigger", "smaller"].contains(w) || crate::widget::TINTS.iter().any(|t| t.0 == *w)) {
-        return look(c);
+    if let Some(to) = look_wanted(&text) {
+        return look(to);
+    }
+    if let Some(action) = volume_wanted(&text) {
+        return media(action);
     }
     match text.as_str() {
-        "open settings" | "open your settings" | "open power settings" | "buka pengaturan" | "buka pengaturanmu" => {
+        "open settings" | "open your settings" | "open power settings" | "buka pengaturan" | "buka pengaturanmu"
+        | "buka pengaturannya" | "buka pengaturan power" | "buka setelan" | "buka setelanmu" => {
             Some(("open_settings", json!({})))
         }
-        "bigger orb" | "perbesar orb" | "perbesar orbnya" => look("bigger"),
-        "smaller orb" | "perkecil orb" | "perkecil orbnya" => look("smaller"),
         "scroll down"
         | "scroll it down"
         | "scroll the page down"
@@ -65,9 +135,9 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         | "gulir ke bawah"
         | "scroll ke bawah"
         | "geser ke bawah"
-        | "gulir turun" => scroll("down"),
+        | "gulir turun" | "gulir bawah" | "geser turun" | "scroll bawah" | "scroll turun" | "ke bawah" | "turun ke bawah" => scroll("down"),
         "scroll up" | "scroll it up" | "scroll the page up" | "page up" | "gulir ke atas" | "scroll ke atas" | "geser ke atas"
-        | "gulir naik" => scroll("up"),
+        | "gulir naik" | "gulir atas" | "geser naik" | "scroll atas" | "scroll naik" | "ke atas" | "naik ke atas" => scroll("up"),
         "scroll to the top" | "go to the top" | "gulir ke paling atas" | "scroll ke paling atas" | "ke paling atas" => scroll("top"),
         "scroll to the bottom" | "go to the bottom" | "gulir ke paling bawah" | "scroll ke paling bawah" | "ke paling bawah" => {
             scroll("bottom")
@@ -78,30 +148,27 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         }
         "close calculator" | "close the calculator" | "tutup kalkulator" => Some(("close_app", json!({"app": "calculator"}))),
         "close notepad" | "close the notepad" | "tutup notepad" => Some(("close_app", json!({"app": "notepad"}))),
-        "go back" | "kembali" | "kembali ke halaman sebelumnya" => key("back"),
-        "close the tab" | "close tab" | "close this tab" | "tutup tab" | "tutup tab ini" | "tutup tabnya" => key("close_tab"),
+        "go back" | "kembali" | "balik" | "mundur" | "halaman sebelumnya" | "kembali ke halaman sebelumnya" => key("back"),
+        "close the tab" | "close tab" | "close this tab" | "tutup tab" | "tutup tab ini" | "tutup tab itu" | "tutup tabnya" => key("close_tab"),
         "new tab" | "open a new tab" | "tab baru" | "buka tab baru" => key("new_tab"),
-        "next tab" | "tab berikutnya" | "pindah tab" => key("next_tab"),
-        "refresh" | "refresh the page" | "muat ulang" | "muat ulang halaman" | "muat ulang halamannya" | "refresh halaman" => {
+        "next tab" | "tab berikutnya" | "tab selanjutnya" | "pindah tab" | "ganti tab" => key("next_tab"),
+        "refresh" | "refresh the page" | "muat ulang" | "muat ulang halaman" | "muat ulang halamannya" | "refresh halaman" | "refresh halamannya"
+        | "muat ulang halaman ini" | "segarkan halaman" => {
             key("refresh")
         }
         "press enter" | "tekan enter" => key("enter"),
         "press escape" | "tekan escape" => key("escape"),
         "press space" | "tekan spasi" => key("space"),
-        "full screen" | "fullscreen" | "layar penuh" => key("fullscreen"),
+        "full screen" | "fullscreen" | "layar penuh" | "buat layar penuh" | "jadikan layar penuh" | "buat jadi layar penuh" => key("fullscreen"),
         "pause" | "play" | "pause the video" | "play the video" | "pause the music" | "jeda" | "jeda videonya" | "jeda musiknya"
-        | "putar videonya" | "lanjutkan videonya" => media("play_pause"),
-        "volume up" | "turn it up" | "turn up the volume" | "besarkan suara" | "besarkan suaranya" | "keraskan suaranya"
-        | "naikkan volume" | "naikkan volumenya" => media("volume_up"),
-        "volume down"
-        | "turn it down"
-        | "turn down the volume"
-        | "kecilkan suara"
-        | "kecilkan suaranya"
-        | "pelankan suaranya"
-        | "turunkan volume"
-        | "turunkan volumenya" => media("volume_down"),
-        "mute" | "unmute" | "matikan suara" | "matikan suaranya" | "nyalakan suaranya" => media("mute"),
+        | "jeda lagunya" | "jeda dulu" | "pause videonya" | "pause musiknya" | "pause lagunya" | "hentikan videonya" | "hentikan musiknya"
+        | "hentikan lagunya" | "putar videonya" | "putar musiknya" | "putar lagunya" | "lanjutkan videonya" | "lanjutkan musiknya"
+        | "lanjutkan lagunya" | "play the music" => media("play_pause"),
+        "next song" | "next track" | "lagu berikutnya" | "lagu selanjutnya" => media("next"),
+        "previous song" | "previous track" | "lagu sebelumnya" => media("previous"),
+        "volume up" | "turn it up" | "turn up the volume" => media("volume_up"),
+        "volume down" | "turn it down" | "turn down the volume" => media("volume_down"),
+        "mute" | "unmute" | "bisukan" => media("mute"),
         "open chrome" | "open google chrome" | "buka chrome" | "buka google chrome" => open("chrome"),
         "open notepad" | "buka notepad" => open("notepad"),
         "open calculator" | "open the calculator" | "buka kalkulator" => open("calc"),
@@ -122,8 +189,21 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
                 let found = text.strip_prefix(prefix)?;
                 let lower = original.to_lowercase();
                 let at = lower.rfind(found)?;
-                Some(original.get(at..).unwrap_or(found).to_string())
+                Some(original.get(at..at + found.len()).unwrap_or(found).to_string())
             };
+            // "cari resep rendang di youtube", as it is more often put.
+            for (place, results) in [
+                (" on youtube", "https://www.youtube.com/results?search_query="),
+                (" di youtube", "https://www.youtube.com/results?search_query="),
+                (" di google", "https://www.google.com/search?q="),
+                (" di internet", "https://www.google.com/search?q="),
+            ] {
+                let Some(short) = text.strip_suffix(place) else { continue };
+                let lead = ["search for ", "carikan saya ", "carikan ", "cariin ", "cari "].iter().find(|lead| short.starts_with(**lead));
+                if let Some(q) = lead.and_then(|lead| rest(lead)) {
+                    return open(&format!("{results}{}", crate::tools::encode(q.get(..q.len() - place.len())?)));
+                }
+            }
             for prefix in [
                 "search youtube for ", "open youtube and search for ", "open youtube and search ", "open youtube and type ",
                 "cari di youtube ", "buka youtube dan cari ",
@@ -133,7 +213,7 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
                     return open(&format!("https://www.youtube.com/results?search_query={}", crate::tools::encode(q)));
                 }
             }
-            if let Some(q) = rest("search for ").or_else(|| rest("google ")).or_else(|| rest("cari di google ")) {
+            if let Some(q) = rest("search for ").or_else(|| rest("google ")).or_else(|| rest("cari di google ")).or_else(|| rest("cari di internet ")) {
                 return Some(("web_search", json!({"query": q})));
             }
             if let Some(t) = rest("click on ").or_else(|| rest("click ")).or_else(|| rest("klik ")) {
@@ -169,6 +249,51 @@ mod tests {
             assert_eq!(parse(text).unwrap().1["target"], "https://www.youtube.com", "{text}");
         }
         assert_eq!(parse("Search for SpongeBob movies").unwrap().1["query"], "SpongeBob movies");
+    }
+
+    #[test]
+    fn indonesian_is_understood_as_well_as_english() {
+        for (said, tool, what) in [
+            // The first two were said to it, and only answered.
+            ("Ganti ke warna emas", "appearance", "gold"),
+            ("Ganti ke warna ungu power", "appearance", "purple"),
+            ("Ubah warnanya jadi hijau dong.", "appearance", "green"),
+            ("Tolong ganti warna orb menjadi biru, ya.", "appearance", "blue"),
+            ("Jadikan warnamu putih", "appearance", "white"),
+            ("Biru.", "appearance", "blue"),
+            // As whisper wrote them down.
+            ("Ganti kewarna mas.", "appearance", "gold"),
+            ("Tolong ganti warna orang menjadi hijau.", "appearance", "green"),
+            ("ubah warna ke merak", "appearance", "red"),
+            ("Change the color to cold", "appearance", "gold"),
+            // No colour, or none that can be made out: Power asks which.
+            ("berubah warna ke warna", "appearance", ""),
+            ("Ubah warnanya jadi umum.", "appearance", ""),
+            ("Perkecil orbnya", "appearance", "smaller"),
+            ("Bikin orbnya lebih gede", "appearance", "bigger"),
+            ("Kerasin dikit suaranya", "none", ""),
+            ("Kerasin suaranya dikit dong", "media", "volume_up"),
+            ("Kecilkan volumenya", "media", "volume_down"),
+            ("Matikan suaranya", "media", "mute"),
+            ("Lagu berikutnya", "media", "next"),
+            ("Bukain aplikasi kalkulator", "open", "calc"),
+            ("Tutup aplikasi Chrome", "close_app", "chrome"),
+            ("Pencet tombol Subscribe", "click", "Subscribe"),
+            ("Pencet enter", "press_key", "enter"),
+            ("Skrol ke bawah", "scroll", "down"),
+            ("Ketikkan Halo Semua", "type_text", "Halo Semua"),
+            ("Cari resep Rendang di YouTube", "open", "https://www.youtube.com/results?search_query=resep%20Rendang"),
+            ("Cari resep rendang di YouTube dong", "open", "https://www.youtube.com/results?search_query=resep%20rendang"),
+            ("Search for cats on YouTube", "open", "https://www.youtube.com/results?search_query=cats"),
+            ("ganti warna mobil di gambar jadi merah", "none", ""),
+            ("Apa warna langit", "none", ""),
+            ("jangan ganti warna ke biru", "none", ""),
+        ] {
+            let found = parse(said);
+            let (name, args) = found.unwrap_or(("none", json!({})));
+            let value = args.as_object().unwrap().values().next().and_then(Value::as_str).unwrap_or_default();
+            assert_eq!((name, value), (tool, what), "{said}");
+        }
     }
 
     #[test]

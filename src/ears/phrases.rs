@@ -114,7 +114,7 @@ pub fn is_farewell(request: &str) -> bool {
             !matches!(
                 *w,
                 "yourself" | "self" | "you" | "can" | "could" | "just" | "please" | "now" | "ok" | "okay" | "hey" | "sir" | "then" | "dong"
-                    | "ya" | "saja" | "aja" | "sekarang" | "yeah" | "yes" | "your" | "bitte" | "bit"
+                    | "ya" | "saja" | "aja" | "sekarang" | "tolong" | "coba" | "bisa" | "kamu" | "oke" | "deh" | "tuan" | "yeah" | "yes" | "your" | "bitte" | "bit"
             )
         })
         .collect::<Vec<_>>()
@@ -132,7 +132,7 @@ pub fn is_farewell(request: &str) -> bool {
                 | "shut down"
                 | "selamat tinggal" | "sampai jumpa" | "sampai nanti" | "dadah"
                 | "tidur" | "tidurlah" | "tidur dulu" | "istirahat" | "istirahatlah" | "istirahat dulu"
-                | "matikan dirimu" | "matikan diri" | "nonaktif"
+                | "matikan" | "matikan dirimu" | "matikan diri" | "nonaktif" | "nonaktifkan dirimu" | "tidur sana" | "pergi" | "pergi sana" | "sembunyi"
         )
 }
 
@@ -178,6 +178,12 @@ pub fn is_unfinished(text: &str) -> bool {
                     | "di"
                     | "dari"
                     | "dengan"
+                    | "warna"
+                    | "menjadi"
+                    | "pada"
+                    | "karena"
+                    | "supaya"
+                    | "agar"
             )
         })
 }
@@ -272,17 +278,20 @@ mod tests {
 
     #[test]
     fn farewells_are_whole_sentences() {
-        for text in ["Goodbye, Power.", "Bye, Power.", "Go to sleep", "Power, shut down.", "Sampai nanti, Power."] {
+        for text in [
+            "Goodbye, Power.", "Bye, Power.", "Go to sleep", "Power, shut down.", "Sampai nanti, Power.", "Tolong matikan dirimu.",
+            "Matikan saja.", "Tidur dulu, Power.", "Oke, kamu bisa istirahat sekarang.",
+        ] {
             assert!(is_farewell(text), "{text}");
         }
-        for text in ["shut down the computer", "say goodbye to him", "matikan komputer"] {
+        for text in ["shut down the computer", "say goodbye to him", "matikan komputer", "matikan suaranya", "bisa tolong", "pergi ke YouTube"] {
             assert!(!is_farewell(text), "{text}");
         }
     }
 
     #[test]
     fn a_dangling_word_means_more_is_coming() {
-        for more in ["open Chrome and", "search for,", "I want to"] {
+        for more in ["open Chrome and", "search for,", "I want to", "ganti ke warna"] {
             assert!(is_unfinished(more), "{more}");
         }
         for done in ["open Chrome.", "what time is it?", ""] {

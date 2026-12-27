@@ -14,7 +14,7 @@ use std::{
 use serde_json::{json, Value};
 
 use self::{
-    checks::{asks_about_screen, asks_for_reminder, claims_close, has_more, needed, promises_reminder},
+    checks::{asks_about_screen, asks_for_reminder, claims_close, claims_look, has_more, needed, promises_reminder},
     client::Client,
 };
 use crate::{config::Config, lang, log, reminders, screen, tools};
@@ -61,7 +61,11 @@ impl Brain {
         let before = self.history.len();
         // Said with each request: after some turns in one language the model would stay in it.
         let language = if lang::both() {
-            lang::say("\n(Reply in English.)", "\n(Jawab dalam bahasa Indonesia.)", "\n(请用中文回答。)")
+            lang::say(
+                "\n(Reply in English.)",
+                // Without the second sentence the local model promises in words what it should do.
+                "\n(Jawab dalam bahasa Indonesia. Kalau ini perintah, panggil alatnya sekarang.)",
+                "\n(请用中文回答。)")
         } else {
             ""
         };
@@ -159,6 +163,15 @@ impl Brain {
                     )});
                 }
             }
+            // Or that its colour is changed.
+            match claims_look(&self.history[begun..], message["content"].as_str().unwrap_or_default()) {
+                Some(Some(to)) => {
+                    message = json!({"role": "assistant", "content": "", "tool_calls": [{"id": "look", "type": "function",
+                        "function": {"name": "appearance", "arguments": json!({"change": to}).to_string()}}]});
+                }
+                Some(None) => message = json!({"role": "assistant", "content": tools::which_colour()}),
+                None => {}
+            }
             // Only before the first action: a half-done request is not thrown away.
             if round == 0 && host.abandon() {
                 return Ok(None);
@@ -184,7 +197,7 @@ impl Brain {
                 }
                 // Without a check the local model repeats a click that changed nothing until it runs out of steps.
                 let repeated =
-                    matches!(name, "click" | "open" | "web_search") && done.iter().filter(|d| d.0 == name && d.1 == args).count() >= 2;
+                    matches!(name, "click" | "open" | "web_search" | "close_app") && done.iter().filter(|d| d.0 == name && d.1 == args).count() >= 2;
                 done.push((name.to_string(), args.clone()));
                 let result = if repeated {
                     "Failed: done twice already and it did not help. Try something else, or tell the owner that it did not work.".into()
