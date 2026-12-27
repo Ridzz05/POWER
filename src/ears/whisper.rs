@@ -127,7 +127,13 @@ impl Whisper {
         let mut field = |name: &str, value: &str| {
             body += &format!("--{B}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n");
         };
-        field("response_format", "verbose_json");
+        // The verbose answer costs the local server one more pass over the audio, for the odds of each language. Only
+        // telling the language apart needs those.
+        field("response_format", if language == "auto" || groq.is_some() { "verbose_json" } else { "json" });
+        // Whisper works through 30 s however short the sentence is. 1024 covers 20 s and is half again as fast.
+        if groq.is_none() && samples.len() < 16_000 * 18 {
+            field("audio_ctx", "1024");
+        }
         field("prompt", words);
         if groq.is_some() {
             field("model", "whisper-large-v3-turbo");

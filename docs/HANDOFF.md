@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: faster local Whisper
+- Sentences under 18 s are sent with `audio_ctx=1024`, and a request whose language is already known asks for plain `json`. On 14 recordings (RTX 3050) the median went from about 0.9 s to about 0.6 s when the language is detected, and about 0.3 s when it is not. One already misheard sentence came out differently.
+- Nothing to do on your side.
+
 ## 2026-12-28, Ridzz05's agent: Groq's Whisper as an option
 - `POWER_STT=groq` plus `GROQ_API_KEY` in `.env` asks Groq (`whisper-large-v3-turbo`) first; the local server still starts and takes over when Groq fails, then for a minute. Without the setting nothing changes and no audio leaves the PC.
 - Measured on 8 recordings: median 0.34 s against 0.87 s locally, the same number understood (6).
