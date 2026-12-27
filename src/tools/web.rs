@@ -15,6 +15,17 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(8))).build().into()
 }
 
+/// How much of one currency a unit of another buys: the European Central Bank's reference rate of the last working day.
+pub fn rate(from: &str, to: &str) -> Result<f64, String> {
+    get(&format!("https://api.frankfurter.dev/v1/latest?base={from}&symbols={to}"))
+        .and_then(|mut r| r.body_mut().read_json::<Value>().map_err(|e| e.to_string()))
+        .and_then(|found| found["rates"][to].as_f64().ok_or("no such rate".into()))
+        .map_err(|e| {
+            log!("  (exchange rate: {e})");
+            lang::pick("I cannot get the exchange rate right now, sir.", "Maaf, Tuan, kursnya sedang tidak bisa saya ambil.").into()
+        })
+}
+
 /// The first video on YouTube's results page: its address and its title.
 // shortcut: read off the page, so a new layout of it means the results are shown instead; the official API needs a key.
 fn first_video(page: &str) -> Option<(String, String)> {

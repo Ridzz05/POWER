@@ -214,7 +214,8 @@ Installed apps, folders and web pages open without confirmation. Power asks for 
 Bypass mode, which you turn on and off by voice, skips these questions. It is off at every start.
 
 Screenshots and the memory go to the language model you configure. With a hosted provider, they leave your PC. The
-names of songs go to YouTube, the city to Open-Meteo, and questions for the web to Google, or to Tavily with a key.
+names of songs go to YouTube, the city to Open-Meteo, the currencies to
+convert to Frankfurter, and questions for the web to Google, or to Tavily with a key.
 
 | File | Contents |
 |------|----------|

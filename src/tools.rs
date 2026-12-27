@@ -144,7 +144,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
 
 /// What can be answered exactly without the model.
 pub fn answer(request: &str) -> Option<String> {
-    answers::sum(request)
+    answers::sum(request).or_else(|| answers::convert(request))
 }
 
 /// Whether the weather can be told without asking for a city.

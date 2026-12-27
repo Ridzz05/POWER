@@ -168,6 +168,171 @@ pub fn written(n: f64, indonesian: bool) -> String {
     format!("{}{grouped}", if n < 0.0 && grouped != "0" { "-" } else { "" })
 }
 
+/// What is measured, how many of the base unit one is, and the names it goes by. The first two names are the ones said.
+const UNITS: [(char, f64, &[&str]); 31] = [
+    ('l', 0.001, &["millimeters", "milimeter", "mm", "millimeter", "millimetres"]),
+    ('l', 0.01, &["centimeters", "sentimeter", "cm", "centimeter", "centimetres", "senti"]),
+    ('l', 1.0, &["meters", "meter", "m", "metre", "metres"]),
+    ('l', 1000.0, &["kilometers", "kilometer", "km", "kilometres", "kilometre", "kilo meter"]),
+    ('l', 0.0254, &["inches", "inci", "inch", "in", "inchi"]),
+    ('l', 0.3048, &["feet", "kaki", "foot", "ft"]),
+    ('l', 0.9144, &["yards", "yard", "yd"]),
+    ('l', 1609.344, &["miles", "mil", "mile", "mi"]),
+    ('w', 0.001, &["milligrams", "miligram", "mg", "milligram"]),
+    ('w', 1.0, &["grams", "gram", "g", "gr"]),
+    ('w', 100.0, &["hectograms", "ons", "hectogram"]),
+    ('w', 1000.0, &["kilograms", "kilogram", "kg", "kilo", "kilos"]),
+    ('w', 100_000.0, &["quintals", "kuintal", "kwintal", "quintal"]),
+    ('w', 1_000_000.0, &["tonnes", "ton", "tonne", "tons"]),
+    ('w', 28.349523125, &["ounces", "ounce", "oz"]),
+    ('w', 453.59237, &["pounds", "pon", "pound", "lb", "lbs"]),
+    ('v', 0.001, &["milliliters", "mililiter", "ml", "milliliter", "millilitres"]),
+    ('v', 1.0, &["liters", "liter", "l", "litre", "litres"]),
+    ('v', 3.785411784, &["gallons", "galon", "gallon"]),
+    ('v', 0.2365882365, &["cups", "cangkir", "cup"]),
+    ('a', 1.0, &["square meters", "meter persegi", "m2", "square meter"]),
+    ('a', 10_000.0, &["hectares", "hektar", "hectare", "hektare", "ha"]),
+    ('a', 4046.8564224, &["acres", "acre", "ekar"]),
+    ('t', 1.0, &["seconds", "detik", "second"]),
+    ('t', 60.0, &["minutes", "menit", "minute"]),
+    ('t', 3600.0, &["hours", "jam", "hour"]),
+    ('t', 86_400.0, &["days", "hari", "day"]),
+    ('t', 604_800.0, &["weeks", "minggu", "week", "pekan"]),
+    ('d', 1.0, &["megabytes", "megabyte", "mb"]),
+    ('d', 1024.0, &["gigabytes", "gigabyte", "gb"]),
+    ('d', 1_048_576.0, &["terabytes", "terabyte", "tb"]),
+];
+
+/// A unit of measure, a scale of temperature (C, F or K), or a currency by its code.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Unit {
+    Measure(usize),
+    Degrees(char),
+    Money(&'static str),
+}
+
+fn unit(word: &str) -> Option<Unit> {
+    const MONEY: [(&str, &[&str]); 16] = [
+        ("USD", &["dollars", "dollar", "dolar", "usd", "bucks"]),
+        ("IDR", &["rupiah", "idr", "rp", "rupiahs"]),
+        ("EUR", &["euros", "euro", "eur"]),
+        ("JPY", &["yen", "jpy"]),
+        ("SGD", &["sgd", "dolar singapura", "singapore dollars", "singapore dollar"]),
+        ("MYR", &["ringgit", "myr"]),
+        ("GBP", &["poundsterling", "gbp", "british pounds", "pound sterling", "pounds sterling"]),
+        ("AUD", &["aud", "dolar australia", "australian dollars", "australian dollar"]),
+        ("CNY", &["yuan", "cny", "renminbi"]),
+        ("KRW", &["won", "krw"]),
+        ("THB", &["baht", "thb"]),
+        ("INR", &["rupees", "rupee", "inr"]),
+        ("PHP", &["pesos", "peso", "php"]),
+        ("CHF", &["francs", "franc", "chf"]),
+        ("HKD", &["hkd", "hong kong dollars"]),
+        ("CAD", &["cad", "canadian dollars", "canadian dollar"]),
+    ];
+    match word {
+        "celsius" | "celcius" | "selsius" | "c" | "°c" => return Some(Unit::Degrees('C')),
+        "fahrenheit" | "f" | "°f" => return Some(Unit::Degrees('F')),
+        "kelvin" | "k" => return Some(Unit::Degrees('K')),
+        _ => {}
+    }
+    let money = || MONEY.iter().find(|m| m.1.contains(&word)).map(|m| Unit::Money(m.0));
+    UNITS.iter().position(|u| u.2.contains(&word)).map(Unit::Measure).or_else(money)
+}
+
+/// "5 mil berapa kilometer", "how many cups are in 2 liters": how much, of what, and in what. The unit after the number is
+/// the one that is known.
+fn conversion(request: &str, indonesian: bool) -> Option<(f64, Unit, Unit)> {
+    let text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace(['$', '€'], " ").replace(" rp ", " ");
+    let words: Vec<&str> = text.split_whitespace().map(|w| w.trim_end_matches(',')).collect();
+    let (mut amount, mut known, mut wanted, mut at) = (None, None, None, 0);
+    while at < words.len() {
+        // Names of two words before those of one: "dolar singapura".
+        let two = words.get(at..at + 2).map(|pair| pair.join(" ")).and_then(|pair| unit(&pair));
+        // "In" is an inch only straight after a number.
+        let one = unit(words[at]).filter(|_| words[at] != "in" || amount.is_some() && known.is_none());
+        if let Some(found) = two.or(one) {
+            at += if two.is_some() { 2 } else { 1 };
+            let place = if amount.is_some() && known.is_none() { &mut known } else { &mut wanted };
+            if place.replace(found).is_some() {
+                return None;
+            }
+            continue;
+        }
+        match words[at] {
+            "ribu" | "thousand" => amount = Some(amount? * 1e3),
+            "juta" | "million" => amount = Some(amount? * 1e6),
+            "berapa" | "konversi" | "konversikan" | "ubah" | "ke" | "dalam" | "jadi" | "menjadi" | "sama" | "dengan" | "itu" | "ada"
+            | "kalau" | "derajat" | "degrees" | "degree" | "convert" | "to" | "in" | "into" | "is" | "are" | "there" | "how" | "many"
+            | "much" | "what" | "what's" | "tolong" | "please" | "power" | "sekarang" | "worth" => {}
+            // "How many cups in a liter", "satu mil" is a number of its own.
+            "a" | "an" if amount.is_none() => amount = Some(1.0),
+            word => {
+                if amount.replace(number(word, indonesian)?).is_some() {
+                    return None;
+                }
+            }
+        }
+        at += 1;
+    }
+    Some((amount?, known?, wanted?))
+}
+
+fn converted(amount: f64, from: Unit, to: Unit, rate: impl FnOnce(&str, &str) -> Result<f64, String>) -> Option<Result<f64, String>> {
+    Some(Ok(match (from, to) {
+        (Unit::Measure(a), Unit::Measure(b)) if UNITS[a].0 == UNITS[b].0 => amount * UNITS[a].1 / UNITS[b].1,
+        (Unit::Degrees(a), Unit::Degrees(b)) => {
+            let celsius = match a {
+                'F' => (amount - 32.0) / 1.8,
+                'K' => amount - 273.15,
+                _ => amount,
+            };
+            match b {
+                'F' => celsius * 1.8 + 32.0,
+                'K' => celsius + 273.15,
+                _ => celsius,
+            }
+        }
+        (Unit::Money(a), Unit::Money(b)) if a != b => return Some(rate(a, b).map(|rate| amount * rate)),
+        _ => return None,
+    }))
+}
+
+fn spoken(amount: f64, unit: Unit, indonesian: bool) -> String {
+    // Two decimals are plenty for what is measured, but not for what is tiny.
+    let places = if amount.abs() < 0.1 { 1e4 } else { 100.0 };
+    let amount = written((amount * places).round() / places, indonesian);
+    match unit {
+        Unit::Measure(at) => format!("{amount} {}", UNITS[at].2[usize::from(indonesian)]),
+        Unit::Degrees(scale) => {
+            let name = [("C", "Celsius"), ("F", "Fahrenheit"), ("K", "Kelvin")].iter().find(|n| n.0.starts_with(scale)).map_or("", |n| n.1);
+            format!("{amount} {} {name}", if indonesian { "derajat" } else { "degrees" })
+                .replace("degrees Kelvin", "Kelvin")
+                .replace("derajat Kelvin", "Kelvin")
+        }
+        Unit::Money(code) => format!("{amount} {code}"),
+    }
+}
+
+/// Lengths, weights, volumes, areas, times, sizes of files, temperatures, and money at the European Central Bank's last rate.
+pub fn convert(request: &str) -> Option<String> {
+    let indonesian = lang::indonesian();
+    let (amount, from, to) = conversion(request, indonesian)?;
+    let answer = converted(amount, from, to, super::web::rate)?;
+    Some(match answer {
+        Ok(answer) => {
+            let about = if matches!(to, Unit::Money(_)) { lang::pick("about ", "sekitar ") } else { "" };
+            let (from, to) = (spoken(amount, from, indonesian), spoken(answer, to, indonesian));
+            if indonesian {
+                format!("{from} sama dengan {about}{to}, Tuan.")
+            } else {
+                format!("{from} is {about}{to}, sir.")
+            }
+        }
+        Err(why) => why,
+    })
+}
+
 pub fn sum(request: &str) -> Option<String> {
     let indonesian = lang::indonesian();
     let answer = work_out(&parts(request, indonesian)?)?;
@@ -183,6 +348,36 @@ pub fn sum(request: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn units_are_converted() {
+        let answer = |request: &str, indonesian: bool| {
+            let (amount, from, to) = conversion(request, indonesian)?;
+            Some(spoken(converted(amount, from, to, |_, _| Ok(16_000.0))?.ok()?, to, indonesian))
+        };
+        for (request, indonesian, wanted) in [
+            ("5 mil berapa kilometer?", true, "8,05 kilometer"),
+            ("Berapa gram 2,5 kilo?", true, "2.500 gram"),
+            ("Convert 6 feet to centimeters", false, "182.88 centimeters"),
+            ("How many cups are in a liter?", false, "4.23 cups"),
+            ("What is 100 fahrenheit in celsius?", false, "37.78 degrees Celsius"),
+            ("30 derajat celsius berapa fahrenheit", true, "86 derajat Fahrenheit"),
+            ("10 in to cm", false, "25.4 centimeters"),
+            ("100 dolar berapa rupiah?", true, "1.600.000 IDR"),
+            ("2 dolar singapura ke rupiah", true, "32.000 IDR"),
+        ] {
+            assert_eq!(answer(request, indonesian).unwrap_or_default(), wanted, "{request}");
+        }
+        for not in [
+            "Berapa jam lagi?",
+            "5 kilo berapa meter",
+            "Ingatkan 10 menit lagi",
+            "How many days until Friday",
+            "Harga 1 gram emas berapa rupiah",
+        ] {
+            assert_eq!(answer(not, true), None, "{not}");
+        }
+    }
 
     #[test]
     fn sums_are_worked_out() {
