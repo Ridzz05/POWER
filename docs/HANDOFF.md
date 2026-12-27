@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: the language follows each sentence
+**Changed:** English and Indonesian are now told apart sentence by sentence (no 3x bias towards the language
+being spoken), and the name alone is answered in the language it was said in. Mandarin is unchanged.
+**Ilham's side:** pull and `cargo build`.
+
 ## 2026-12-27, Ridzz05's agent: Indonesian with Supertonic
 **Changed:** with `POWER_VOICE` set, Pocket TTS keeps speaking English and Supertonic only Indonesian.
 This machine now runs `POWER_LANGUAGE=id` (was `zh`). Without `POWER_VOICE`, nothing changes for you.

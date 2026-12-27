@@ -238,6 +238,8 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
         }
 
         if request.is_empty() {
+            // Only the name was said: answer in the language it was called in.
+            lang::set(room.indonesian);
             widget::heard("");
             room.say(lang::say("Yes, sir?", "Ya, Tuan?", "先生，请讲。"));
         } else if let Some(done) = {
