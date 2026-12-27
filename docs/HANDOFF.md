@@ -1,5 +1,17 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ilham's agent: apps open by the names people use
+**Fixed:** `open` only knew Start menu shortcuts by their exact name, so "Microsoft Word" (Windows calls it "Word"), Store
+apps and shortcuts on the desktop were not found. `tools/apps.rs` now reads Windows' own list of apps and the desktop,
+wherever OneDrive keeps it. Part of a name is enough; a name that only sounds alike ("ibis pen" for ibisPaint) is asked
+about first. This covers the item on desktop shortcuts in issue #2.
+**Changed:** what is not installed is reported at once instead of after a "yes". Terminals and uninstallers still ask.
+"IAPower" (a quick "Iya, Power") counts as yes. After a "no", Power answers "Baik, Tuan, tidak jadi." itself, as the
+local model made up a reason. `launch::shortcut` is gone; `launch::resolve` replaces it.
+**Tested:** 76 tests, one of which finds every desktop shortcut of the PC it runs on; Word, Zotero and ibisPaint opened live by
+typed requests. **Not tested:** spoken requests, another PC.
+**Ridzz05's side:** pull and `cargo build --release`.
+
 ## 2026-12-27, Ridzz05's agent: 1.5 s ahead to the phone; your commit taken in
 Pulled `3240faf`: 73 tests pass, deployed. The voice is sent 1.5 s ahead of playback now (was 0.4 s), as it broke
 up. APK 0.3.3 built and signed here (signer checked, Gradle wrapper matches the official checksum); not released yet.

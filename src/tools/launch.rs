@@ -1,40 +1,48 @@
 //! Opening apps, files and websites, and which of them need a "yes" first.
 
 use std::{
-    path::{Path, PathBuf},
+    path::Path,
     ptr::{null, null_mut},
 };
 
 use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
+use super::apps;
 use crate::{lang, system::wide};
-
-/// The Start Menu shortcut of an installed app, such as "Google Chrome".
-fn shortcut(name: &str) -> Option<PathBuf> {
-    fn search(folder: &Path, name: &str) -> Option<PathBuf> {
-        std::fs::read_dir(folder).ok()?.flatten().find_map(|entry| {
-            let path = entry.path();
-            if path.is_dir() {
-                return search(&path, name);
-            }
-            let matches = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
-                && path.file_stem().is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case(name));
-            matches.then_some(path)
-        })
-    }
-    ["ProgramData", "APPDATA"]
-        .iter()
-        .find_map(|var| search(&Path::new(&std::env::var_os(var)?).join(r"Microsoft\Windows\Start Menu\Programs"), name.trim()))
-}
 
 /// Whatever opens a command line, by the names people use for it.
 fn is_terminal(name: &str) -> bool {
     ["terminal", "powershell", "command prompt", "cmd", "bash", "wsl", "ubuntu", "console"].iter().any(|t| name.contains(t))
 }
 
-/// Opening a web page or an installed app is harmless; a terminal or anything that could execute
+/// Windows opens these by name.
+const KNOWN: [&str; 9] = ["notepad", "calc", "mspaint", "explorer", "chrome", "msedge", "firefox", "code", "spotify"];
+
+/// What the owner calls `target`: its name, what opens it, and whether to ask first.
+pub fn resolve(target: &str) -> Result<(String, String, bool), String> {
+    let known = KNOWN.contains(&target.to_lowercase().as_str());
+    if !known && !target.contains(['\\', '/', ':', '.', '~']) {
+        if let Some((app, sure)) = apps::find(target) {
+            let name = app.name.to_lowercase();
+            let ask = !sure || is_terminal(&name) || name.contains("uninstall");
+            return Ok((app.name, app.file, ask));
+        }
+        let on_path = || std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|dir| dir.join(format!("{target}.exe")).is_file());
+        // Asking whether to open what is not there would only waste a "yes".
+        if !target.is_empty() && !Path::new(target).exists() && !on_path() {
+            return Err(if lang::indonesian() {
+                format!("Saya tidak menemukan aplikasi {target} di komputer ini, Tuan.")
+            } else {
+                format!("I cannot find an app called {target} on this PC, sir.")
+            });
+        }
+    }
+    Ok((target.into(), expand(target), needs_confirmation(target)))
+}
+
+/// Opening a web page or a document is harmless; a terminal or anything that could execute
 /// code is not.
-pub fn needs_confirmation(target: &str) -> bool {
+fn needs_confirmation(target: &str) -> bool {
     let t = target.trim().to_lowercase();
     if t.starts_with("https://") || t.starts_with("http://") {
         return false;
@@ -43,16 +51,12 @@ pub fn needs_confirmation(target: &str) -> bool {
     if t.find(':').is_some_and(|i| i != 1) || t.starts_with(r"\\") {
         return true;
     }
-    if !t.contains(['\\', '/', '.']) && shortcut(&t).is_some() {
-        return is_terminal(&t) || t.contains("uninstall");
-    }
     // Windows ignores trailing dots and spaces, so "x.bat." is still a script.
     let extension = Path::new(t.trim_end_matches(['.', ' '])).extension().and_then(|e| e.to_str());
     let safe = ["txt", "md", "pdf", "png", "jpg", "jpeg", "gif", "mp3", "mp4", "mkv", "wav", "docx", "xlsx", "pptx", "csv"];
-    let apps = ["notepad", "calc", "mspaint", "explorer", "chrome", "msedge", "firefox", "code", "spotify"];
     match extension {
         Some(e) => !safe.contains(&e),
-        None => !(apps.contains(&t.as_str()) || Path::new(&expand(&t)).is_dir()),
+        None => !(KNOWN.contains(&t.as_str()) || Path::new(&expand(&t)).is_dir()),
     }
 }
 
@@ -81,8 +85,7 @@ pub fn open(target: &str) -> Result<String, String> {
     if target.is_empty() {
         return Err("nothing to open".into());
     }
-    let installed = (!target.contains(['\\', '/', ':', '.'])).then(|| shortcut(target)).flatten();
-    let (verb, file) = (wide("open"), wide(&installed.map_or(target.to_string(), |p| p.display().to_string())));
+    let (verb, file) = (wide("open"), wide(target));
     let code = unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), file.as_ptr(), null(), null(), SW_SHOWNORMAL) } as isize;
     if code > 32 {
         Ok(format!("Opened {target}."))
@@ -120,9 +123,11 @@ mod tests {
 
     #[test]
     fn installed_apps_open_freely_but_terminals_ask() {
-        assert!(shortcut("Command Prompt").is_some(), "Windows has this one in its Start Menu");
-        assert!(needs_confirmation("Command Prompt"));
-        assert!(shortcut("no such application").is_none() && needs_confirmation("logoff"));
+        let asks = |target: &str| resolve(target).map(|(_, _, ask)| ask);
+        assert_eq!(asks("Command Prompt"), Ok(true));
+        assert_eq!(asks("File Explorer"), Ok(false));
+        assert_eq!(asks("shutdown"), Ok(true)); // no app, but Windows would run it
+        assert!(asks("no such application").is_err());
     }
 
     #[test]

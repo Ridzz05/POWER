@@ -1,5 +1,6 @@
 //! What Power can do on this PC when the model, or the owner, asks for it.
 
+mod apps;
 mod command;
 mod launch;
 mod specs;
@@ -15,7 +16,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 
 use self::{
     command::{powershell, warning},
-    launch::{expand, needs_confirmation, open, web_address},
+    launch::{expand, open, resolve, web_address},
 };
 pub use self::{
     launch::encode,
@@ -29,18 +30,13 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
     let arg = |key: &str| args[key].as_str().unwrap_or_default().trim().to_string();
     let result = match name {
         "open" => {
-            let target = web_address(&arg("target"));
-            if needs_confirmation(&target)
-                && !confirm(&if lang::indonesian() {
-                    format!("Boleh saya buka {target}? Ini bisa menjalankan program.")
-                } else {
-                    format!("Should I open {target}? It can run code.")
-                })
-            {
-                Err(refused())
-            } else {
-                open(&expand(&target))
-            }
+            resolve(&web_address(&arg("target"))).and_then(|(name, file, ask)| {
+                let question = if lang::indonesian() { format!("Boleh saya buka {name}?") } else { format!("Should I open {name}?") };
+                if ask && !confirm(&question) {
+                    return Err(refused());
+                }
+                open(&file).map(|_| format!("Opened {name}."))
+            })
         }
         "close_app" => screen::close_app(&arg("app")),
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
@@ -120,7 +116,7 @@ pub fn which_colour() -> &'static str {
 }
 
 pub fn refused() -> String {
-    lang::pick("The owner did not say yes.", "Baik, Tuan, tidak jadi.").into()
+    lang::pick("Very well, sir, I left it alone.", "Baik, Tuan, tidak jadi.").into()
 }
 
 pub fn is_yes(answer: &str) -> bool {
@@ -131,8 +127,9 @@ pub fn is_yes(answer: &str) -> bool {
         .filter_map(|c| if c.is_alphabetic() || c == ' ' { Some(c) } else { (!c.is_ascii()).then_some(' ') })
         .collect();
     // Whisper writes "Peter" after a yes as "bitte" or "bitter"; "yep, yep, yep" is one yes.
-    let mut words: Vec<&str> =
-        words.split_whitespace().filter(|w| !matches!(*w, "power" | "peter" | "bitte" | "bitter" | "please")).collect();
+    // "Iya, Power" said quickly comes out as "IAPower".
+    let words = words.split_whitespace().map(|w| w.trim_end_matches("power"));
+    let mut words: Vec<&str> = words.filter(|w| !matches!(*w, "" | "peter" | "bitte" | "bitter" | "please")).collect();
     words.dedup();
     matches!(
         words.join(" ").as_str(),
@@ -149,6 +146,7 @@ pub fn is_yes(answer: &str) -> bool {
             | "yeps"
             | "ya"
             | "iya"
+            | "ia"
             | "ya tuan"
             | "ya boleh"
             | "iya boleh"
@@ -244,6 +242,7 @@ mod tests {
         assert!(is_yes("Yes."));
         assert!(is_yes("Ya.") && is_yes("Iya, boleh.") && !is_yes("Ya jangan"));
         assert!(is_yes("yes, do it"));
+        assert!(is_yes("IAPower.") && is_yes("Ya, Power.") && !is_yes("Tidak Power.") && !is_yes("Power."));
         assert!(is_yes("好的。") && is_yes("是的，Power") && !is_yes("不是") && !is_yes("不好"));
         assert!(is_yes("Yes please, Power."));
         assert!(is_yes("Yes, bitter.") && is_yes("Yep, yep, yep.") && is_yes("Yeps.") && !is_yes("Bitte.") && !is_yes("Okay."));

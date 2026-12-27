@@ -287,6 +287,8 @@ impl Brain {
                     thread::sleep(LOAD_TIME);
                 }
                 let answer = (only && (name.contains("remind") || name == "weather") && !result.starts_with("Failed")).then(|| result.clone());
+                // Told of a "no", a small model makes up a reason why it could not be done.
+                let answer = answer.or_else(|| Some(tools::refused()).filter(|no| only && result == format!("Failed: {no}")));
                 self.history.push(json!({"role": "tool", "tool_call_id": call["id"], "content": result}));
                 if let Some(answer) = answer {
                     self.history.push(json!({"role": "assistant", "content": answer}));
