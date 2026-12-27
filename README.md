@@ -1,5 +1,7 @@
 # Power
 
+**English** | [Bahasa Indonesia](docs/i18n/README.id.md) | [Deutsch](docs/i18n/README.de.md) | [Español](docs/i18n/README.es.md) | [Français](docs/i18n/README.fr.md) | [Português (Brasil)](docs/i18n/README.pt-BR.md) | [Русский](docs/i18n/README.ru.md) | [العربية](docs/i18n/README.ar.md) | [हिन्दी](docs/i18n/README.hi.md) | [简体中文](docs/i18n/README.zh-CN.md) | [日本語](docs/i18n/README.ja.md) | [한국어](docs/i18n/README.ko.md)
+
 [![Check](https://github.com/Ridzz05/POWER/actions/workflows/check.yml/badge.svg)](https://github.com/Ridzz05/POWER/actions/workflows/check.yml)
 [![Rust 1.95+](https://img.shields.io/badge/Rust-1.95+-B7410E?logo=rust&logoColor=white)](https://www.rust-lang.org)
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
@@ -9,8 +11,8 @@
 ![CUDA 12.4](https://img.shields.io/badge/CUDA-12.4-76B900?logo=nvidia&logoColor=white)
 
 Power is a voice assistant for Windows 11, written in Rust. Say "hey Power" and it opens apps, folders and files,
-searches the web, reads the screen, clicks, types, runs commands and sets reminders. It answers aloud in English or
-Indonesian, with a holographic sphere on the desktop.
+searches the web, reads the screen, clicks, types, runs commands and sets reminders. It answers aloud in English,
+Indonesian or Mandarin, with a holographic sphere on the desktop.
 
 Speech recognition and speech synthesis run on your PC. The language model can run there too, or you can use any
 provider with an OpenAI-compatible API.
@@ -36,8 +38,9 @@ provider with an OpenAI-compatible API.
 |------|------------------|
 | Apps, folders and files | "Open Microsoft Word", "buka folder skripsi di drive D", "open the file budget 2026" |
 | Browser and screen | "Search for train tickets", "click Sign in", "tutup tab YouTube" |
+| Windows, volume and brightness | "Switch to Chrome", "set the volume to 50%", "redupkan layar" |
 | Music, weather and questions | "Play the song Bohemian Rhapsody", "cuaca hari ini gimana?" |
-| Reminders, lists and notes | "Remind me at 7 pm to call the bank", "tambahkan susu ke daftar belanja" |
+| Reminders, lists and notes | "Remind me at 7 pm to call the bank", "tambahkan susu ke daftar belanja", "what's on my agenda today?" |
 | Power itself | "Change color to blue", "buka setting", "go to sleep" |
 
 The [user guide](docs/GUIDE.md) describes each of these in full.
@@ -77,7 +80,8 @@ Power uses the first voice it finds:
    `%LOCALAPPDATA%\power-voice\pocket`. The first run downloads the model from Hugging Face.
 3. The built-in Windows voice, which needs no setup.
 
-With `POWER_VOICE` set, English stays with that Pocket TTS voice and Supertonic speaks only Indonesian.
+With `POWER_VOICE` set, English stays with that Pocket TTS voice and Supertonic speaks only Indonesian. Mandarin has
+a [voice of its own](docs/GUIDE.md#mandarin).
 
 ### 3. Power
 1. Clone this repository, copy `.env.example` to `.env` and fill in the [settings](#configuration).
@@ -204,7 +208,8 @@ Installed apps, folders and web pages open without confirmation. Power asks for 
 - types in a terminal;
 - presses Enter or pastes in a terminal, or in a Claude or Tern window;
 - presses Enter anywhere else except the address bar or a search box, unless you asked for it, because it may send a message;
-- clicks something that sends, deletes or spends.
+- clicks something that sends, deletes or spends;
+- empties one of your lists.
 
 Bypass mode, which you turn on and off by voice, skips these questions. It is off at every start.
 
@@ -217,7 +222,7 @@ names of songs go to YouTube, the city to Open-Meteo, and questions for the web 
 | `conversations/<date>.md` | What was said and done each day |
 | `lists.md` | Your lists and notes; edit them freely |
 | `reminders.json` | Reminders and timers that are still to come |
-| `power.log` | The same, with timings and errors. Past 1 MB, only the newest half is kept |
+| `power.log` | What was said and done, with timings and errors. Past 1 MB, only the newest half is kept |
 
 These files are plain text in the project folder and are excluded from Git, as is `.env`. Speech that was not meant for
 Power is not written to them.
@@ -268,6 +273,9 @@ To build the phone app, use JDK 17 to 25 and the Android SDK, and run `./gradlew
 Report problems and suggest changes in the [issues](../../issues). Before changing code, read [CLAUDE.md](CLAUDE.md) for the
 working agreement and the newest entries in [docs/HANDOFF.md](docs/HANDOFF.md) for recent changes. Add an entry there with
 yours. Do not commit keys, personal data, `memory.md` or conversation logs.
+
+The translations in `docs/i18n` cover installation and use. This English README takes precedence where they differ. They have
+not been reviewed by native speakers yet, so corrections are welcome.
 
 ## Team
 M. Rizki Algipari, Muhammad Ilham Fajri and Yonathan Rinfi.
