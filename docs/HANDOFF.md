@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: 30 steps per request
+12 ran out halfway through work in GIMP. A turn longer than the history limit is now kept, not dropped whole.
+Nothing spoken stops a task under way yet; `power stop` does.
+
 ## 2026-12-27, Ridzz05's agent: bypass mode
 **Added (the owner asked):** "aktifkan mode bypass" / "enable bypass mode" answers every yes-or-no question with yes,
 commands included; "kembali ke mode awal" / "normal mode" or a restart ends it. Only the owner's words switch it

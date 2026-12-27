@@ -20,7 +20,8 @@ use self::{
 use crate::{config::Config, lang, log, reminders, screen, tools};
 
 const HISTORY_LIMIT: usize = 30;
-const MAX_ROUNDS: usize = 12;
+/// Work inside an app takes a look, a click and a look again for every small thing.
+const MAX_ROUNDS: usize = 30;
 /// A page or app needs a moment before it can be seen or typed into.
 const LOAD_TIME: Duration = Duration::from_millis(1500);
 /// Where a request came from: it can be asked a question, or turn out to be unfinished.
@@ -346,7 +347,10 @@ fn trim_history(history: &mut Vec<Value>, limit: usize) {
         return;
     }
     let from = history.len() - limit;
-    let cut = (from..history.len()).find(|&i| history[i]["role"] == "user");
+    // One long task may be more than the limit by itself: it is kept whole, so that "continue" knows what it was.
+    let cut = (from..history.len())
+        .find(|&i| history[i]["role"] == "user")
+        .or_else(|| history.iter().rposition(|m| m["role"] == "user"));
     history.drain(..cut.unwrap_or(history.len()));
 }
 
@@ -364,6 +368,15 @@ mod tests {
         undo(&mut busy, 0);
         assert_eq!(busy.len(), 4);
         assert_eq!(busy[3]["role"], "assistant");
+    }
+
+    #[test]
+    fn a_long_task_is_not_trimmed_away() {
+        let m = |role: &str| json!({ "role": role });
+        let mut history = vec![m("user"), m("assistant"), m("user"), m("assistant"), m("tool"), m("assistant")];
+        trim_history(&mut history, 2);
+        assert_eq!(history.len(), 4);
+        assert_eq!(history[0]["role"], "user");
     }
 
     struct No(Vec<String>);
