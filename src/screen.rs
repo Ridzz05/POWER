@@ -139,16 +139,29 @@ pub fn windows() -> Vec<String> {
 
 /// Left click at a point on the 0-1000 grid the model answers in.
 pub fn click(x: f64, y: f64) -> Result<(), String> {
+    let (px, py) = pixel(x, y)?;
+    press_at(px, py)
+}
+
+/// A point on the 0-1000 grid as screen pixels.
+fn pixel(x: f64, y: f64) -> Result<(i32, i32), String> {
     if !(0.0..=1000.0).contains(&x) || !(0.0..=1000.0).contains(&y) {
         return Err("that point is off the screen".into());
     }
-    let (px, py) = unsafe {
+    Ok(unsafe {
         (
             (x / 1000.0 * (GetSystemMetrics(SM_CXSCREEN) - 1) as f64).round() as i32,
             (y / 1000.0 * (GetSystemMetrics(SM_CYSCREEN) - 1) as f64).round() as i32,
         )
-    };
-    press_at(px, py)
+    })
+}
+
+/// Two left clicks, which is what opens a desktop icon or a file. Always the mouse: a control's own "invoke" only selects those.
+pub fn double_click(x: f64, y: f64) -> Result<(), String> {
+    let (px, py) = pixel(x, y)?;
+    crate::widget::pointer(px, py);
+    click_at(px, py)?;
+    click_at(px, py)
 }
 
 /// Left click at a pixel.

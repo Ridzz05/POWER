@@ -30,14 +30,16 @@ pub fn look(client: &Client, question: &str) -> Result<String, String> {
     ))
 }
 
-pub fn click(client: &Client, target: &str, host: &mut dyn Host) -> Result<String, String> {
-    if screen::is_risky(target)
-        && !host.confirm(&if lang::indonesian() { format!("Boleh saya klik {target}?") } else { format!("Should I click {target}?") })
+/// `ask`: a double-click the owner did not word themselves may start a program, so it waits for a yes, as `open` does.
+pub fn click(client: &Client, target: &str, twice: bool, ask: bool, host: &mut dyn Host) -> Result<String, String> {
+    let verb = if twice { ("double-click", "klik dua kali") } else { ("click", "klik") };
+    if (ask || screen::is_risky(target))
+        && !host.confirm(&if lang::indonesian() { format!("Boleh saya {} {target}?", verb.1) } else { format!("Should I {} {target}?", verb.0) })
     {
         return Err(tools::refused());
     }
     // By its label first: a fraction of a second and no model.
-    if screen::press_labelled(target)? {
+    if !twice && screen::press_labelled(target)? {
         return Ok(format!("Clicked {target}."));
     }
     // A small local model finds boxes better than points, and names a wrong one unless asked whether it matches.
@@ -64,6 +66,10 @@ pub fn click(client: &Client, target: &str, host: &mut dyn Host) -> Result<Strin
             format!("I cannot see {target} on the screen.")
         }
     })?;
+    if twice {
+        screen::double_click(x, y)?;
+        return Ok(format!("Double-clicked {target}."));
+    }
     screen::click(x, y)?;
     Ok(format!("Clicked {target}."))
 }

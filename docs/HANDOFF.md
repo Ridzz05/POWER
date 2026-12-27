@@ -1,5 +1,11 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: double-click
+**Fixed:** there was no double-click, so a desktop icon was only selected while Power said "Double-clicked".
+New tool `double_click` and instant "double click X" / "klik dua kali X". It asks yes first when the model chose it,
+as it can start a program. Tried live on a temporary text file: it opened on the second run; on the first nothing
+was seen to open (cause not found). `open` with a shortcut's name ("GIMP 3.2.8") still fails with code 2.
+
 ## 2026-12-27, Ridzz05's agent: the code scanner is portrait, app 0.3.2
 **Changed:** the manifest holds the zxing `CaptureActivity` in portrait; it was landscape.
 

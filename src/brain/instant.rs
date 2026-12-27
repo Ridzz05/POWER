@@ -218,6 +218,17 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
             if let Some(q) = rest("search for ").or_else(|| rest("google ")).or_else(|| rest("cari di google ")).or_else(|| rest("cari di internet ")) {
                 return Some(("web_search", json!({"query": q})));
             }
+            let twice = [
+                "double click on ", "double click ", "double-click on ", "double-click ", "klik dua kali ", "klik 2 kali ",
+                "klik ganda ", "double klik ", "dobel klik ",
+            ];
+            if let Some(t) = twice.iter().find_map(|lead| rest(lead)) {
+                return Some(("double_click", json!({"target": t})));
+            }
+            // "klik ikon GIMP dua kali": the model sorts out the words around the name.
+            if text.ends_with(" dua kali") || text.ends_with(" twice") {
+                return None;
+            }
             if let Some(t) = rest("click on ").or_else(|| rest("click ")).or_else(|| rest("klik ")) {
                 return Some(("click", json!({"target": t})));
             }
@@ -281,6 +292,10 @@ mod tests {
             ("Bukain aplikasi kalkulator", "open", "calc"),
             ("Tutup aplikasi Chrome", "close_app", "chrome"),
             ("Pencet tombol Subscribe", "click", "Subscribe"),
+            ("Klik dua kali ikon GIMP", "double_click", "ikon GIMP"),
+            ("Tolong double klik GIMP", "double_click", "GIMP"),
+            ("Double-click on the Recycle Bin", "double_click", "the Recycle Bin"),
+            ("Klik ikon GIMP dua kali", "none", ""),
             ("Pencet enter", "press_key", "enter"),
             ("Skrol ke bawah", "scroll", "down"),
             ("Ketikkan Halo Semua", "type_text", "Halo Semua"),

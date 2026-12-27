@@ -121,7 +121,10 @@ impl Brain {
         let result = match name {
             _ if submits && !host.confirm(&enter_question(&self.typed)) => Err(tools::refused()),
             "look" => sight::look(&self.client, args["question"].as_str().unwrap_or_default()),
-            "click" => sight::click(&self.client, args["target"].as_str().unwrap_or_default(), host),
+            "click" | "double_click" => {
+                let twice = name == "double_click";
+                sight::click(&self.client, args["target"].as_str().unwrap_or_default(), twice, twice && !asked, host)
+            }
             _ => Ok(tools::run(name, args, &mut |question| host.confirm(question))),
         };
         let result = result.unwrap_or_else(|e| format!("Failed: {e}"));
@@ -197,7 +200,7 @@ impl Brain {
                 }
                 // Without a check the local model repeats a click that changed nothing until it runs out of steps.
                 let repeated =
-                    matches!(name, "click" | "open" | "web_search" | "close_app") && done.iter().filter(|d| d.0 == name && d.1 == args).count() >= 2;
+                    matches!(name, "click" | "double_click" | "open" | "web_search" | "close_app") && done.iter().filter(|d| d.0 == name && d.1 == args).count() >= 2;
                 done.push((name.to_string(), args.clone()));
                 let result = if repeated {
                     "Failed: done twice already and it did not help. Try something else, or tell the owner that it did not work.".into()
