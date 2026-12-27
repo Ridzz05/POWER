@@ -15,6 +15,8 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.IBinder
@@ -22,6 +24,8 @@ import android.os.Looper
 import android.os.PowerManager
 import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -61,6 +65,24 @@ class LinkService : Service() {
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
 
+    /** Given when a network appears, so that a retry need not wait. */
+    private val retry = Semaphore(0)
+
+    /** A connection stays with the network it was made on: when that one goes, only silence would tell. */
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        private var used: Network? = null
+
+        override fun onAvailable(network: Network) {
+            if (used != null && used != network) link?.close()
+            used = network
+            retry.release()
+        }
+
+        override fun onLost(network: Network) {
+            if (used == network) link?.close()
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -78,6 +100,7 @@ class LinkService : Service() {
             Screen.indonesian = Prefs.indonesian(this)
             foreground()
             hold()
+            getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
             Screen.update { running = true; status = Words("Connecting…", "Menyambungkan…") }
             worker = thread { keepConnected(pairing) }
         }
@@ -88,6 +111,8 @@ class LinkService : Service() {
         wanted = false
         link?.close()
         worker?.interrupt()
+        // Never registered when the service stopped before it began.
+        runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }
         wake?.takeIf { it.isHeld }?.release()
         wifi?.takeIf { it.isHeld }?.release()
         Screen.update { running = false; connected = false; status = off; state = 0; level = 0f }
@@ -137,7 +162,8 @@ class LinkService : Service() {
             link?.close()
             link = null
             try {
-                Thread.sleep(3000)
+                retry.drainPermits()
+                retry.tryAcquire(3, TimeUnit.SECONDS)
             } catch (_: InterruptedException) {
                 return
             }

@@ -23,6 +23,7 @@ Kept up to date with every commit of this series.
 - With several monitors, Power looks at the one with the window in front, and clicks there; before, only the primary one. Tested with one monitor and by arithmetic, not with a second monitor.
 - A timer ("in ten minutes") keeps its length when the time zone or summer time changes; "at seven" stays seven on the clock.
 - `cargo clippy` runs before every commit of this series now; one had slipped through.
+- Phone app: a lost or changed network closes the link at once and a new one connects without the wait of 3 s; before, only 15 s of silence told. In the next APK; no version bump yet.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README
