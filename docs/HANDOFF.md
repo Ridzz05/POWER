@@ -1,5 +1,11 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: false "closed", "turn off, bitte"
+**Fixed:** the model sometimes said an app was closed without calling a tool (`claims_close` now forces
+`close_app`). "Turn off, bitte/bit" (a misheard name) asked to shut the PC down; it now just sleeps.
+**Added:** instant "close calculator" and "close notepad".
+**Ilham's side:** pull and `cargo build`.
+
 ## 2026-12-27, Ridzz05's agent: stricter memory, new app icon, app 0.2.1
 **Changed:** the memory review (`memory.rs`) no longer learns from garbled speech, questions, commands or
 film/video audio; only what the owner clearly states about themselves or asks to be remembered.

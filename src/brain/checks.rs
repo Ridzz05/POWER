@@ -22,6 +22,17 @@ pub fn asks_for_reminder(request: &str) -> bool {
         .any(|w| request.contains(w))
 }
 
+/// Does `reply` say that an app was closed when no tool ran? A tab is not an app.
+pub fn claims_close(exchange: &[Value], reply: &str) -> bool {
+    let (request, reply) = (exchange[0]["content"].as_str().unwrap_or_default().to_lowercase(), reply.to_lowercase());
+    let has = |text: &str, list: &[&str]| text.split(|c: char| !c.is_alphanumeric()).any(|w| list.contains(&w));
+    !exchange.iter().any(|m| m["role"] == "tool")
+        && has(&request, &["close", "quit", "exit", "tutup"])
+        && !has(&request, &["tab", "tabs", "tabnya"])
+        && has(&reply, &["closed", "ditutup", "tertutup", "tutup"])
+        && !reply.trim_end().ends_with('?')
+}
+
 /// The last request may ask for two things.
 pub fn has_more(history: &[Value]) -> bool {
     let request = history.iter().rfind(|m| m["role"] == "user").and_then(|m| m["content"].as_str()).unwrap_or_default().to_lowercase();
@@ -59,6 +70,15 @@ pub fn asks_about_screen(request: &str) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_unclosed_app_is_noticed() {
+        let asked = |text: &str| json!({"role": "user", "content": text});
+        assert!(claims_close(&[asked("Close calculator.")], "Closed the Calculator."));
+        assert!(!claims_close(&[asked("Close this tab.")], "Closed the tab."));
+        assert!(!claims_close(&[asked("Close Chrome."), json!({"role": "tool", "content": "Closed chrome."})], "Closed."));
+        assert!(!claims_close(&[asked("Is the shop closed?")], "It is closed today."));
+    }
 
     #[test]
     fn an_empty_promise_is_noticed() {

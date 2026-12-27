@@ -114,7 +114,7 @@ pub fn is_farewell(request: &str) -> bool {
             !matches!(
                 *w,
                 "yourself" | "self" | "you" | "can" | "could" | "just" | "please" | "now" | "ok" | "okay" | "hey" | "sir" | "then" | "dong"
-                    | "ya" | "saja" | "aja" | "sekarang" | "yeah" | "yes" | "your"
+                    | "ya" | "saja" | "aja" | "sekarang" | "yeah" | "yes" | "your" | "bitte" | "bit"
             )
         })
         .collect::<Vec<_>>()
@@ -216,7 +216,7 @@ mod tests {
         // The last five were said to it, and it stayed awake.
         for said in [
             "Just turn off yourself, Peter.", "Peter, off.", "Hey Peter of", "turn off", "you can switch off now", "Power off.",
-            "Yeah, just turn yourself off, Peter.", "off.", "turn it off.", "just off turn off yourself", "yourself off",
+            "Yeah, just turn yourself off, Peter.", "Turn off, bitte.", "turn off, bit.", "off.", "turn it off.", "just off turn off yourself", "yourself off",
         ] {
             assert!(is_farewell(said), "{said}");
         }

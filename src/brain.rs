@@ -14,7 +14,7 @@ use std::{
 use serde_json::{json, Value};
 
 use self::{
-    checks::{asks_about_screen, asks_for_reminder, has_more, needed, promises_reminder},
+    checks::{asks_about_screen, asks_for_reminder, claims_close, has_more, needed, promises_reminder},
     client::Client,
 };
 use crate::{config::Config, lang, log, reminders, screen, tools};
@@ -137,15 +137,25 @@ impl Brain {
         let begun = self.history.iter().rposition(|m| m["role"] == "user").unwrap_or_default();
         let mut done: Vec<(String, Value)> = Vec::new();
         for round in 0..MAX_ROUNDS {
-            let mut message = self.complete(false)?;
+            let mut message = self.complete(None)?;
             // A small model may promise a reminder and not set it.
             if promises_reminder(&self.history[begun..], message["content"].as_str().unwrap_or_default()) {
-                message = self.complete(true)?;
+                message = self.complete(Some("remind"))?;
                 if message["tool_calls"].as_array().is_none_or(Vec::is_empty) {
                     // Better than a promise that nothing will keep.
                     message = json!({"role": "assistant", "content": lang::pick(
                         "I could not do that, sir. Please say the reminder once more, with the time.",
                         "Maaf, Tuan, itu belum berhasil. Tolong sebutkan lagi pengingatnya, beserta waktunya.",
+                    )});
+                }
+            }
+            // Or say that an app is closed and leave it open.
+            if claims_close(&self.history[begun..], message["content"].as_str().unwrap_or_default()) {
+                message = self.complete(Some("close_app"))?;
+                if message["tool_calls"].as_array().is_none_or(Vec::is_empty) {
+                    message = json!({"role": "assistant", "content": lang::pick(
+                        "I did not close it, sir. Please say it once more.",
+                        "Maaf, Tuan, itu belum saya tutup. Tolong ulangi sekali lagi.",
                     )});
                 }
             }
@@ -217,7 +227,7 @@ impl Brain {
             "请把刚才的话原样用中文说一遍，不要添加别的内容。",
         );
         self.history.push(json!({"role": "user", "content": ask}));
-        let again = self.complete(false);
+        let again = self.complete(None);
         self.history.pop();
         let again = again.ok().and_then(|m| Some(m["content"].as_str()?.trim().to_string()));
         again.filter(|a| !a.is_empty() && !lang::is_wrong(a, &request)).unwrap_or(reply)
@@ -229,12 +239,12 @@ impl Brain {
         said.into_iter().any(|text| asks_for_reminder(text.split("\n(").next().unwrap_or_default()))
     }
 
-    /// `remind`: one of the reminder tools must be used.
-    fn complete(&self, remind: bool) -> Result<Value, String> {
+    /// `force`: a tool with this in its name must be used.
+    fn complete(&self, force: Option<&str>) -> Result<Value, String> {
         let mut messages = vec![json!({"role": "system", "content": prompts::system()})];
         // Earlier small talk leads the local model to promise in words what only a tool can do.
         // The time may have come in a second request, so the last two stay.
-        let from = if remind {
+        let from = if force.is_some() {
             self.history
                 .iter()
                 .rposition(|m| m["role"] == "user")
@@ -246,9 +256,9 @@ impl Brain {
         // Thinking off: it more than doubled the wait for simple commands.
         let mut body = json!({"model": self.client.config.model, "messages": messages, "tools": tools::specs(),
                               "thinking": {"type": "disabled"}});
-        if remind {
+        if let Some(force) = force {
             // Made to choose among all the tools, the local model never stops writing.
-            body["tools"].as_array_mut().unwrap().retain(|t| t["function"]["name"].as_str().is_some_and(|n| n.contains("remind")));
+            body["tools"].as_array_mut().unwrap().retain(|t| t["function"]["name"].as_str().is_some_and(|n| n.contains(force)));
             body["tool_choice"] = json!("required");
             let request = body["messages"].as_array_mut().unwrap().last_mut().unwrap();
             request["content"] =
