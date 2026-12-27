@@ -177,6 +177,11 @@ fn language_wanted(text: &str) -> Option<&'static str> {
     }
 }
 
+/// "PDF Reader", "Document Scanner": more than the kind of a file, and installed.
+fn names_app(name: &str) -> bool {
+    name.split(' ').filter(|w| !matches!(*w, "saya" | "my" | "the")).count() > 1 && tools::is_app(name)
+}
+
 /// "Buka folder skripsi di drive D", "open my downloads folder", "buka drive C", "buka PDF skripsi bab 2": where to look
 /// and for what.
 fn folder_wanted(text: &str) -> Option<(&'static str, Value)> {
@@ -193,6 +198,10 @@ fn folder_wanted(text: &str) -> Option<(&'static str, Value)> {
         _ => "",
     };
     if !kind.is_empty() {
+        // An installed app goes before a file of that name.
+        if names_app(&words.join(" ")) {
+            return None;
+        }
         words.remove(0);
         if let Some(at) = words.first().and_then(|w| kinds.iter().position(|k| k == w)).filter(|_| kind == "file") {
             kind = kinds[at];
@@ -266,7 +275,7 @@ fn app_wanted(text: &str) -> Option<(&'static str, Value)> {
     let name = ["buka ", "open ", "launch "].iter().find_map(|verb| text.strip_prefix(verb))?;
     // "Buka folder" or "buka file", with no name, is not an app that happens to start with that word.
     let folder = name.split(' ').any(|w| matches!(w, "folder" | "folders" | "foldernya" | "direktori" | "directory"))
-        || ["file", "berkas", "dokumen", "document", "pdf"].contains(&name.split(' ').next()?) && !name.starts_with("file explorer");
+        || ["file", "berkas", "dokumen", "document", "pdf"].contains(&name.split(' ').next()?) && !name.starts_with("file explorer") && !names_app(name);
     (tools::is_browser(name) || !folder && name.split(' ').count() <= 5 && tools::is_app(name)).then(|| ("open", json!({"target": name})))
 }
 
@@ -519,7 +528,7 @@ mod tests {
             let args = json!({"name": name, "inside": inside, "drive": drive, "kind": kind});
             assert_eq!(parse(said), Some(("open_file", args)), "{said}");
         }
-        for said in ["Buka file ini", "buka file", "buka foto kucing", "buka file skripsi dengan Word", "buka file skripsi di Word", "Buka PDF terbaru", "buka video kucing lucu",
+        for said in ["Buka file ini", "buka file", "buka file saya", "buka foto kucing", "buka file skripsi dengan Word", "buka file skripsi di Word", "Buka PDF terbaru", "buka video kucing lucu",
             "buka file skripsi di google drive", "buka file skripsi dan kirim ke dosen"] {
             assert!(parse(said).is_none(), "{said}");
         }

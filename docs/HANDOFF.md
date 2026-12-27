@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: review of 5fb1f14, one fix; Smart Turn installed here
+**Fixed:** an installed app whose name begins like a kind of file ("PDF Reader", "Document Scanner") was searched for
+as a file. Now the app goes first. `open_file` asks before anything that can run: checked, no change needed.
+**Installed on Ridzz05's PC:** `smart-turn-v3.2-cpu.onnx`. **Not tested:** speaking to it live.
+
 ## 2026-12-28, Ilham's agent: Power hears whether you have finished; files open by name
 **Added, optional:** `ears/turn.rs` runs Smart Turn v3.2 (pipecat-ai, 8 MB, BSD 2-clause) on each request. When the voice
 does not sound finished, Power waits up to 2 s for the rest, twice more at most. Without the model file nothing changes.
