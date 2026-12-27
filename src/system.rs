@@ -1,7 +1,7 @@
 //! Windows housekeeping: one Power at a time, no orphaned servers, start at logon.
 
 use std::{
-    io::Write,
+    io::{Read, Write},
     net::{TcpListener, TcpStream},
     os::windows::io::AsRawHandle,
     path::PathBuf,
@@ -73,11 +73,16 @@ fn tie(child: &Child) {
 pub fn only_one() -> Result<(), String> {
     let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|_| "Power is already running; end it with: power stop")?;
     thread::spawn(move || {
-        if listener.accept().is_ok() {
-            log!("asked to stop");
-            widget::awake(false);
-            thread::sleep(Duration::from_millis(900)); // time to sink
-            std::process::exit(0);
+        // Only the word itself: a bare connection, or a browser's request, is not an order.
+        for mut caller in listener.incoming().flatten() {
+            let mut word = [0; 4];
+            let _ = caller.set_read_timeout(Some(Duration::from_secs(1)));
+            if caller.read_exact(&mut word).is_ok() && &word == b"stop" {
+                log!("asked to stop");
+                widget::awake(false);
+                thread::sleep(Duration::from_millis(900)); // time to sink
+                std::process::exit(0);
+            }
         }
     });
     Ok(())

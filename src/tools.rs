@@ -123,8 +123,12 @@ pub fn is_yes(answer: &str) -> bool {
         .chars()
         .filter_map(|c| if c.is_alphabetic() || c == ' ' { Some(c) } else { (!c.is_ascii()).then_some(' ') })
         .collect();
+    // Whisper writes "Peter" after a yes as "bitte" or "bitter"; "yep, yep, yep" is one yes.
+    let mut words: Vec<&str> =
+        words.split_whitespace().filter(|w| !matches!(*w, "power" | "peter" | "bitte" | "bitter" | "please")).collect();
+    words.dedup();
     matches!(
-        words.split_whitespace().filter(|w| !matches!(*w, "power" | "peter" | "please")).collect::<Vec<_>>().join(" ").as_str(),
+        words.join(" ").as_str(),
         "是" | "是的"
             | "好"
             | "好的"
@@ -135,6 +139,7 @@ pub fn is_yes(answer: &str) -> bool {
             | "yes do it"
             | "yeah"
             | "yep"
+            | "yeps"
             | "ya"
             | "iya"
             | "ya tuan"
@@ -233,6 +238,7 @@ mod tests {
         assert!(is_yes("yes, do it"));
         assert!(is_yes("好的。") && is_yes("是的，Power") && !is_yes("不是") && !is_yes("不好"));
         assert!(is_yes("Yes please, Power."));
+        assert!(is_yes("Yes, bitter.") && is_yes("Yep, yep, yep.") && is_yes("Yeps.") && !is_yes("Bitte.") && !is_yes("Okay."));
         for no in ["no", "yes no", "I said yesterday", "do not", ""] {
             assert!(!is_yes(no), "{no}");
         }

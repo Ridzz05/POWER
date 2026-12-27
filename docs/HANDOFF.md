@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: refused yeses, the stop port; tracking issue
+"Yes, bitte/bitter" (a misheard "Yes, Peter"), repeated yeses and "yeps" count as yes; "okay" still does not. The
+stop port now acts only on the word `stop`, not on any connection. **From now on:** follow each change with a comment
+on issue #2 and tick its list.
+
 ## 2026-12-27, Ridzz05's agent: the phone's caption starts with the voice
 The reply's text went to the phone before the voice was made (0.8-1.7 s earlier in Indonesian). It is sent with the
 first sound now (`widget::sounding`). The phone still reveals words at a fixed 15 characters a second.
