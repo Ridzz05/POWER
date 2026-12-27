@@ -100,6 +100,7 @@ impl Brain {
         let known = briefing::wanted(text)
             .then(briefing::today)
             .or_else(|| reminders::snooze(text))
+            .or_else(|| said_last(text, &self.history))
             .or_else(|| tools::browser_asked(text))
             .or_else(|| tools::answer(text))
             .or_else(|| Some(self.tool("weather", &tools::weather_wanted(text)?, true, host)))
@@ -447,9 +448,43 @@ fn trim_history(history: &mut Vec<Value>, limit: usize) {
     history.drain(..cut.unwrap_or(history.len()));
 }
 
+/// "Ulangi", "what did you say?": the last answer once more, word for word.
+fn said_last(request: &str, history: &[Value]) -> Option<String> {
+    let text = request.to_lowercase().replace(['.', ',', '!', '?'], "").replace("power", "");
+    let again = [
+        "ulangi", "ulangi lagi", "coba ulangi", "tolong ulangi", "ulang", "ulangi jawabannya", "ulangi yang tadi", "apa tadi", "tadi apa",
+        "tadi bilang apa", "kamu bilang apa", "bilang apa tadi", "say that again", "say it again", "repeat", "repeat that",
+        "please repeat", "please repeat that", "can you repeat that", "what did you say", "come again", "what was that",
+    ];
+    if !again.contains(&text.trim()) {
+        return None;
+    }
+    let said = |m: &&Value| m["role"] == "assistant" && m["content"].as_str().is_some_and(|c| !c.is_empty());
+    Some(
+        history
+            .iter()
+            .rev()
+            .find(said)
+            .and_then(|m| m["content"].as_str())
+            .map_or_else(|| lang::pick("I have not said anything yet, sir.", "Saya belum mengatakan apa-apa, Tuan.").into(), String::from),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_answer_is_repeated_word_for_word() {
+        let history = [
+            json!({"role": "assistant", "content": "At seven, sir."}),
+            json!({"role": "user", "content": "thanks"}),
+            json!({"role": "assistant", "content": ""}),
+        ];
+        assert_eq!(said_last("What did you say?", &history).as_deref(), Some("At seven, sir."));
+        assert_eq!(said_last("Ulangi lagunya", &history), None);
+        assert!(said_last("Ulangi.", &[]).is_some());
+    }
 
     #[test]
     fn a_failure_forgets_the_request_but_not_what_was_done() {

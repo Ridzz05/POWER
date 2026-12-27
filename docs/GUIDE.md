@@ -23,7 +23,8 @@ YouTube".
 
 Follow-ups need no wake phrase for 30 seconds. A sentence that stops at "and" or a comma, or that sounds unfinished
 (with the Smart Turn model), is given two more seconds. If you carry on talking before Power has acted, it treats both
-parts as one request. To interrupt a reply, say "stop" or "hey Power". Simple commands such as "scroll down",
+parts as one request. To interrupt a reply, say "stop" or "hey Power"; to hear one again, "ulangi" or
+"what did you say?". Simple commands such as "scroll down",
 "open Chrome" and "search for ..." run at once, without the language model.
 
 With `POWER_LANGUAGE=id`, Power also understands Indonesian ("Hai Power, buka YouTube") and answers in the language you

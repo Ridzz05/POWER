@@ -34,6 +34,7 @@ Kept up to date with every commit of this series.
 - Battery, free space and what is open ("baterai tinggal berapa?", "aplikasi apa saja yang terbuka?"), without the model.
 - "Kunci laptop", "lock the PC". Only the words were tested; the lock itself was not tried on the machine in use.
 - "Tunda 15 menit", "snooze", "remind me again in 2 hours" after a reminder was said; it is remembered until Power stops.
+- "Ulangi", "what did you say?": the last answer word for word, without the model.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README
