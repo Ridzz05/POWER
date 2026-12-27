@@ -82,6 +82,12 @@ fn find(text: &str, list: &str) -> Option<(Vec<String>, usize)> {
     Some((things, start))
 }
 
+/// What is on a list, for the briefing; nothing when there is no such list.
+pub fn things(list: &str) -> Vec<String> {
+    let text = std::fs::read_to_string(config::root().join("lists.md")).unwrap_or_default();
+    find(&text, list).map(|f| f.0).unwrap_or_default()
+}
+
 /// The file with this list holding exactly `things`; other lists stay as they are.
 fn with(text: &str, list: &str, things: &[String]) -> String {
     let mut lines: Vec<String> = text.lines().map(String::from).collect();

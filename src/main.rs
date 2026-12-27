@@ -1,6 +1,7 @@
 //! Power, a voice assistant for Windows: the command line.
 
 mod brain;
+mod briefing;
 mod config;
 mod ears;
 mod lang;

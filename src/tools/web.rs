@@ -96,7 +96,7 @@ pub fn city(text: &str) -> Option<String> {
 }
 
 /// Where the owner lives, as they once said, or `POWER_CITY`.
-fn home() -> Option<String> {
+pub fn home() -> Option<String> {
     memory::home().or_else(|| std::env::var("POWER_CITY").ok().filter(|c| !c.trim().is_empty()))
 }
 

@@ -9,6 +9,7 @@ How to talk to Power and what it does with each kind of request. For installatio
 - [Volume and screen](#volume-and-screen)
 - [Reminders and battery](#reminders-and-battery)
 - [Lists and notes](#lists-and-notes)
+- [The day at a glance](#the-day-at-a-glance)
 - [Clicking, typing and closing](#clicking-typing-and-closing)
 - [The hologram and the settings page](#the-hologram-and-the-settings-page)
 - [Sleep and autostart](#sleep-and-autostart)
@@ -72,6 +73,11 @@ On battery power, it warns you at 20% and again at 10%.
 "Tambahkan susu ke daftar belanja", "add milk to the shopping list", "hapus susu dari daftar belanja" and "what's on my to-do list?"
 work with any list you name. "Catat nomor antrean 27" or "take a note: call the bank" goes to your notes, and "bacakan
 catatan saya" reads them. "Kosongkan daftar belanja" asks for a "yes" first. All of it is in `lists.md`, which you can edit.
+
+## The day at a glance
+"Ringkasan pagi", "apa agenda hari ini?" or "what's on my agenda today?" tells the date, the weather in your city, the reminders left
+for today, your to-do list, and the battery when it is at 30% or less. The city is the one you told Power you live in,
+or `POWER_CITY`.
 
 ## Clicking, typing and closing
 - A click on something with its own label ("click Sign in") uses Windows' accessibility tree and needs no vision

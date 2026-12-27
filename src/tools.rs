@@ -141,6 +141,15 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
     result.unwrap_or_else(|e| format!("Failed: {e}"))
 }
 
+/// Whether the weather can be told without asking for a city.
+pub fn knows_home() -> bool {
+    web::home().is_some()
+}
+
+pub fn weather_today() -> Result<String, String> {
+    web::weather("", "")
+}
+
 pub fn is_open(name: &str) -> bool {
     screen::is_open(name)
 }

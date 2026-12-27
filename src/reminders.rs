@@ -283,6 +283,34 @@ pub fn list() -> Result<String, String> {
     })
 }
 
+/// Today's date, as it is said: "Senin, 28 Desember."
+pub fn date() -> String {
+    let t = clock(now());
+    let (weekday, month) = (WEEKDAYS[t.wDayOfWeek as usize % 7], MONTHS[(t.wMonth as usize + 11) % 12]);
+    if lang::indonesian() {
+        format!("Hari ini {}, {} {}.", weekday.1, t.wDay, month.1)
+    } else {
+        format!("It is {}{}, {} {}.", weekday.0[..1].to_uppercase(), &weekday.0[1..], month.0, t.wDay)
+    }
+}
+
+/// What is still to come before midnight.
+pub fn today() -> Result<String, String> {
+    let now = now();
+    let mut all = read()?;
+    all.retain(|r| r["at"].as_i64().is_some_and(|at| at >= now && at / DAY == now / DAY));
+    all.sort_by_key(|r| r["at"].as_i64());
+    if all.is_empty() {
+        return Ok(lang::pick("Nothing is set for today, sir.", "Tidak ada pengingat untuk hari ini, Tuan.").into());
+    }
+    let each = all.iter().map(|r| {
+        let t = clock(r["at"].as_i64().unwrap_or_default());
+        let text = r["text"].as_str().filter(|t| !t.is_empty()).unwrap_or("timer");
+        format!("{:02}:{:02} {text}", t.wHour, t.wMinute)
+    });
+    Ok(format!("{}: {}.", lang::pick("Today", "Pengingat hari ini"), each.collect::<Vec<_>>().join("; ")))
+}
+
 fn is_meant(reminder: &Value, which: &str) -> bool {
     let text = reminder["text"].as_str().unwrap_or_default().to_lowercase();
     matches!(which, "all" | "semua") || !which.is_empty() && (text.contains(which) || text.is_empty() && which.contains("timer"))

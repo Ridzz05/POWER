@@ -18,6 +18,7 @@ Kept up to date with every commit of this series.
 - "Pindah ke Word", "switch to Chrome" (`switch_to`): brings an open window to the front; only when the app has one, else the model decides as before.
 - "Minimalkan jendela ini", "maximize the window", "tampilkan desktop" (`arrange`).
 - `lists.rs`: "tambahkan susu ke daftar belanja", "catat ...", "bacakan catatan saya", kept in `lists.md` (ignored by Git). Known by its words, no new tool for the model; emptying a list asks first.
+- `briefing.rs`: "ringkasan pagi", "what's on my agenda today?": date, weather, reminders left today, to-do list, low battery. Put together without the model; "selamat pagi" stays a greeting.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

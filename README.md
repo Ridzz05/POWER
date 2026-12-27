@@ -255,7 +255,7 @@ A module with parts of its own keeps them in a folder of the same name, for exam
 | `tools/`, `screen.rs` | What the model can do: open, search, click, type, run commands |
 | `voice/` | Supertonic, Pocket TTS, playback |
 | `widget/` | The hologram window, its drawing and its captions |
-| `memory.rs`, `reminders.rs`, `lists.rs`, `lang.rs` | Long-term memory, reminders and battery, lists and notes, English and Indonesian |
+| `memory.rs`, `reminders.rs`, `lists.rs`, `briefing.rs`, `lang.rs` | Long-term memory, reminders and battery, lists and notes, the day at a glance, English and Indonesian |
 
 To build the phone app, use JDK 17 to 25 and the Android SDK, and run `./gradlew assembleRelease` in `phone/`.
 
