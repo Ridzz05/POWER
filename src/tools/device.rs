@@ -1,4 +1,4 @@
-//! The PC itself: how loud it is.
+//! The PC itself: how loud it is, and how bright its screen.
 
 use std::ptr::null;
 
@@ -28,6 +28,32 @@ pub fn set_volume(percent: u32) -> Result<String, String> {
     Ok(format!("The volume is {} %.", percent.min(100)))
 }
 
+/// The built-in screen's brightness, in percent, or a step from what it is now. Only a laptop's own screen can be set this way;
+/// a separate monitor has buttons of its own.
+pub fn set_brightness(percent: Option<u32>, step: i32) -> Result<String, String> {
+    let level = match percent {
+        Some(percent) => percent.min(100).to_string(),
+        None => format!("[Math]::Min(100, [Math]::Max(5, ($now | Select-Object -First 1) + ({step})))"),
+    };
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'; \
+         $now = (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness; \
+         $to = {level}; \
+         Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | \
+         Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{{Timeout = [uint32]0; Brightness = [byte]$to}} | Out-Null; \
+         \"now $to\""
+    );
+    let told = super::command::powershell(&script)?;
+    match told.lines().find_map(|line| line.strip_prefix("now ")) {
+        Some(now) => Ok(format!("The screen is at {now} %.")),
+        None => Err(lang::pick(
+            "this screen cannot be dimmed from Windows; use the buttons on the monitor",
+            "Kecerahan layar ini tidak bisa diatur dari Windows, Tuan. Coba tombol di monitornya.",
+        )
+        .into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -45,5 +71,16 @@ mod tests {
         }
         assert!((after - 0.37).abs() < 0.01, "{after}");
         assert!((now() - before).abs() < 0.01);
+    }
+
+    #[test]
+    #[ignore = "changes the brightness for a moment"]
+    fn the_screen_is_as_bright_as_asked() {
+        let level = |told: String| told.split(' ').rev().nth(1).unwrap().parse::<i32>().unwrap();
+        let before = level(set_brightness(None, 0).unwrap());
+        let set = level(set_brightness(Some(40), 0).unwrap());
+        let brighter = level(set_brightness(None, 20).unwrap());
+        set_brightness(Some(before as u32), 0).unwrap();
+        assert_eq!((set, brighter, level(set_brightness(None, 0).unwrap())), (40, 60, before));
     }
 }

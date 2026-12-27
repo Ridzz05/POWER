@@ -50,6 +50,9 @@ asked about.
 "Volume 50", "atur suaranya ke 30 persen" or "set the volume to half" sets the volume to that level. "Volume up" and "kecilkan
 suaranya" change it by a step.
 
+"Kecerahan 40 persen", "set the brightness to 70%", "redupkan layar" or "make the screen brighter" does the same for a
+laptop's own screen. A separate monitor cannot be set this way.
+
 ## Reminders and battery
 "Remind me at 7 pm to call the bank", "set a timer for ten minutes", "what reminders do I have?" and "cancel the
 timer" all work, as do their Indonesian equivalents ("ingatkan saya besok jam 7 pagi untuk rapat"). Power

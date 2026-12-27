@@ -443,6 +443,38 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     if let Some(percent) = level_wanted(&text, &["volume", "volumenya", "suara", "suaranya"]) {
         return Some(("volume", json!({"percent": percent})));
     }
+    let brightness = ["kecerahan", "kecerahannya", "kecerahan layar", "brightness", "layar", "layarnya", "screen", "terang"];
+    if let Some(percent) = level_wanted(&text, &brightness).filter(|_| ["cerah", "bright", "terang"].iter().any(|w| text.contains(w))) {
+        return Some(("brightness", json!({"percent": percent})));
+    }
+    match text.as_str() {
+        "terangkan layar"
+        | "terangkan layarnya"
+        | "cerahkan layar"
+        | "cerahkan layarnya"
+        | "naikkan kecerahan"
+        | "naikkan kecerahannya"
+        | "tambah kecerahan"
+        | "naikkan kecerahan layar"
+        | "brightness up"
+        | "make the screen brighter"
+        | "increase the brightness"
+        | "turn up the brightness" => return Some(("brightness", json!({"step": 20}))),
+        "redupkan layar"
+        | "redupkan layarnya"
+        | "gelapkan layar"
+        | "gelapkan layarnya"
+        | "turunkan kecerahan"
+        | "turunkan kecerahannya"
+        | "kurangi kecerahan"
+        | "turunkan kecerahan layar"
+        | "brightness down"
+        | "make the screen darker"
+        | "dim the screen"
+        | "decrease the brightness"
+        | "turn down the brightness" => return Some(("brightness", json!({"step": -20}))),
+        _ => {}
+    }
     if let Some(action) = volume_wanted(&text) {
         return media(action);
     }
@@ -725,6 +757,13 @@ mod tests {
             ("Volume maksimal", 100),
         ] {
             assert_eq!(parse(said), Some(("volume", json!({"percent": percent}))), "{said}");
+        }
+        for (said, args) in [
+            ("Kecerahan layar 40 persen", json!({"percent": 40})),
+            ("Set the brightness to 70%", json!({"percent": 70})),
+            ("Redupkan layarnya", json!({"step": -20})),
+        ] {
+            assert_eq!(parse(said), Some(("brightness", args)), "{said}");
         }
         for said in ["naikkan volume 10", "volume 500", "volume kubus 3 meter", "putar musik 50 volume"] {
             assert!(parse(said).is_none_or(|p| p.0 != "volume"), "{said}");
