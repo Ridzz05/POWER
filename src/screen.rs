@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-pub use elements::{in_search_box, press as press_labelled, press_at};
+pub use elements::{in_search_box, press as press_labelled, press_at, select_tab};
 
 use crate::lang;
 use base64::Engine;
@@ -253,25 +253,8 @@ pub fn terminal_in_front() -> bool {
 /// Ask every window of the app called `name` to close, as its own close button does: it can still ask about unsaved
 /// work. Windows that run commands are left alone, since closing one ends what runs in it.
 pub fn close_app(name: &str) -> Result<String, String> {
-    unsafe extern "system" fn add(hwnd: HWND, windows: LPARAM) -> i32 {
-        unsafe {
-            if IsWindowVisible(hwnd) != 0 && !GetWindow(hwnd, GW_OWNER).is_null() {
-                return 1;
-            }
-            if IsWindowVisible(hwnd) != 0 {
-                (*(windows as *mut Vec<HWND>)).push(hwnd);
-            }
-        }
-        1
-    }
-    let mut windows: Vec<HWND> = Vec::new();
-    unsafe { EnumWindows(Some(add), &mut windows as *mut Vec<HWND> as LPARAM) };
     let (mut closed, mut kept) = (0, false);
-    for window in windows {
-        let (title, program) = describe(window);
-        if !is_app(name, &title, &program) {
-            continue;
-        }
+    for (window, title, program) in windows_of(name) {
         if runs_commands(&title, &program) {
             kept = true;
         } else if unsafe { PostMessageW(window, WM_CLOSE, 0, 0) } != 0 {
@@ -290,13 +273,42 @@ pub fn close_app(name: &str) -> Result<String, String> {
     }
 }
 
+/// Whether the app called `name` has a window, so that "close" can only mean that.
+pub fn is_open(name: &str) -> bool {
+    !windows_of(name).is_empty()
+}
+
+/// The windows of the app called `name`, with their titles and programs.
+fn windows_of(name: &str) -> Vec<(HWND, String, String)> {
+    unsafe extern "system" fn add(hwnd: HWND, windows: LPARAM) -> i32 {
+        unsafe {
+            if IsWindowVisible(hwnd) != 0 && !GetWindow(hwnd, GW_OWNER).is_null() {
+                return 1;
+            }
+            if IsWindowVisible(hwnd) != 0 {
+                (*(windows as *mut Vec<HWND>)).push(hwnd);
+            }
+        }
+        1
+    }
+    let mut windows: Vec<HWND> = Vec::new();
+    unsafe { EnumWindows(Some(add), &mut windows as *mut Vec<HWND> as LPARAM) };
+    let described = windows.into_iter().map(|window| (window, describe(window)));
+    described
+        .filter(|(_, (title, program))| is_app(name, title, program))
+        .map(|(window, (title, program))| (window, title, program))
+        .collect()
+}
+
 /// Is this window of the app the owner names? By the program's file name, or the app's name at the end of the title.
 fn is_app(name: &str, title: &str, program: &str) -> bool {
-    let name = name.trim().to_lowercase();
+    // Word's windows say "Word", Edge's say "Microsoft Edge".
+    let plain = |name: &str| name.trim().to_lowercase().replace('\u{200b}', "").replace("microsoft ", "");
+    let name = plain(name);
     let file = program.rsplit('\\').next().unwrap_or_default().to_lowercase();
     let file = file.trim_end_matches(".exe");
     // Edge writes its name with an invisible space.
-    let title = title.to_lowercase().replace('\u{200b}', "");
+    let title = plain(title);
     // The desktop and the taskbar are explorer.exe too; only its folder windows are an "app".
     if name.is_empty() || file.is_empty() || matches!(title.as_str(), "" | "program manager") || file == "power" {
         return false;
@@ -408,6 +420,13 @@ mod tests {
         let chrome = r"C:\x\chrome.exe";
         assert!(is_app("Microsoft Edge", "Cars - Microsoft\u{200b} Edge", r"C:\x\msedge.exe") && is_app("Brave", "Cars - Brave", r"C:\x\brave.exe"));
         assert!(is_app("Google Chrome", "Cars - YouTube - Google Chrome", chrome) && is_app("chrome", "New Tab", chrome));
+        let word = r"C:\x\WINWORD.EXE";
+        assert!(
+            is_app("Microsoft Word", "Word", word)
+                && is_app("Microsoft Word", "Document1 - Word", word)
+                && is_app("word", "Skripsi - Word", word)
+        );
+        assert!(!is_app("Microsoft Word", "Book1 - Excel", r"C:\x\EXCEL.EXE") && !is_app("window", "Word", word));
         assert!(is_app("notepad", "Untitled - Notepad", r"C:\Windows\notepad.exe"));
         assert!(is_app("Calculator", "Calculator", r"C:\Windows\ApplicationFrameHost.exe"));
         assert!(!is_app("chrome", "Chrome tips - Notepad", r"C:\Windows\notepad.exe"));

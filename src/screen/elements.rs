@@ -24,7 +24,22 @@ pub fn press(target: &str) -> Result<bool, String> {
         return Ok(false);
     }
     act(move |automation| {
-        let found = search(automation, &wanted).unwrap_or_default();
+        let found = search(automation, |_, name| label(name) == wanted).unwrap_or_default();
+        let at = only(found.iter().map(|f| f.0).collect())?;
+        Some((at, found.into_iter().next().map(|f| f.1)))
+    })
+}
+
+/// Bring the one browser tab in the front window whose title has all of these words to the front. False when there is none, or
+/// more than one.
+pub fn select_tab(said: &str) -> Result<bool, String> {
+    let wanted = label(said);
+    if wanted.is_empty() {
+        return Ok(false);
+    }
+    act(move |automation| {
+        let has_all = |name: &str| wanted.split(' ').all(|w| label(name).split(' ').any(|n| n == w));
+        let found = search(automation, |kind, name| kind == UIA_TabItemControlTypeId && has_all(name)).unwrap_or_default();
         let at = only(found.iter().map(|f| f.0).collect())?;
         Some((at, found.into_iter().next().map(|f| f.1)))
     })
@@ -131,7 +146,10 @@ fn only(found: Vec<(i32, i32)>) -> Option<(i32, i32)> {
     found.iter().all(|p| (p.0 - first.0).abs() <= 8 && (p.1 - first.1).abs() <= 8).then_some(first)
 }
 
-fn search(automation: &IUIAutomation, wanted: &str) -> windows::core::Result<Vec<((i32, i32), IUIAutomationElement)>> {
+fn search(
+    automation: &IUIAutomation,
+    wanted: impl Fn(UIA_CONTROLTYPE_ID, &str) -> bool,
+) -> windows::core::Result<Vec<((i32, i32), IUIAutomationElement)>> {
     let mut found = Vec::new();
     unsafe {
         let window = automation.ElementFromHandle(HWND(GetForegroundWindow()))?;
@@ -149,7 +167,7 @@ fn search(automation: &IUIAutomation, wanted: &str) -> windows::core::Result<Vec
                 UIA_ComboBoxControlTypeId, UIA_TreeItemControlTypeId, UIA_SplitButtonControlTypeId,
             ]
             .contains(&kind);
-            if !clickable || element.CachedIsOffscreen()?.as_bool() || label(&element.CachedName()?.to_string()) != wanted {
+            if !clickable || element.CachedIsOffscreen()?.as_bool() || !wanted(kind, &element.CachedName()?.to_string()) {
                 continue;
             }
             let area = element.CachedBoundingRectangle()?;

@@ -3,8 +3,32 @@
 use crate::lang;
 
 fn is_greeting(word: &str) -> bool {
-    // "High" is what whisper makes of "hai".
-    matches!(word, "hey" | "hi" | "high" | "hay" | "okay" | "ok" | "hai" | "hei" | "halo" | "oke" | "嘿" | "嗨" | "喂" | "你好" | "您好")
+    // "High" is what whisper makes of "hai", and "hello" often of "halo".
+    matches!(
+        word,
+        "hey"
+            | "hi"
+            | "high"
+            | "hello"
+            | "hallo"
+            | "hay"
+            | "okay"
+            | "ok"
+            | "hai"
+            | "hei"
+            | "halo"
+            | "oke"
+            | "嘿"
+            | "嗨"
+            | "喂"
+            | "你好"
+            | "您好"
+    )
+}
+
+/// What whisper makes of a greeting from across the room. Too common as words to count unless the name ends the sentence.
+fn is_faint_greeting(word: &str) -> bool {
+    matches!(word, "di" | "ke" | "nih" | "hal")
 }
 
 /// A name that calls on its own, with no "hey": the owner's name for this voice.
@@ -59,15 +83,15 @@ pub fn strip_wake(text: &str) -> Option<String> {
         return Some(words.collect::<Vec<_>>().join(" "));
     }
     // Sometimes written as one word.
-    if greeting.strip_suffix("power").is_some_and(is_greeting) {
-        return Some(words.collect::<Vec<_>>().join(" "));
+    if let Some(greeting) = greeting.strip_suffix("power") {
+        let rest = words.collect::<Vec<_>>().join(" ");
+        return (is_greeting(greeting) || is_faint_greeting(greeting) && rest.is_empty()).then_some(rest);
     }
     let name = next()?;
+    let rest = words.collect::<Vec<_>>().join(" ");
     let hello = matches!(greeting.as_str(), "hello" | "hallo") && name == "there";
-    if !hello && !(is_greeting(&greeting) && is_name(&name)) {
-        return None;
-    }
-    Some(words.collect::<Vec<_>>().join(" "))
+    let called = is_name(&name) && (is_greeting(&greeting) || is_faint_greeting(&greeting) && rest.is_empty());
+    (hello || called).then_some(rest)
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -260,7 +284,14 @@ mod tests {
         assert_eq!(strip_wake("Hello there."), Some(String::new()));
         assert_eq!(strip_wake("High power, buka YouTube."), Some("buka YouTube.".into()));
         assert_eq!(strip_wake("HeyPower, open YouTube."), Some("open YouTube.".into()));
-        for other in ["the power is out", "Power off the computer", "hey there", "hey powerful friend", ""] {
+        assert_eq!(strip_wake("Hello Power, open YouTube."), Some("open YouTube.".into()));
+        for faint in ["Di Power.", "Nih Power!", "Kepower."] {
+            assert_eq!(strip_wake(faint), Some(String::new()), "{faint}");
+        }
+        for other in [
+            "Di power bank saya", "Ke Power Rangers", "The power.", "the power is out", "Power off the computer", "hey there",
+            "hey powerful friend", "",
+        ] {
             assert_eq!(strip_wake(other), None, "{other}");
         }
     }

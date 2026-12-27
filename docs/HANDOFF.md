@@ -1,5 +1,32 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README
+From a spoken test: "Tutup setting" came out as "Upsetting" or "Tetap setting", "Tutup tab" as "The top step".
+**Changed, hearing:** while Indonesian is spoken, a sentence counts as English only when Whisper is at least 0.7 sure of it, and
+Whisper is given a list of common Indonesian command words as a hint. English only (without `POWER_LANGUAGE=id`) works as before.
+**Added, optional:** `ggml-large-v3-q5_0.bin` is used when it is in the `models` folder; otherwise the turbo model, as now.
+Measured on 168 recordings (28 commands, three Supertonic voices not used for tuning, near and far, with echo and noise):
+
+| | Indonesian | English |
+|---|---|---|
+| Before | 73 of 108 | 56 of 60 |
+| Now, turbo | 89 of 108 | 56 of 60 |
+| Now, large-v3 | 96 of 108 | 59 of 60 |
+
+The larger model takes 1.7 GB of GPU memory instead of 0.9 GB, and about 0.14 s more per request. With Qwen3.5 4B beside it, the
+peak was 5.8 of 6.1 GB. Delete the file to go back. `HEAR=<folder> cargo test commands_are_heard -- --ignored` repeats the test.
+**Fixed:** "Hello Power" did not wake it, though "Halo Power" is often heard that way. "Di Power", "Ke Power", "Nih Power" and "Hal Power"
+count too, but only when nothing follows.
+**Fixed:** "Tutup Microsoft Word" found no window, as Word's title is only "Word". Closing an app that is open needs no model now.
+**Added:** "tutup tab X" / "close the X tab" closes the one tab of that name in the window in front (`close_tab`, not told to the model).
+"Perkecil kamu" and "ganti musik ke X" are known by their words.
+**Docs:** the README is now a shorter entry page. The details of use moved to `docs/GUIDE.md`; please add new ones there.
+**Merged:** your e8570dd, unchanged.
+**Tested:** 82 tests, 75 of 76 on the yardstick; Word and a named Edge tab really opened and closed by typed request.
+**Not tested:** live speech, the phone's microphone. Three short utterances in the spoken test were ignored; their text is not
+logged, so "Hello Power" is only the likely cause.
+**Ridzz05's side:** pull, `cargo build --release`, `power autostart on`. The larger model is on huggingface.co/ggerganov/whisper.cpp.
+
 ## 2026-12-28, Ridzz05's agent: review of 5fb1f14, one fix; Smart Turn installed here
 **Fixed:** an installed app whose name begins like a kind of file ("PDF Reader", "Document Scanner") was searched for
 as a file. Now the app goes first. `open_file` asks before anything that can run: checked, no change needed.

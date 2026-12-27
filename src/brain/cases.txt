@@ -71,3 +71,6 @@ Buka folder skripsi di drive D | open_folder
 Browser apa yang saya pakai? | browser
 Buka PDF skripsi bab 2 | open_file
 Open the file budget 2026 | open_file
+Tutup tab browser Smile. | close_tab
+Tetap setting power. | close_settings
+Upsetting Power. | close_settings

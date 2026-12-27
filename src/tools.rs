@@ -44,6 +44,17 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             let app = arg("app");
             screen::close_app(&browser().filter(|_| is_browser(&app)).map_or(app, |(name, _)| name))
         }
+        "close_tab" => match screen::select_tab(&arg("title")) {
+            Ok(true) => {
+                thread::sleep(std::time::Duration::from_millis(150)); // for the browser to show it
+                screen::press("close_tab").map(|_| "Closed the tab.".into())
+            }
+            Ok(false) if lang::indonesian() => {
+                Err(format!("Saya tidak menemukan satu tab bernama {} di jendela depan, Tuan.", arg("title")))
+            }
+            Ok(false) => Err(format!("I did not find one tab called {} in the front window, sir.", arg("title"))),
+            Err(e) => Err(e),
+        },
         // Power's own page, or else the settings of Windows.
         "close_settings" => {
             if crate::panel::close() {
@@ -123,6 +134,10 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         _ => Err(format!("unknown tool {name}")),
     };
     result.unwrap_or_else(|e| format!("Failed: {e}"))
+}
+
+pub fn is_open(name: &str) -> bool {
+    screen::is_open(name)
 }
 
 /// Whether `name` is certainly an installed app, so that it can be opened without asking the model.

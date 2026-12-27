@@ -10,10 +10,28 @@ use super::wav;
 use crate::{lang, system};
 
 const PORT: u16 = 8178;
+/// The first one that is there. The larger hears short Indonesian commands much better, for 0.7 GB more on the GPU.
+const MODELS: [&str; 2] = ["ggml-large-v3-q5_0.bin", "ggml-large-v3-turbo-q5_0.bin"];
 /// How many times likelier than English Mandarin must be.
 const STAY: f64 = 3.0;
+/// How sure of English it must be while Indonesian is spoken. Of short commands across a room, English ones were at 0.92
+/// and more; Indonesian ones it took for English ("Put our music", "The top step") were nearly all under 0.7.
+const SURE: f64 = 0.7;
 /// Names it would otherwise mishear. No whole command: noise can come out as the prompt, and must not switch anything.
 const WORDS: &str = "Peter, Power, bypass, GIMP, TERN.";
+/// The same, and the words of short Indonesian commands, which it otherwise takes for other languages.
+const KATA: &str = "Peter, Power, bypass, GIMP, TERN. Kata yang sering dipakai: buka, tutup, putar, ganti, cari, scroll ke bawah, \
+                    perkecil, perbesar, matikan, setting, tab, file, folder, musik, warna, browser.";
+
+/// Whether it was the second language, by how likely each is and whether that is the one being spoken `now`.
+fn is_other(second: f64, english: f64, now: bool, chinese: bool) -> bool {
+    if chinese {
+        // Mandarin is a fallback that has to be clear every time.
+        return second > english * STAY;
+    }
+    // Indonesian and English are told apart sentence by sentence, as the owner changes between them.
+    second > english || now && english < SURE
+}
 
 pub struct Whisper {
     dir: PathBuf,
@@ -33,7 +51,9 @@ impl Whisper {
     fn launch(&mut self) -> Result<(), String> {
         self.stop();
         let exe = self.dir.join(r"bin\Release\whisper-server.exe");
-        let server = system::start_server(Command::new(exe).arg("-m").arg(self.dir.join(r"models\ggml-large-v3-turbo-q5_0.bin")).args([
+        let models = MODELS.map(|name| self.dir.join("models").join(name));
+        let model = models.iter().find(|path| path.is_file()).unwrap_or(&models[1]);
+        let server = system::start_server(Command::new(exe).arg("-m").arg(model).args([
             "-l",
             "en",
             "--host",
@@ -70,9 +90,10 @@ impl Whisper {
 
     fn request(&self, samples: &[f32], language: &str) -> Result<(String, bool), String> {
         const B: &str = "power-audio-boundary";
+        let words = if language == "id" || language == "auto" && lang::indonesian() { KATA } else { WORDS };
         let mut body = format!(
             "--{B}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n\
-             --{B}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n{WORDS}\r\n\
+             --{B}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n{words}\r\n\
              --{B}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{language}\r\n\
              --{B}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
         )
@@ -93,9 +114,7 @@ impl Whisper {
             let chinese = lang::chinese_enabled();
             let neighbours: &[&str] = if chinese { &["zh", "yue"] } else { &["id", "ms", "jw", "su"] };
             let (second, en) = (neighbours.iter().map(|l| chance(l)).sum::<f64>(), chance("en"));
-            // Indonesian and English are told apart sentence by sentence, as the owner changes between them;
-            // Mandarin is a fallback that has to be clear every time.
-            other = if chinese { second > en * STAY } else { second > en };
+            other = is_other(second, en, lang::other(), chinese);
             let (name, code) = match (other, chinese) {
                 (true, true) => ("chinese", "zh"),
                 (true, false) => ("indonesian", "id"),
@@ -113,5 +132,44 @@ impl Whisper {
 impl Drop for Whisper {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn english_must_be_clear_while_indonesian_is_spoken() {
+        assert!(is_other(0.01, 0.65, true, false) && !is_other(0.01, 0.92, true, false));
+        assert!(is_other(0.4, 0.3, false, false) && !is_other(0.01, 0.65, false, false));
+        assert!(!is_other(0.4, 0.3, true, true) && is_other(0.9, 0.05, false, true));
+    }
+
+    /// `HEAR=<folder> cargo test --release commands_are_heard -- --ignored --nocapture`: WAV files called
+    /// "id_tutup tab_1.wav", after what is said in them. Power must not be running.
+    #[test]
+    #[ignore = "needs whisper.cpp and recordings"]
+    fn commands_are_heard() {
+        lang::speak_both();
+        let mut whisper = Whisper::start().unwrap();
+        let mut right = std::collections::BTreeMap::<String, (usize, usize)>::new();
+        let plain =
+            |text: &str| text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+        let begun = std::time::Instant::now();
+        for file in std::fs::read_dir(std::env::var("HEAR").expect("a folder")).unwrap().flatten() {
+            let name = file.file_name().to_string_lossy().into_owned();
+            let [language, said, voice] = name.trim_end_matches(".wav").split('_').collect::<Vec<_>>()[..] else { continue };
+            lang::set(true);
+            let heard = whisper.transcribe(&wav::read(&file.path()).unwrap().0, true).unwrap().0;
+            let count = right.entry(format!("{language} {}", voice.split(' ').next().unwrap())).or_default();
+            count.1 += 1;
+            if plain(&heard) == said {
+                count.0 += 1;
+            } else {
+                println!("{language} {voice}: {said} -> {heard}");
+            }
+        }
+        println!("right, of all: {right:?} in {} s", begun.elapsed().as_secs());
     }
 }

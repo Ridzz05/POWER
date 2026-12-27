@@ -31,10 +31,12 @@ fn look_wanted(text: &str) -> Option<&'static str> {
     let [to] = rest[..] else {
         return (rest.is_empty() && has(VERBS) && has(COLOUR)).then_some("");
     };
-    if has(ORB) && !has(COLOUR) {
-        if BIGGER.contains(&to) {
+    // "Perkecil kamu" is the orb too, and is also heard as "berkecil".
+    if (has(ORB) || words.contains(&"kamu")) && !has(COLOUR) {
+        let fits = |list: &[&str]| list.iter().any(|w| *w == to || w.len() > 6 && one_letter_apart(w, to));
+        if fits(BIGGER) {
             return Some("bigger");
-        } else if SMALLER.contains(&to) {
+        } else if fits(SMALLER) {
             return Some("smaller");
         }
     }
@@ -120,7 +122,7 @@ fn song(text: &str, rest: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     }
     let songs = [
         "putar lagu ", "putarkan lagu ", "putarkan saya lagu ", "putarin lagu ", "mainkan lagu ", "setel lagu ", "setelkan lagu ", "setelin lagu ",
-        "buka lagu ", "ganti lagunya ke ", "ganti lagunya jadi ", "ganti lagu ke ", "play the song ", "play song ", "play a song called ", "play music named ", "play music called ", "play music by ",
+        "buka lagu ", "ganti lagunya ke ", "ganti lagunya jadi ", "ganti lagu ke ", "ganti musik ke ", "ganti musiknya ke ", "play the song ", "play song ", "play a song called ", "play music named ", "play music called ", "play music by ",
     ];
     // "Musik santai" keeps its first word: it is a kind of music, not a title.
     let kind = ["putar musik ", "putarkan musik ", "putarin musik ", "setel musik ", "mainkan musik "].iter().any(|lead| text.starts_with(lead));
@@ -265,12 +267,46 @@ fn folder_wanted(text: &str) -> Option<(&'static str, Value)> {
     (!name.is_empty() && !app).then(|| ("open_file", json!({"name": name, "inside": inside, "drive": drive, "kind": kind})))
 }
 
+/// What whisper makes of "tutup setting" and "tutup tab" from across a room.
+fn misheard(text: &str) -> String {
+    let text = text.replace("kebawah", "ke bawah").replace("upsetting", "tutup setting");
+    let mut words: Vec<&str> = text.split_whitespace().collect();
+    if let [verb, what, rest @ ..] = &mut words[..] {
+        if *verb == "tetap" && ["setting", "settings", "setelan", "pengaturan", "tab", "browser"].contains(what) {
+            *verb = "tutup";
+        }
+        let alone = rest.first().is_none_or(|next| *next == "browser");
+        if *verb == "tutup" && alone && ["tap", "ta", "tak", "that", "tabs"].contains(what) {
+            *what = "tab";
+        }
+    }
+    words.join(" ")
+}
+
+/// "Tutup tab browser Smile", "close the Smile tab": the words of the title. "The other tab" is not one.
+fn tab_wanted(text: &str) -> Option<String> {
+    let what = ["tutup ", "close the ", "close "].iter().find_map(|verb| text.strip_prefix(verb))?;
+    let mut words: Vec<&str> = what.split_whitespace().collect();
+    if !matches!(words.first(), Some(&("tab" | "tabnya"))) && words.last() != Some(&"tab") {
+        return None;
+    }
+    let vague = [
+        "lain", "lainnya", "semua", "sebelah", "sebelahnya", "pertama", "kedua", "terakhir", "ini", "itu", "tadi", "other", "others",
+        "all", "first", "second", "last", "this", "that", "next", "previous",
+    ];
+    words.retain(|w| !matches!(*w, "tab" | "tabnya" | "browser" | "browsernya" | "yang" | "judulnya" | "di" | "in" | "called" | "named"));
+    (!words.is_empty() && !words.iter().any(|w| vague.contains(w))).then(|| words.join(" "))
+}
+
 /// "Buka Word", "open Steam": an app that is certainly installed, or the browser. The model at times makes a website or
 /// another app of it.
 fn app_wanted(text: &str) -> Option<(&'static str, Value)> {
     let closed = ["tutup ", "close ", "exit ", "quit ", "keluar dari "].iter().find_map(|verb| text.strip_prefix(verb));
     if closed.is_some_and(tools::is_browser) {
         return Some(("close_app", json!({"app": "browser"})));
+    }
+    if let Some(app) = closed.filter(|app| tools::is_open(app)) {
+        return Some(("close_app", json!({"app": app})));
     }
     let name = ["buka ", "open ", "launch "].iter().find_map(|verb| text.strip_prefix(verb))?;
     // "Buka folder" or "buka file", with no name, is not an app that happens to start with that word.
@@ -316,6 +352,7 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
             break;
         }
     }
+    text = misheard(&text);
     let scroll = |d: &str| Some(("scroll", json!({"direction": d})));
     let key = |k: &str| Some(("press_key", json!({"key": k})));
     let media = |a: &str| Some(("media", json!({"action": a})));
@@ -398,6 +435,9 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         | "tutup settings" | "tutup settingnya" | "tutup setelan" | "tutup setelannya" | "tutup setelanmu" | "tutup pengaturan"
         | "tutup pengaturannya" | "tutup pengaturanmu" | "tutup halaman pengaturan" | "tutup halaman setelan" => Some(("close_settings", json!({}))),
         _ => {
+            if let Some(title) = tab_wanted(&text) {
+                return Some(("close_tab", json!({"title": title})));
+            }
             if let Some(found) = folder_wanted(&text) {
                 return Some(found);
             }
@@ -528,6 +568,25 @@ mod tests {
             let args = json!({"name": name, "inside": inside, "drive": drive, "kind": kind});
             assert_eq!(parse(said), Some(("open_file", args)), "{said}");
         }
+        for (said, title) in
+            [("Tutup tab browser Smile.", "smile"), ("tutup tab yang mamacita", "mamacita"), ("Close the YouTube tab", "youtube")]
+        {
+            assert_eq!(parse(said), Some(("close_tab", json!({"title": title}))), "{said}");
+        }
+        for said in ["Upsetting Power.", "Tetap setting power.", "Tutup, setting Power."] {
+            assert_eq!(parse(said).map(|p| p.0), Some("close_settings"), "{said}");
+        }
+        for (said, tool) in [("Tutup, tap.", "press_key"), ("Tutup that browser smile.", "close_tab"), ("Scroll kebawah.", "scroll")] {
+            assert_eq!(parse(said).map(|p| p.0), Some(tool), "{said}");
+        }
+        assert!(parse("Tetap di sini").is_none() && parse("tutup tak apa apa").is_none());
+        for said in ["Tutup tab lainnya", "close all tabs", "tutup tab sebelah", "Close the other tab"] {
+            assert!(parse(said).is_none(), "{said}");
+        }
+        for (said, change) in [("Perkecil kamu, Power.", "smaller"), ("Berkecil kamu, Power.", "smaller"), ("perbesar kamu", "bigger")] {
+            assert_eq!(parse(said), Some(("appearance", json!({"change": change}))), "{said}");
+        }
+        assert_eq!(parse("Ganti musik ke Mamacita."), Some(("play", json!({"what": "Mamacita"}))));
         for said in ["Buka file ini", "buka file", "buka file saya", "buka foto kucing", "buka file skripsi dengan Word", "buka file skripsi di Word", "Buka PDF terbaru", "buka video kucing lucu",
             "buka file skripsi di google drive", "buka file skripsi dan kirim ke dosen"] {
             assert!(parse(said).is_none(), "{said}");
