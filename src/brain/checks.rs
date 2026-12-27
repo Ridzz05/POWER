@@ -24,6 +24,27 @@ pub fn asks_for_reminder(request: &str) -> bool {
         .any(|w| request.contains(w))
 }
 
+/// "Wake me up at 7 AM", with an alarm set already: a small model may only read out the list.
+pub fn sets_reminder(request: &str) -> bool {
+    let lower = request.to_lowercase();
+    lower.contains(|c: char| c.is_ascii_digit())
+        && !lower.trim_end().ends_with('?')
+        && ["wake me", "remind me", "bangunkan", "bangunin", "ingatkan", "ingetin"].iter().any(|w| lower.contains(w))
+        && !asks_to_cancel(request)
+}
+
+/// Without one of these words the owner wants no reminder gone: a new one does not replace the old.
+pub fn asks_to_cancel(request: &str) -> bool {
+    let request = request.to_lowercase();
+    [
+        "cancel", "remove", "delete", "clear", "forget", "stop", "off", "drop", "no longer", "don't", "not ", "instead", "change", "move",
+        "replace", "reschedule", "only", "get rid", "batal", "hapus", "matikan", "hentikan", "buang", "jangan", "nggak", "gak", "tidak",
+        "bukan", "ganti", "ubah", "pindah", "geser", "undur", "majukan", "jadi", "saja", "aja",
+    ]
+    .iter()
+    .any(|w| request.contains(w))
+}
+
 /// Does `reply` say that an app was closed when no tool ran? A tab is not an app.
 pub fn claims_close(exchange: &[Value], reply: &str) -> bool {
     let (request, reply) = (exchange[0]["content"].as_str().unwrap_or_default().to_lowercase(), reply.to_lowercase());
@@ -107,6 +128,17 @@ pub fn asks_about_screen(request: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_reminder_neither_cancels_nor_lists() {
+        for said in ["Wake me up at 7 AM.", "Bangunkan saya jam 7 pagi", "Remind me at 9 to call the bank"] {
+            assert!(!asks_to_cancel(said) && sets_reminder(said), "{said}");
+        }
+        for said in ["Right, so remove the 19.", "Hapus yang jam 7 malam", "Cancel the timer", "Make it 8 instead", "Don't wake me at 7"] {
+            assert!(asks_to_cancel(said) && !sets_reminder(said), "{said}");
+        }
+        assert!(!sets_reminder("What will you remind me of at 7?"));
+    }
     use serde_json::json;
 
     #[test]

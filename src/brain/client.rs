@@ -107,6 +107,12 @@ impl Client {
         );
     }
 
+    /// The same at once, for "remember this": what was saved, or None.
+    pub fn remember(&self, said: &str, earlier: &[String]) -> Option<String> {
+        let url = format!("{}/chat/completions", self.config.api_base);
+        memory::remember(&self.agent, &url, &format!("Bearer {}", self.config.api_key), &self.config.model, said, earlier)
+    }
+
     /// The model's message, from whichever of up to two requests answers first.
     pub fn post(&self, body: Value) -> Result<Value, String> {
         self.wait_for_server()?;

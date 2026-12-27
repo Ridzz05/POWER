@@ -27,6 +27,17 @@ const WORDS: &str = "Peter, Power, bypass, GIMP, TERN.";
 const KATA: &str = "Peter, Power, bypass, GIMP, TERN. Kata yang sering dipakai: buka, tutup, putar, ganti, cari, scroll, atas, bawah, \
                     perkecil, perbesar, matikan, setting, tab, file, folder, musik, warna, browser.";
 
+/// Names of the owner's own that it should know, from `POWER_NAMES`: "Tulus, Semarang".
+fn own_names() -> String {
+    let names = std::env::var("POWER_NAMES").unwrap_or_default();
+    let names: String = names.trim().trim_end_matches([',', '.']).chars().take(200).collect();
+    if names.is_empty() {
+        names
+    } else {
+        format!("{names}, ")
+    }
+}
+
 /// Only asked for, so that no one's voice leaves the PC just because a key is lying around.
 fn groq_key() -> Option<String> {
     let chosen = std::env::var("POWER_STT").is_ok_and(|stt| stt.trim().eq_ignore_ascii_case("groq"));
@@ -121,6 +132,16 @@ impl Whisper {
 
     fn request(&self, samples: &[f32], language: &str, groq: Option<&str>) -> Result<(String, bool), String> {
         const B: &str = "power-audio-boundary";
+        // Told the language spoken last, the local one skips a pass over the audio; the odds still show when it was the other.
+        let guess = if lang::other() {
+            if lang::chinese_enabled() {
+                "zh"
+            } else {
+                "id"
+            }
+        } else {
+            "en"
+        };
         // Groq writes an English sentence in Indonesian when given Indonesian words while it still has to tell which it is.
         let words = if language == "id" || language == "auto" && groq.is_none() && lang::indonesian() { KATA } else { WORDS };
         let mut body = String::new();
@@ -134,13 +155,13 @@ impl Whisper {
         if groq.is_none() && samples.len() < 16_000 * 18 {
             field("audio_ctx", "1024");
         }
-        field("prompt", words);
+        field("prompt", &format!("{}{words}", own_names()));
         if groq.is_some() {
             field("model", "whisper-large-v3-turbo");
         }
         // Groq finds the language by itself when none is named.
         if groq.is_none() || language != "auto" {
-            field("language", language);
+            field("language", if language == "auto" { guess } else { language });
         }
         body += &format!("--{B}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n");
         let mut body = body.into_bytes();
@@ -176,7 +197,11 @@ impl Whisper {
                 (true, false) => ("indonesian", "id"),
                 (false, _) => ("english", "en"),
             };
-            if !reply["language"].as_str().is_some_and(|heard| heard.eq_ignore_ascii_case(name)) {
+            let right = match groq {
+                Some(_) => reply["language"].as_str().is_some_and(|heard| heard.eq_ignore_ascii_case(name)),
+                None => code == guess,
+            };
+            if !right {
                 return self.request(samples, code, groq);
             }
         }

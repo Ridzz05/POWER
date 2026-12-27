@@ -276,6 +276,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
             log!("  (waited for the rest)");
             request = format!("{request} {rest}").trim().to_string();
         }
+        request = ears::tidy(&request);
         // "Stop" said when there is nothing left to stop.
         if ears::is_only_stop(&request) {
             follow_until = Some(Instant::now() + follow_up());

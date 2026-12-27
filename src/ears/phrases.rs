@@ -33,7 +33,8 @@ fn is_faint_greeting(word: &str) -> bool {
 
 /// A name that calls on its own, with no "hey": the owner's name for this voice.
 fn is_nickname(word: &str) -> bool {
-    matches!(word, "peter" | "pieter")
+    // The last two are how it is often heard.
+    matches!(word, "peter" | "pieter" | "pitter" | "bitte")
 }
 
 fn is_name(word: &str) -> bool {
@@ -97,6 +98,22 @@ pub fn strip_wake(text: &str) -> Option<String> {
     let hello = matches!(greeting.as_str(), "hello" | "hallo") && name == "there";
     let called = is_name(&name) && (is_greeting(&greeting) || is_faint_greeting(&greeting) && rest.is_empty());
     (hello || called).then_some(rest)
+}
+
+/// Without the "uh" or "so," it began with, a simple request needs no model.
+pub fn tidy(request: &str) -> String {
+    let mut rest = request.trim();
+    while let Some((first, after)) = rest.split_once(char::is_whitespace) {
+        let word = first.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        let paused = first.ends_with([',', '.', '\u{2026}']);
+        let filler = matches!(word.as_str(), "uh" | "um" | "uhm" | "eh" | "hmm" | "hm" | "erm" | "er")
+            || paused && matches!(word.as_str(), "so" | "right" | "well" | "alright" | "nah" | "jadi" | "oke" | "okay");
+        if !filler {
+            break;
+        }
+        rest = after.trim_start();
+    }
+    rest.into()
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -316,6 +333,15 @@ mod tests {
         }
         for no in ["Peter", "stop the video", "jangan berhenti", "please"] {
             assert!(!is_stop_order(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_filler_at_the_start_is_dropped() {
+        assert_eq!(tidy("Uh, what time is it?"), "what time is it?");
+        assert_eq!(tidy("So... um, open Chrome"), "open Chrome");
+        for kept in ["Right click the file", "So what?", "Uh.", "", "Jadi biru"] {
+            assert_eq!(tidy(kept), kept);
         }
     }
 

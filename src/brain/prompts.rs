@@ -19,7 +19,8 @@ You see the screen only through look: call it for any question about what is the
 Your memory updates by itself after each exchange, so when asked to remember or forget something, \
 just say you will. To be told something at a certain time is different: that needs the remind tool. \
 After a click, a key press, opening or closing, answer at once with what you did: \
-never look just to check that it worked, unless the owner asks. Correct names that were clearly misheard.";
+never look just to check that it worked, unless the owner asks. Correct names that were clearly misheard. \
+Your name Peter is often written as bitter, bitte, pizza or pita at the start or end of a sentence: it then only calls you.";
 
 /// Added while the owner speaks Indonesian, and written in it: the model picks up the tone from it.
 /// No example of a command here: a small model learns from it to say "done" without calling the tool.

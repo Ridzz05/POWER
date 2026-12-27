@@ -91,6 +91,8 @@ timer" all work, as do their Indonesian equivalents ("ingatkan saya besok jam 7 
 announces a reminder when it is due, even while asleep. If it was not running at the time, it does so at the next
 start and says when the reminder was for.
 
+To cancel one of several, name its time: "cancel the 7 pm one". When more than one fits, Power asks instead of cancelling them all.
+
 After a reminder was said, "tunda 15 menit", "snooze" (ten minutes) or "remind me again in 2 hours" sets it once more.
 
 Reminders repeat every day, every workday or every week: "remind me every Monday at 9 about the meeting", "ingatkan

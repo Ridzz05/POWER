@@ -49,7 +49,7 @@ pub fn specs() -> Value {
             }}
         }},
         tool("list_reminders", "The reminders and timers that are set.", "", ""),
-        tool("cancel_reminder", "Cancel a reminder or timer.", "which", "A word from its text, timer for a plain timer, or all"),
+        tool("cancel_reminder", "Cancel a reminder or timer.", "which", "Its time as HH:MM, or a word from its text, timer for a plain timer, or all only when the owner said all"),
         {"type": "function", "function": {
             "name": "run_command",
             "description": "Run a PowerShell command, only when no other tool can do it. The owner is asked to say yes first.",

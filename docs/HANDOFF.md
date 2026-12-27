@@ -1,5 +1,15 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: cancelling, remembering, the right window, and speed
+- Reminders: `cancel_reminder` understands a time ("19:00", "7 am", "jam 7 malam"). When several with different times fit, none is cancelled and the model gets the list; only "all" cancels several. Before, one word could cancel them all. The model may also only cancel when one of the last two requests asks for it (`asks_to_cancel`): it dropped the 19:00 alarm when a second one was set.
+- "Remember that ..." and "simpan ke memorimu" are saved first and answered after, or Power says that nothing was saved (`memory::remember`). The reviewer also gets the owner's last three requests, so "save that" works.
+- After opening a web page the browser is brought to the front (`tools::show_browser`), and `address_bar` is refused outside a browser: the address could land in a terminal.
+- Hearing: "pitter" and "bitte" call it too; `POWER_NAMES` in `.env` gives Whisper names it mishears; "uh," or "so," at the start is dropped, so simple questions skip the model.
+- Speed: Whisper is told the language spoken last and only asked again when the odds say it was the other: about 0.75 to 0.58 s. A sentence in the other language takes about 0.9 s.
+- `list_reminders` is refused when a new alarm was asked for (`sets_reminder`): the model sometimes only read out the list.
+- `the_model_picks`: 81 of 81; the alarm conversations were replayed in text, six of six right. Not tried by voice; while the owner was typing elsewhere the browser stayed behind, as it should, and the model is now told so.
+- Nothing to do on your side. `POWER_NAMES` is optional.
+
 ## 2026-12-28, Ridzz05's agent: carry on after unmuting the phone
 - Switching the phone's microphone off and on again now opens a follow-up window of at least 30 s, so the talk carries on without the wake phrase (`phone::unmuted`, `session.rs`). Nothing happens on a plain connect, while asleep, or with `POWER_FOLLOW_UP=0`.
 - Not tried with a real phone. No change to the app.

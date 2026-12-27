@@ -99,6 +99,12 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             }
         }
         "press_key" if arg("key") == "close_tab" && !may_close_tab(confirm) => Err(refused()),
+        // Elsewhere the address would be typed into whatever is open there, such as a terminal.
+        "press_key" if arg("key") == "address_bar" && !browser_in_front() => Err(lang::pick(
+            "the window in front is not a browser. Open the address with the open tool instead",
+            "jendela di depan bukan browser. Buka alamatnya dengan alat open saja",
+        )
+        .into()),
         "press_key" => {
             let key = arg("key");
             // Enter in Claude's window or a terminal workspace runs what is there, too.
@@ -144,6 +150,20 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         _ => Err(format!("unknown tool {name}")),
     };
     result.unwrap_or_else(|e| format!("Failed: {e}"))
+}
+
+fn browser_in_front() -> bool {
+    let file = |path: &str| path.rsplit('\\').next().unwrap_or_default().to_lowercase();
+    let front = file(&screen::front().1);
+    ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe"].contains(&front.as_str())
+        || !front.is_empty() && browser().is_some_and(|(_, program)| file(&program) == front)
+}
+
+/// Windows may open a page behind the window in use; what is looked at and typed next would then go wrong.
+/// False when it stays behind, as it does while the owner is busy in another window.
+pub fn show_browser() -> bool {
+    let Some((name, _)) = browser().filter(|_| !browser_in_front()) else { return true };
+    screen::switch_to(&name).map_err(|why| log!("  (the browser stays behind: {why})")).is_ok()
 }
 
 /// A tab of a terminal, or of a place where an agent works, is only closed after a yes.

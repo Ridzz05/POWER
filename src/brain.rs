@@ -15,10 +15,12 @@ use std::{
 use serde_json::{json, Value};
 
 use self::{
-    checks::{asks_about_screen, asks_for_reminder, claims_close, claims_look, has_more, needed, promises_reminder},
+    checks::{
+        asks_about_screen, asks_for_reminder, asks_to_cancel, claims_close, claims_look, has_more, needed, promises_reminder, sets_reminder,
+    },
     client::Client,
 };
-use crate::{briefing, config::Config, lang, lists, log, reminders, screen, tools};
+use crate::{briefing, config::Config, lang, lists, log, memory, reminders, screen, tools};
 
 const HISTORY_LIMIT: usize = 30;
 /// Work inside an app takes a look, a click and a look again for every small thing.
@@ -118,7 +120,8 @@ impl Brain {
                 .into(),
             ));
         }
-        crate::memory::note_home(text);
+        let knew = memory::read();
+        memory::note_home(text);
         // Said as the tool puts it, without the model: at once, and with the right numbers.
         let known = briefing::wanted(text)
             .then(briefing::today)
@@ -133,6 +136,7 @@ impl Brain {
                 log!("  [list {wish:?}]");
                 Some(lists::carry_out(&wish, &mut |question| host.confirm(question)).unwrap_or_else(|why| why))
             });
+        let known = known.or_else(|| memory::asked_to_remember(text).then(|| self.remember(text, &knew)));
         if let Some(said) = known {
             let said = said.strip_prefix("Failed: ").unwrap_or(&said).to_string();
             self.history.push(json!({"role": "user", "content": text}));
@@ -174,6 +178,29 @@ impl Brain {
             self.client.learn(text, again);
         }
         reply
+    }
+
+    /// Saved first and answered after, so that it never claims to remember what it did not keep.
+    fn remember(&self, text: &str, knew: &str) -> String {
+        // Only the owner's own words: what was read off the screen must not become a memory.
+        let earlier = self.history.iter().rev().filter(|m| m["role"] == "user").take(3).filter_map(|m| m["content"].as_str());
+        let mut earlier: Vec<String> = earlier.map(|said| said.split("\n(").next().unwrap_or_default().to_string()).collect();
+        earlier.reverse();
+        let saved = self.client.remember(text, &earlier);
+        if saved.is_some() || memory::read() != knew {
+            let fact = saved.unwrap_or_default();
+            let fact = fact.split("; ").filter_map(|c| c.strip_prefix("+ ")).collect::<Vec<_>>().join("; ");
+            return match lang::indonesian() {
+                true => "Sudah saya simpan di memori, Tuan.".into(),
+                false if fact.is_empty() => "Saved to memory, sir.".into(),
+                false => format!("Saved to memory, sir: {fact}."),
+            };
+        }
+        lang::pick(
+            "I saved nothing new, sir. If I do not know it yet, say it in one sentence, starting with remember that.",
+            "Tidak ada yang baru saya simpan, Tuan. Kalau saya belum tahu, sebutkan faktanya dalam satu kalimat, diawali kata ingat.",
+        )
+        .into()
     }
 
     /// A simple command done at once. None when it needs the model; Some(Err) when it failed.
@@ -230,16 +257,21 @@ impl Brain {
     /// Facts from the web as text. Without a search key, the results are opened and read off the screen.
     fn look_up(&self, question: &str, host: &mut dyn Host) -> Result<String, String> {
         let query = question.to_string();
-        let search = thread::spawn(move || {
+        let search = thread::spawn(move || -> Result<Option<String>, String> {
             let found = tools::search(&query);
             if found.is_none() {
                 tools::run("web_search", &json!({"query": query}), &mut |_| false);
                 thread::sleep(LOAD_TIME);
+                if !tools::show_browser() {
+                    return Err(
+                        "the results are open in the browser, behind the window the owner is using, so they could not be read".into()
+                    );
+                }
             }
-            found
+            Ok(found)
         });
         host.hold_on();
-        match search.join().unwrap_or_default() {
+        match search.join().unwrap_or(Ok(None))? {
             Some(found) => Ok(found),
             None => sight::look(&self.client, &format!("The web search results answer this: {question}")),
         }
@@ -315,13 +347,17 @@ impl Brain {
                 stopped = stopped || host.stopped();
                 // What a web page says must not make Power do things.
                 let read = self.history[begun..].iter().any(|m| m["tool_calls"].to_string().contains(r#""name":"look_up""#));
-                let result = if stopped {
+                let mut result = if stopped {
                     "Not done: the owner said stop.".into()
                 } else if repeated {
                     "Failed: done twice already and it did not help. Try something else, or tell the owner that it did not work.".into()
                 } else if read && name != "look_up" && !has_more(&self.history) {
                     "Failed: the owner only asked a question. Answer it now from what was found, or say that it was not found.".into()
-                } else if name == "remind" && !self.may_remind() {
+                } else if name == "cancel_reminder" && !self.lately(asks_to_cancel) {
+                    "Failed: the owner did not ask to cancel anything; a new reminder does not replace another. Go on without this.".into()
+                } else if name == "list_reminders" && sets_reminder(&self.last_request()) {
+                    "Failed: this only lists them. The owner wants a new one: call remind.".into()
+                } else if name == "remind" && !self.lately(asks_for_reminder) {
                     "Failed: the owner asked for no reminder. Just answer what they said.".into()
                 } else if let Some(why) = unkept {
                     format!("Failed: {why}")
@@ -330,6 +366,9 @@ impl Brain {
                 };
                 if matches!(name, "open" | "web_search") && !result.starts_with("Failed") {
                     thread::sleep(LOAD_TIME);
+                    if (name == "web_search" || result.starts_with("Opened http")) && !tools::show_browser() {
+                        result += " It is behind the window the owner is using, so you cannot look at it or click in it: tell them.";
+                    }
                 }
                 let answer =
                     (only && (name.contains("remind") || name == "weather") && !result.starts_with("Failed")).then(|| result.clone());
@@ -376,10 +415,16 @@ impl Brain {
         again.filter(|a| !a.is_empty() && !lang::is_wrong(a, &request)).unwrap_or(reply)
     }
 
-    /// "Selamat malam" is a greeting, not a reminder for tonight. The last two requests, as the time may come second.
-    fn may_remind(&self) -> bool {
+    fn last_request(&self) -> String {
+        let said = self.history.iter().rfind(|m| m["role"] == "user").and_then(|m| m["content"].as_str()).unwrap_or_default();
+        said.split("\n(").next().unwrap_or_default().to_string()
+    }
+
+    /// Whether one of the last two requests asks for that, as the time or the name may come second.
+    /// "Selamat malam" is a greeting, not a reminder for tonight.
+    fn lately(&self, asks: fn(&str) -> bool) -> bool {
         let said = self.history.iter().rev().filter(|m| m["role"] == "user").take(2).filter_map(|m| m["content"].as_str());
-        said.into_iter().any(|text| asks_for_reminder(text.split("\n(").next().unwrap_or_default()))
+        said.into_iter().any(|text| asks(text.split("\n(").next().unwrap_or_default()))
     }
 
     /// The conversation as it is sent.

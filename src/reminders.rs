@@ -370,14 +370,98 @@ pub fn today() -> Result<String, String> {
     Ok(format!("{}: {}.", lang::pick("Today", "Pengingat hari ini"), each.collect::<Vec<_>>().join("; ")))
 }
 
-fn is_meant(reminder: &Value, which: &str) -> bool {
-    let text = reminder["text"].as_str().unwrap_or_default().to_lowercase();
-    matches!(which, "all" | "semua") || !which.is_empty() && (text.contains(which) || text.is_empty() && which.contains("timer"))
+/// The time of day in "19:00", "7 am", "the 19" or "wake up at 7.30", and whether nothing else was said.
+fn clock_named(which: &str) -> Option<(u16, u16, bool)> {
+    let spaced = which.replace("a.m.", "am").replace("p.m.", "pm");
+    let mut words: Vec<&str> = spaced.split_whitespace().collect();
+    words.retain(|w| !matches!(*w, "at" | "the" | "one" | "jam" | "pukul" | "yang" | "o'clock"));
+    let half = |w: &str| matches!(w, "am" | "pm" | "pagi" | "siang" | "sore" | "malam");
+    let (mut time, mut part, mut rest) = (None, "", 0);
+    for word in &words {
+        let digits = word.trim_end_matches(char::is_alphabetic);
+        let number = |s: &str, most: u16| s.parse::<u16>().ok().filter(|n| *n <= most);
+        let read = match digits.split_once([':', '.']) {
+            Some((hour, minute)) if minute.len() == 2 => number(hour, 23).zip(number(minute, 59)),
+            None => number(digits, 23).map(|hour| (hour, 0)),
+            _ => None,
+        };
+        let end = &word[digits.len()..];
+        match read {
+            Some(read) if time.is_none() && (end.is_empty() || half(end)) => {
+                // A bare number among other words is more likely an amount.
+                if digits.contains([':', '.']) || !end.is_empty() || words.iter().all(|w| w == word || half(w)) {
+                    (time, part) = (Some(read), if end.is_empty() { part } else { end });
+                } else {
+                    rest += 1;
+                }
+            }
+            _ if half(word) => part = word,
+            _ => rest += 1,
+        }
+    }
+    let (hour, minute) = time?;
+    let hour = match part {
+        "am" | "pagi" if hour == 12 => 0,
+        "pm" | "sore" if hour < 12 => hour + 12,
+        "malam" if (5..12).contains(&hour) => hour + 12,
+        "siang" if hour < 5 => hour + 12,
+        _ => hour,
+    };
+    Some((hour, minute, rest == 0))
+}
+
+/// Which of the reminders are meant, or an error naming them when it could be one of several.
+fn chosen(all: &[Value], which: &str) -> Result<Vec<bool>, Vec<String>> {
+    let which = which.trim().to_lowercase();
+    let name = ["all", "semua"].iter().find_map(|w| which.strip_prefix(w)).filter(|rest| rest.is_empty() || rest.starts_with(' '));
+    let (every, which) = (name.is_some(), name.unwrap_or(&which).trim());
+    let which = if every && matches!(which, "reminders" | "of them" | "pengingat") { "" } else { which };
+    let time = clock_named(which);
+    let at = |r: &Value| r["at"].as_i64().unwrap_or_default();
+    let at_time = |r: &Value| {
+        let t = clock(at(r));
+        time.is_some_and(|(hour, minute, _)| (t.wHour, t.wMinute) == (hour, minute))
+    };
+    let named = |r: &Value| {
+        let timer = r["text"].as_str().unwrap_or_default().is_empty() && which.contains("timer");
+        !which.is_empty() && (timer || describe(r).to_lowercase().contains(which))
+    };
+    // "7:00" is also in "17:00", so a time alone is compared as a time.
+    let only_time = time.is_some_and(|(.., only)| only);
+    let mut meant: Vec<bool> = all.iter().map(|r| every && which.is_empty() || if only_time { at_time(r) } else { named(r) }).collect();
+    if !meant.contains(&true) {
+        meant = all.iter().map(at_time).collect();
+    }
+    let mut found: Vec<&Value> = all.iter().zip(&meant).filter(|(_, m)| **m).map(|(r, _)| r).collect();
+    found.sort_by_key(|r| at(r));
+    // The same one set twice is one reminder to the owner.
+    if !every && found.windows(2).any(|two| at(two[0]) != at(two[1])) {
+        let clocked = |r: &&Value| {
+            let (t, said) = (clock(at(r)), describe(r));
+            let time = format!("{:02}:{:02}", t.wHour, t.wMinute);
+            if said.contains(&time) {
+                said
+            } else {
+                format!("{said} ({time})")
+            }
+        };
+        return Err(found.iter().map(clocked).collect());
+    }
+    Ok(meant)
 }
 
 pub fn cancel(which: &str) -> Result<String, String> {
-    let which = which.trim().to_lowercase();
-    let (gone, kept): (Vec<Value>, Vec<Value>) = read()?.into_iter().partition(|r| is_meant(r, &which));
+    let all = read()?;
+    let meant = chosen(&all, which).map_err(|several| {
+        let several = several.join("; ");
+        if lang::indonesian() {
+            format!("ada beberapa: {several}. Belum ada yang dibatalkan. Pakai jam yang dimaksud, atau tanyakan yang mana.")
+        } else {
+            format!("several fit: {several}. None is cancelled yet. Use the time of the one meant, or ask the owner which.")
+        }
+    })?;
+    let mut keep = meant.iter().map(|m| !m);
+    let (kept, gone): (Vec<Value>, Vec<Value>) = all.into_iter().partition(|_| keep.next().unwrap_or(true));
     if gone.is_empty() {
         let set = list()?;
         return Err(if lang::indonesian() {
@@ -498,6 +582,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_the_reminder_meant_is_cancelled() {
+        let day = now() - now() % DAY + 3 * DAY;
+        let one = |hour: i64, text: &str| json!({"at": day + hour * 3600, "text": text});
+        let all = [one(7, "Wake up"), one(19, "Wake up"), one(17, "call the bank"), one(17, "call the bank")];
+        for (which, wanted) in [
+            ("19:00", [false, true, false, false]),
+            ("the 19", [false, true, false, false]),
+            ("7:00", [true, false, false, false]),
+            ("7 AM", [true, false, false, false]),
+            ("7pm", [false, true, false, false]),
+            ("jam 7 malam", [false, true, false, false]),
+            ("Wake up at 7:00", [true, false, false, false]),
+            ("bank", [false, false, true, true]),
+            ("all", [true; 4]),
+            ("all wake up", [true, true, false, false]),
+            ("semua", [true; 4]),
+            ("all reminders", [true; 4]),
+            ("dentist", [false; 4]),
+            ("", [false; 4]),
+        ] {
+            assert_eq!(chosen(&all, which), Ok(wanted.to_vec()), "{which}");
+        }
+        assert!(chosen(&all, "wake up").is_err_and(|several| several.len() == 2 && several[1].contains("19:00")));
+    }
+
+    #[test]
     fn a_timer_keeps_its_length_when_the_clock_changes() {
         assert_eq!(ahead_of_utc() % 900, 0);
         let mut all = [json!({"at": 1000, "ahead_of_utc": 25200}), json!({"at": 1000, "text": "at seven"})];
@@ -615,7 +725,8 @@ mod tests {
         let reminder = json!({"at": at, "text": "minum obat", "indonesian": true});
         assert_eq!(announce(&reminder, at + 1), "Tuan, saya ingatkan: minum obat.");
         assert_eq!(announce(&reminder, at + 3600), "Tuan, ada pengingat jam 14:00 yang terlewat: minum obat.");
-        assert!(is_meant(&reminder, "obat") && !is_meant(&reminder, "") && !is_meant(&reminder, "timer"));
+        let meant = |which: &str| chosen(std::slice::from_ref(&reminder), which) == Ok(vec![true]);
+        assert!(meant("obat") && !meant("") && !meant("timer"));
     }
 
     #[test]
