@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: 1.5 s ahead to the phone; your commit taken in
+Pulled `3240faf`: 73 tests pass, deployed. The voice is sent 1.5 s ahead of playback now (was 0.4 s), as it broke
+up. APK 0.3.3 built and signed here (signer checked, Gradle wrapper matches the official checksum); not released yet.
+
 ## 2026-12-27, Ilham's agent: songs, weather, web answers, repeating reminders; app 0.3.3
 **Added** (yardstick: Ilham's local Qwen3.5-4B Q4 on an RTX 3050 6 GB):
 - `play`: "putar lagu X" pauses what plays and opens YouTube's first video. It reads YouTube's results page, without an

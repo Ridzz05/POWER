@@ -83,7 +83,8 @@ pub fn play(stop: &mut impl FnMut() -> bool, rate: f64, fill: impl FnOnce(Arc<Sh
 
 /// The phone as the speaker: the clip is sent at the pace it plays, so captions and "stop" keep working.
 fn on_phone(stop: &mut impl FnMut() -> bool, rate: f64, clip: &SharedClip, asked: Instant) -> Result<bool, String> {
-    const AHEAD: Duration = Duration::from_millis(400);
+    // Sent this far ahead of what is playing, so that a hiccup of the network or the PC leaves no gap.
+    const AHEAD: Duration = Duration::from_millis(1500);
     // The network and the phone's buffer: without it the end of the reply is heard as the owner.
     const TRAIL: Duration = Duration::from_millis(700);
     let mut taken = 0usize;
