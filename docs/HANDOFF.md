@@ -55,6 +55,7 @@ Kept up to date with every commit of this series.
 - `power setup` lists what is missing (whisper.cpp, a speech model, Smart Turn, Supertonic) with sizes and addresses, asks, downloads, checks the published SHA-256 and unpacks. `--large` takes the larger speech model. Tried with Smart Turn and Supertonic; of the whisper.cpp archive only the layout was checked. The README installation starts with it. Nothing to do on your side.
 - Documentation only.
 - All eleven: `power setup`, `POWER_LOG_IGNORED`, quick answers, and what is sent to Frankfurter, Antara and BBC News. Not reviewed by native speakers.
+- `power status` now names the command that downloads it.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

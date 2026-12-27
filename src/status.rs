@@ -27,7 +27,7 @@ fn name(path: &Path) -> String {
 fn file(what: &'static str, path: &Path) -> Line {
     match path.is_file() {
         true => line(true, what, name(path)),
-        false => line(false, what, format!("missing: {}", path.display())),
+        false => line(false, what, format!("missing, `power setup` downloads it: {}", path.display())),
     }
 }
 
@@ -97,7 +97,7 @@ mod tests {
     #[test]
     fn a_missing_file_is_told_with_its_place() {
         let missing = file("Speech model", Path::new(r"C:\nowhere\model.bin"));
-        assert!(!missing.good && missing.how == r"missing: C:\nowhere\model.bin");
+        assert!(!missing.good && missing.how.ends_with(r"power setup` downloads it: C:\nowhere\model.bin"));
         let there = std::env::current_exe().unwrap();
         assert!(file("Program", &there).good);
         assert!(voice(Path::new(r"C:\nowhere")).how.starts_with("Windows' own"));

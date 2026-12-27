@@ -239,7 +239,7 @@ Power is not written to them, unless you set `POWER_LOG_IGNORED`. Tell the peopl
 
 | Problem | What to try |
 |---------|-------------|
-| Power does not start, or something is missing | Run `power status`: a line marked with `!` says what to fix |
+| Power does not start, or something is missing | Run `power status`: a line marked with `!` says what to fix. `power setup` downloads missing speech files |
 | Power mishears short commands | Use the larger Whisper model from [Installation](#2-speech-recognition), and check `POWER_MIC` |
 | The GPU runs out of memory, or replies become slow | Remove `ggml-large-v3-q5_0.bin`, so that Power uses the smaller model |
 | Power opens nothing, or the wrong thing | Look in `power.log` for what it heard and what it did |
