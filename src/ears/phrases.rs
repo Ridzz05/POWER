@@ -20,6 +20,16 @@ fn is_stop(word: &str) -> bool {
     matches!(word, "stop" | "berhenti" | "diam" | "setop" | "停" | "停止" | "停下")
 }
 
+/// "Peter, stop": said while a task is under way. Nothing else in the sentence, or it is about something else.
+pub fn is_stop_order(text: &str) -> bool {
+    let said: Vec<String> = words(text)
+        .into_iter()
+        .filter(|w| !is_name(w))
+        .filter(|w| !matches!(w.as_str(), "please" | "tolong" | "dong" | "ya" | "hey" | "hai" | "halo" | "ok" | "oke" | "now" | "sekarang" | "it" | "dulu"))
+        .collect();
+    !said.is_empty() && said.iter().all(|w| is_stop(w))
+}
+
 /// Chinese is written without spaces: "嘿，Power打开" needs them around "Power" to be read.
 fn spaced(text: &str) -> String {
     if !lang::has_han(text) {
@@ -216,6 +226,16 @@ pub fn is_noise(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stop_order_names_nothing_else() {
+        for yes in ["Stop.", "Peter, stop!", "Power, stop it", "Berhenti dulu, Peter", "Stop, stop."] {
+            assert!(is_stop_order(yes), "{yes}");
+        }
+        for no in ["Peter", "stop the video", "jangan berhenti", "please"] {
+            assert!(!is_stop_order(no), "{no}");
+        }
+    }
 
     #[test]
     fn off_in_any_form_sends_it_to_sleep_but_not_the_lights() {

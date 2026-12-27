@@ -12,6 +12,8 @@ use crate::{lang, system};
 const PORT: u16 = 8178;
 /// How many times likelier than English Mandarin must be.
 const STAY: f64 = 3.0;
+/// Names it would otherwise mishear. No whole command: noise can come out as the prompt, and must not switch anything.
+const WORDS: &str = "Peter, Power, bypass, GIMP, TERN.";
 
 pub struct Whisper {
     dir: PathBuf,
@@ -70,6 +72,7 @@ impl Whisper {
         const B: &str = "power-audio-boundary";
         let mut body = format!(
             "--{B}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n\
+             --{B}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n{WORDS}\r\n\
              --{B}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{language}\r\n\
              --{B}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
         )

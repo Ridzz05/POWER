@@ -79,7 +79,7 @@ fn volume_wanted(text: &str) -> Option<&'static str> {
 /// it ("jangan aktifkan mode bypass") changes nothing; turning it off is taken more freely.
 pub fn bypass_wanted(request: &str) -> Option<bool> {
     let mut text = request.to_lowercase().replace(['.', '!', '?', ',', '-'], " ");
-    for heard in ["by pass", "bye pass", "buy pass", "baypass", "baipas", "bypas "] {
+    for heard in ["by pass", "bye pass", "buy pass", "bay pass", "bay bus", "by bass", "baypass", "baipas", "vipass", "bipass", "bypas "] {
         text = text.replace(heard, if heard.ends_with(' ') { "bypass " } else { "bypass" });
     }
     let words: Vec<&str> = text
@@ -90,7 +90,7 @@ pub fn bypass_wanted(request: &str) -> Option<bool> {
     let on = [
         "aktifkan mode bypass", "nyalakan mode bypass", "hidupkan mode bypass", "masuk mode bypass", "masuk ke mode bypass",
         "ganti ke mode bypass", "pakai mode bypass", "mode bypass", "mode bypass aktif", "aktifkan bypass", "bypass mode",
-        "bypass mode on", "enable bypass mode", "activate bypass mode", "turn on bypass mode", "switch to bypass mode",
+        "bypass mode on", "enable bypass mode", "enable the bypass mode", "activate bypass mode", "turn on bypass mode", "switch to bypass mode",
     ];
     if on.contains(&said.as_str()) {
         return Some(true);
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn bypass_is_switched_only_on_purpose() {
-        for on in ["Aktifkan mode bypass.", "Peter, tolong aktifkan mode by pass", "Enable bypass mode"] {
+        for on in ["Aktifkan mode bypass.", "Enable the Bay Bus Mode.", "Enable Vipass mode.", "Peter, tolong aktifkan mode by pass", "Enable bypass mode"] {
             assert_eq!(bypass_wanted(on), Some(true), "{on}");
         }
         for off in ["Matikan mode bypass", "Turn off bypass mode", "Balik lagi ke mode awal", "Kembali ke mode sebelumnya", "Normal mode"] {

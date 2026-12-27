@@ -21,7 +21,7 @@ use cpal::{
 
 use self::segmenter::{resample, Segmenter};
 pub use self::{
-    phrases::{after_wake, cut_in, is_farewell, is_noise, is_only_stop, is_unfinished, strip_echo, strip_wake, Cut},
+    phrases::{after_wake, cut_in, is_farewell, is_noise, is_only_stop, is_stop_order, is_unfinished, strip_echo, strip_wake, Cut},
     whisper::Whisper,
 };
 use crate::widget;
@@ -188,6 +188,17 @@ impl Ears {
         self.poll();
         // A finished utterance this short (with its lead-in and closing pause) is a blip, not more words.
         self.live && (self.ready.iter().any(|u| u.len() > RATE as usize * 14 / 10) || self.segmenter.surely_speaking())
+    }
+
+    /// The utterances finished since the last look, left in place for whoever asks next.
+    pub fn since(&mut self, seen: &mut usize) -> Vec<Vec<f32>> {
+        self.poll();
+        if *seen > self.ready.len() {
+            *seen = 0;
+        }
+        let new = self.ready.iter().skip(*seen).cloned().collect();
+        *seen = self.ready.len();
+        new
     }
 
     /// The last moments of audio, if anything in them is loud enough to be speech.

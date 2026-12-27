@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: "Peter, stop" during a task, fewer mishearings
+"Stop" / "berhenti" said while a task runs ends it before the next tool call (`Host::stopped`). Whisper gets the names
+as its prompt (`WORDS`); keep whole commands out of it. "Bay bus", "Vipass" and the like count as "bypass".
+
 ## 2026-12-27, Ridzz05's agent: 30 steps per request
 12 ran out halfway through work in GIMP. A turn longer than the history limit is now kept, not dropped whole.
 Nothing spoken stops a task under way yet; `power stop` does.

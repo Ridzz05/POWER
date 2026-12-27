@@ -32,6 +32,9 @@ struct Room {
     /// What Power was saying when it was cut off.
     interrupted: Option<String>,
     may_join: bool,
+    /// How much of what was said during the task has been checked for "stop", and whether it was there.
+    checked: usize,
+    stop: bool,
     /// The last thing heard was in Indonesian.
     indonesian: bool,
 }
@@ -92,13 +95,27 @@ impl Host for Room {
         let deadline = Instant::now() + Duration::from_secs(15);
         let answer = self.ears.next(Some(deadline)).and_then(|a| self.hear(&a, false));
         log!("answer: {}", answer.as_deref().unwrap_or("(none)"));
+        self.stop |= answer.as_deref().is_some_and(ears::is_stop_order);
+        self.checked = 0;
         widget::set(State::Thinking);
         answer.is_some_and(|a| tools::is_yes(&ears::strip_wake(&a).unwrap_or(a)))
     }
 
     /// The owner carried on talking before Power did anything: answer the whole sentence instead.
     fn abandon(&mut self) -> bool {
-        self.may_join && self.ears.resumed()
+        !self.stopped() && self.may_join && self.ears.resumed()
+    }
+
+    fn stopped(&mut self) -> bool {
+        for audio in self.ears.since(&mut self.checked) {
+            if self.hear(&audio, false).is_some_and(|said| ears::is_stop_order(&said)) {
+                log!("(told to stop)");
+                self.stop = true;
+                self.ears.flush();
+                break;
+            }
+        }
+        self.stop
     }
 }
 
@@ -124,7 +141,7 @@ fn greeting() -> String {
 
 /// `asleep`: stay hidden until the wake phrase.
 pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
-    let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true, indonesian: false };
+    let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true, checked: 0, stop: false, indonesian: false };
     widget::show();
     widget::awake(!asleep);
     if asleep {
@@ -257,6 +274,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
         } else {
             let started = Instant::now();
             room.may_join = joins < MAX_JOINS;
+            (room.checked, room.stop) = (0, false);
             widget::set(State::Thinking);
             let reply = brain.ask(&request, &mut room);
             widget::set(State::Idle);

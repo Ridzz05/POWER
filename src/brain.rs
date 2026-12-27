@@ -30,6 +30,10 @@ pub trait Host {
     fn abandon(&mut self) -> bool {
         false
     }
+    /// The owner said stop while the task was under way.
+    fn stopped(&mut self) -> bool {
+        false
+    }
 }
 
 /// Who answers in bypass mode.
@@ -218,6 +222,7 @@ impl Brain {
             }
             // Nothing else was asked for: the tool's own sentence is the answer.
             let only = calls.len() == 1 && !has_more(&self.history);
+            let mut stopped = false;
             for call in calls {
                 let name = call["function"]["name"].as_str().unwrap_or_default();
                 let mut args = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}")).unwrap_or(Value::Null);
@@ -229,7 +234,11 @@ impl Brain {
                 let repeated =
                     matches!(name, "click" | "double_click" | "open" | "web_search" | "close_app") && done.iter().filter(|d| d.0 == name && d.1 == args).count() >= 2;
                 done.push((name.to_string(), args.clone()));
-                let result = if repeated {
+                // Every call still gets an answer: the history is refused without one.
+                stopped = stopped || host.stopped();
+                let result = if stopped {
+                    "Not done: the owner said stop.".into()
+                } else if repeated {
                     "Failed: done twice already and it did not help. Try something else, or tell the owner that it did not work.".into()
                 } else if name == "remind" && !self.may_remind() {
                     "Failed: the owner asked for no reminder. Just answer what they said.".into()
@@ -245,6 +254,11 @@ impl Brain {
                     self.history.push(json!({"role": "assistant", "content": answer}));
                     return Ok(Some(answer));
                 }
+            }
+            if stopped {
+                let reply = lang::pick("Stopped, sir.", "Baik, Tuan, saya berhenti.");
+                self.history.push(json!({"role": "assistant", "content": reply}));
+                return Ok(Some(reply.into()));
             }
         }
         // An answer, not an error: the history must keep what was already done.
