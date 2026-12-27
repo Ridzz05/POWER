@@ -1,112 +1,91 @@
 package com.power.phone
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.SpannableString
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.animation.LinearInterpolator
 import android.widget.EditText
-import android.widget.ImageView
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.zxing.integration.android.IntentIntegrator
+import kotlin.math.min
 
 class MainActivity : Activity() {
     private val states = listOf("READY", "LISTENING", "THINKING", "SPEAKING")
-    private val pale = Color.rgb(232, 238, 245)
-    private val dim = Color.rgb(130, 138, 150)
+    private val pale = Color.rgb(235, 239, 245)
+    private val dim = RingButton.DIM
 
-    private lateinit var title: TextView
-    private lateinit var chip: TextView
+    private lateinit var orb: OrbView
+    private lateinit var status: TextView
     private lateinit var word: TextView
     private lateinit var heard: TextView
     private lateinit var said: TextView
     private lateinit var pairing: TextView
-    private lateinit var mic: Round
-    private lateinit var link: Round
-    private lateinit var speaker: Round
-    /** The colour the screen is painted in now. */
+    private lateinit var mic: RingButton
+    private lateinit var link: RingButton
+    private lateinit var speaker: RingButton
+    /** The buttons as they are painted now. */
     private var painted = 0
+    /** What is being written out under the hologram. */
+    private var telling = ""
+    private var teller: ValueAnimator? = null
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    private fun text(size: Float, colour: Int, spacing: Float = 0f) = TextView(this).apply {
+    private fun text(size: Float, colour: Int, lines: Int = 1) = TextView(this).apply {
         textSize = size
         setTextColor(colour)
         gravity = Gravity.CENTER
-        letterSpacing = spacing
+        typeface = resources.getFont(R.font.barlow)
+        maxLines = lines
+        ellipsize = TextUtils.TruncateAt.END
     }
 
-    /** A round button with its name under it. */
-    private inner class Round(icon: Int, name: String, size: Int, action: () -> Unit) {
-        val button = ImageView(this@MainActivity).apply {
-            setImageResource(icon)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            val inset = dp(size / 3 - 1)
-            setPadding(inset, inset, inset, inset)
-            isClickable = true
-            isFocusable = true
-            contentDescription = name
-            setOnClickListener { action() }
-        }
-        private val label = text(11f, dim, 0.12f).apply {
-            text = name.uppercase()
+    /** A button with its name under it. */
+    private fun named(button: RingButton, size: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        addView(button, dp(size), dp(size))
+        addView(text(13f, dim).apply {
+            text = button.contentDescription
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setPadding(0, dp(8), 0, 0)
-        }
-        val view = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(button, dp(size), dp(size))
-            addView(label)
-        }
-
-        fun paint(tint: Int, on: Boolean) {
-            val circle = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(if (on) tint and 0x00ffffff or 0x40000000 else Color.rgb(18, 20, 26))
-                setStroke(dp(1), if (on) tint else Color.rgb(52, 56, 66))
-            }
-            button.background = RippleDrawable(ColorStateList.valueOf(tint and 0x00ffffff or 0x55000000), circle, null)
-            button.imageTintList = ColorStateList.valueOf(if (on) Color.WHITE else dim)
-            button.isSelected = on
-        }
+        })
     }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         Screen.tint = Prefs.tint(this)
-        title = text(20f, Screen.tint, 0.9f).apply {
-            text = "POWER"
-            typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL)
+        val waking = saved == null && ValueAnimator.areAnimatorsEnabled()
+        orb = OrbView(this, waking).apply { contentDescription = "Power's hologram" }
+
+        status = text(14f, dim).apply { gravity = Gravity.END }
+        word = text(13f, dim)
+        heard = text(16f, pale, 2).apply { ellipsize = TextUtils.TruncateAt.START }
+        said = text(21f, Screen.tint, 4).apply {
+            setPadding(0, dp(6), 0, 0)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        chip = text(12f, dim, 0.08f).apply { setPadding(dp(14), dp(5), dp(14), dp(5)) }
-        word = text(12f, dim, 0.5f)
-        heard = text(15f, pale).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.START
-        }
-        said = text(19f, Screen.tint).apply {
-            maxLines = 4
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(10), 0, 0)
-        }
-        mic = Round(R.drawable.ic_mic, "Mic", 60) { toggle("mic", !Prefs.mic(this)) }
-        link = Round(R.drawable.ic_link, "Link", 80) {
+        mic = RingButton(this, R.drawable.ic_mic, "Microphone", dp(20)) { toggle("mic", !Prefs.mic(this)) }
+        link = RingButton(this, R.drawable.ic_link, "Link", dp(27)) {
             if (Screen.running) LinkService.send(this, LinkService.STOP) else start()
         }
-        speaker = Round(R.drawable.ic_speaker, "Speaker", 60) { toggle("speaker", !Prefs.speaker(this)) }
-        pairing = text(13f, dim, 0.1f).apply {
-            text = "PAIR THIS PHONE"
+        speaker = RingButton(this, R.drawable.ic_speaker, "Speaker", dp(20)) { toggle("speaker", !Prefs.speaker(this)) }
+        pairing = text(15f, dim).apply {
             minHeight = dp(48)
             isClickable = true
             isFocusable = true
@@ -115,37 +94,91 @@ class MainActivity : Activity() {
 
         val wide = LinearLayout.LayoutParams.MATCH_PARENT
         val fit = LinearLayout.LayoutParams.WRAP_CONTENT
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(24), dp(16), dp(24), dp(8))
+            addView(text(19f, pale).apply { text = "POWER"; letterSpacing = 0.12f })
+            addView(status, LinearLayout.LayoutParams(0, fit, 1f).apply { marginStart = dp(16) })
+        }
         val captions = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
             minimumHeight = dp(150)
-            addView(heard, wide, fit)
+            setPadding(dp(28), 0, dp(28), dp(8))
+            addView(word, wide, fit)
+            addView(heard, LinearLayout.LayoutParams(wide, fit).apply { topMargin = dp(12) })
             addView(said, wide, fit)
         }
         val buttons = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            for (round in listOf(mic, link, speaker)) {
-                addView(round.view, LinearLayout.LayoutParams(0, fit, 1f))
+            gravity = Gravity.BOTTOM
+            setPadding(dp(16), 0, dp(16), 0)
+            for ((button, size) in listOf(mic to 60, link to 80, speaker to 60)) {
+                addView(named(button, size), LinearLayout.LayoutParams(0, fit, 1f))
             }
         }
-        setContentView(LinearLayout(this).apply {
+        // The room left for the hologram, which is drawn behind everything.
+        val slot = View(this)
+        val across = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val words = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            fitsSystemWindows = true
-            setBackgroundColor(Color.BLACK)
-            setPadding(dp(24), dp(16), dp(24), dp(8))
-            addView(title, wide, fit)
-            addView(chip, LinearLayout.LayoutParams(fit, fit).apply { topMargin = dp(10) })
-            addView(OrbView(context).apply { contentDescription = "Power's hologram" }, LinearLayout.LayoutParams(wide, 0, 1f))
-            addView(word, wide, fit)
+            gravity = Gravity.CENTER_VERTICAL
+            if (!across) addView(slot, LinearLayout.LayoutParams(wide, 0, 1f))
             addView(captions, wide, fit)
-            addView(buttons, LinearLayout.LayoutParams(wide, fit).apply { topMargin = dp(8) })
-            addView(pairing, wide, fit)
+            addView(buttons, wide, fit)
+            addView(pairing, LinearLayout.LayoutParams(wide, fit).apply { setMargins(0, dp(4), 0, dp(8)) })
+        }
+        val front = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            addView(header, wide, fit)
+            addView(LinearLayout(context).apply {
+                if (across) addView(slot, LinearLayout.LayoutParams(0, wide, 1f))
+                addView(words, LinearLayout.LayoutParams(0, wide, 1f))
+            }, LinearLayout.LayoutParams(wide, 0, 1f))
+        }
+        slot.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            val (at, from) = IntArray(2).also(view::getLocationInWindow) to IntArray(2).also(orb::getLocationInWindow)
+            // The arcs around it reach to 1.27 of its size, and further with a loud voice.
+            orb.place = floatArrayOf(
+                at[0] - from[0] + view.width / 2f, at[1] - from[1] + view.height / 2f, min(view.width, view.height) / 2f / 1.34f,
+            )
+        }
+        setContentView(FrameLayout(this).apply {
+            addView(orb)
+            addView(front)
         })
+        if (waking) wake(front)
+    }
+
+    /** The splash screen: Android shows a point of light, the hologram grows out of the same point, then the rest appears. */
+    private fun wake(front: View) {
+        front.alpha = 0f
+        front.translationY = dp(16).toFloat()
+        val begin = { orb.covered = false }
+        orb.locked = {
+            orb.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            front.animate().alpha(1f).translationY(0f).setDuration(700).setInterpolator(RingButton.OUT).start()
+        }
+        orb.covered = true
+        var drawn = false
+        var cover: (() -> Unit)? = null
+        orb.drawn = {
+            drawn = true
+            cover?.invoke()
+            if (Build.VERSION.SDK_INT < 31) begin()
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            splashScreen.setOnExitAnimationListener { view ->
+                cover = { view.remove(); begin() }
+                if (drawn) cover?.invoke()
+            }
+            orb.postDelayed({ begin() }, 1200) // some ways of starting an app show no splash screen
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        orb.onResume()
         Screen.changed = ::show
         painted = 0
         show()
@@ -153,6 +186,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         Screen.changed = null
+        orb.onPause()
         super.onPause()
     }
 
@@ -165,37 +199,62 @@ class MainActivity : Activity() {
 
     private fun show() {
         val tint = Screen.tint
-        // The buttons are only redrawn when something about them changed, not for every word heard.
+        // The buttons are only repainted when something about them changed, not for every word heard.
         val look = tint * 31 + (if (Screen.running) 1 else 0) + (if (Screen.connected) 2 else 0)
         if (look != painted) {
             painted = look
-            title.setTextColor(tint)
             said.setTextColor(tint)
-            chip.background = GradientDrawable().apply {
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), if (Screen.connected) tint else Color.rgb(52, 56, 66))
-            }
+            word.setTextColor(RingButton.blend(Color.BLACK, tint, 0.75f))
             mic.paint(tint, Prefs.mic(this))
-            link.paint(tint, Screen.running)
+            link.paint(tint, Screen.running, trying = Screen.running && !Screen.connected)
             speaker.paint(tint, Prefs.speaker(this))
         }
         val paired = Prefs.code(this).isNotEmpty()
-        chip.text = when {
-            Screen.connected -> "●  CONNECTED"
-            Screen.running -> Screen.status
-            paired -> "○  NOT CONNECTED"
-            else -> "On your PC: power phone pair"
-        }
-        chip.setTextColor(if (Screen.connected) tint else dim)
-        word.text = if (Screen.connected) states.getOrElse(Screen.state) { "READY" } else ""
-        heard.text = Screen.heard
-        said.text = when {
-            Screen.said.isNotEmpty() -> Screen.said
-            Screen.connected && Screen.heard.isEmpty() -> "Say \"hey Power\""
-            !Screen.connected && !Screen.running && Screen.status != "Not connected" -> Screen.status
-            else -> ""
-        }
+        status.text = if (Screen.running) Screen.status else "Not connected"
+        pairing.text = if (paired) "Pair again" else "Pair this phone"
+        pairing.setTextColor(if (paired) dim else tint)
         pairing.visibility = if (Screen.connected) View.INVISIBLE else View.VISIBLE
+        word.text = if (Screen.connected) states.getOrElse(Screen.state) { "READY" } else ""
+        if (heard.text.toString() != Screen.heard) {
+            heard.text = Screen.heard
+            heard.alpha = 0f
+            heard.animate().alpha(1f).setDuration(300).start()
+        }
+        when {
+            Screen.said.isNotEmpty() -> tell(Screen.said, spoken = true)
+            Screen.connected -> tell(if (Screen.heard.isEmpty()) "Say \u201chey Power\u201d" else "")
+            // What went wrong is worth more room than the corner has.
+            !Screen.running && Screen.status != "Not connected" -> tell(Screen.status)
+            !paired -> tell("On your PC, run: power phone pair")
+            else -> tell("")
+        }
+    }
+
+    /** Power's words appear one by one, at the pace of its voice, as on the desktop. */
+    private fun tell(text: String, spoken: Boolean = false) {
+        if (text == telling) return
+        telling = text
+        teller?.cancel()
+        said.text = text
+        if (!spoken || !ValueAnimator.areAnimatorsEnabled()) return
+        val shown = SpannableString(text)
+        teller = ValueAnimator.ofFloat(0f, text.length.toFloat()).apply {
+            duration = text.length * 1000L / SPOKEN
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                val reached = it.animatedValue as Float
+                val start = text.lastIndexOf(' ', reached.toInt()) + 1
+                val end = text.indexOf(' ', reached.toInt() + 1).let { space -> if (space < 0) text.length else space }
+                for (old in shown.getSpans(0, text.length, ForegroundColorSpan::class.java)) shown.removeSpan(old)
+                if (reached < text.length) {
+                    val alpha = (255 * min(1f, (reached - start + 1) / 3f)).toInt()
+                    shown.setSpan(ForegroundColorSpan(Screen.tint and 0xffffff or (alpha shl 24)), start, end, 0)
+                    shown.setSpan(ForegroundColorSpan(Color.TRANSPARENT), end, text.length, 0)
+                }
+                said.text = shown
+            }
+            start()
+        }
     }
 
     private fun choose() {
@@ -216,7 +275,7 @@ class MainActivity : Activity() {
         val field = EditText(this).apply { hint = "power://pair?…" }
         AlertDialog.Builder(this)
             .setTitle("Pairing code")
-            .setView(field)
+            .setView(FrameLayout(this).apply { setPadding(dp(20), 0, dp(20), 0); addView(field) })
             .setPositiveButton("Pair") { _, _ -> pair(field.text.toString()) }
             .setNegativeButton("Cancel", null)
             .show()
@@ -261,5 +320,10 @@ class MainActivity : Activity() {
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         val scanned = IntentIntegrator.parseActivityResult(request, result, data)?.contents
         if (scanned != null) pair(scanned) else super.onActivityResult(request, result, data)
+    }
+
+    private companion object {
+        /** Characters a second, as in words.rs. */
+        const val SPOKEN = 15
     }
 }

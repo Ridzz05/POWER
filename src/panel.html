@@ -3,164 +3,396 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Power: settings</title>
 <style>
-  :root { --accent: #ffb43c; --ink: #d9dde0; --dim: #737c83; --line: #232a30; --back: #080a0c; }
+  :root { --accent: rgb(255 188 71); --ink: #ebeff5; --dim: #929aa5; --line: #2b3037; --back: #040506; --out: cubic-bezier(.16, 1, .3, 1); }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--back); color: var(--ink); font: 15px/1.5 Bahnschrift, "Segoe UI", sans-serif; }
-  main { max-width: 1040px; margin: 0 auto; padding: 28px 24px 48px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0 40px; }
-  header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
-  h1 { font-size: 18px; font-weight: 400; letter-spacing: .32em; margin: 0; }
-  #state { color: var(--dim); font: 12px Consolas, monospace; }
-  #state.bad { color: #ff7a6b; }
-  figure { margin: 24px 0 0; }
-  svg { width: 100%; height: auto; display: block; }
-  figcaption { color: var(--dim); font-size: 13px; margin-top: 8px; }
-  form { margin-top: 24px; }
-  fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 8px; padding: 14px 0 6px; }
-  legend { color: var(--dim); padding: 0 10px 0 0; font-size: 13px; }
-  label.row { display: grid; grid-template-columns: 1fr auto; row-gap: 6px; margin-bottom: 14px; }
-  output { font-family: Consolas, monospace; color: var(--accent); }
-  input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 0; }
-  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
-  .swatches label { cursor: pointer; }
-  .swatches input { position: absolute; opacity: 0; }
-  .swatches span { display: block; padding: 5px 12px 5px 10px; border: 1px solid var(--line); border-left: 3px solid var(--swatch); text-transform: capitalize; }
-  .swatches input:checked + span { border-color: var(--swatch); color: #fff; }
-  input:focus-visible + span, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); padding: 8px 16px; cursor: pointer; margin: 6px 8px 0 0; }
+  ::selection { background: var(--accent); color: var(--back); }
+  html { background: var(--back); scrollbar-color: var(--line) var(--back); }
+  body { margin: 0; color: var(--ink); font: 15px/1.5 Bahnschrift, "Segoe UI", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  main { position: relative; min-height: 100vh; max-width: 1280px; margin: 0 auto; padding: 28px 40px 40px; display: grid; grid-template: auto 1fr / minmax(0, 1fr) 340px; gap: 0 56px; }
+  header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
+  h1 { font-size: 18px; font-weight: 400; letter-spacing: .12em; margin: 0; }
+  #state { color: var(--dim); font-size: 14px; }
+  #state.bad { color: #ff9a8c; }
+
+  #stage { position: relative; min-height: 640px; cursor: grab; touch-action: pan-y; user-select: none; }
+  #stage:active { cursor: grabbing; }
+  #captions { position: absolute; left: 0; right: 0; top: 270px; text-align: center; transition: transform .45s var(--out), opacity .3s; pointer-events: none; }
+  #captions p { margin: 0 auto; line-height: 1.3; max-width: calc(344px * var(--text, 1)); }
+  #captions p:nth-child(1) { font-size: calc(12px * var(--text, 1)); color: color-mix(in srgb, var(--accent) 75%, #000); font-variant-numeric: tabular-nums; }
+  #captions p:nth-child(2) { font-size: calc(14px * var(--text, 1)); margin-top: .7em; }
+  #captions p:nth-child(3) { font-size: calc(18px * var(--text, 1)); margin-top: .35em; color: var(--accent); }
+  #real { position: absolute; left: 0; bottom: 0; margin: 0; color: var(--dim); font-size: 13px; }
+
+  form { align-self: center; padding: 24px 0; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; transition: opacity .3s; }
+  fieldset:disabled { opacity: .4; }
+  h2 { font-size: 19px; font-weight: 400; margin: 44px 0 12px; }
+  h2:first-child { margin-top: 0; }
+  .size { display: grid; grid-template-columns: 1fr auto; margin-bottom: 14px; }
+  output { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+  /* A wire with a point of light on it. The notch is the designed size, 100%. */
+  input[type=range] { grid-column: 1 / -1; appearance: none; width: 100%; height: 32px; margin: 0; background: none; cursor: pointer; --at: 50%; --mid: 50%; }
+  input[type=range]::-webkit-slider-runnable-track { height: 11px; background:
+    linear-gradient(var(--dim), var(--dim)) calc(7px + (100% - 14px) * var(--mid)) 50% / 1px 11px no-repeat,
+    linear-gradient(90deg, var(--accent) var(--at), var(--line) var(--at)) 0 50% / 100% 1.5px no-repeat; }
+  input[type=range]::-moz-range-track { height: 11px; background:
+    linear-gradient(var(--dim), var(--dim)) calc(7px + (100% - 14px) * var(--mid)) 50% / 1px 11px no-repeat,
+    linear-gradient(90deg, var(--accent) var(--at), var(--line) var(--at)) 0 50% / 100% 1.5px no-repeat; }
+  input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -1.5px; border-radius: 50%; border: 3px solid var(--back); background: var(--accent); outline: 1.5px solid var(--accent); transition: scale .25s var(--out); }
+  input[type=range]::-moz-range-thumb { width: 8px; height: 8px; border-radius: 50%; border: 3px solid var(--back); background: var(--accent); outline: 1.5px solid var(--accent); transition: scale .25s var(--out); }
+  input[type=range]:hover::-webkit-slider-thumb, input[type=range]:active::-webkit-slider-thumb { scale: 1.35; }
+  input[type=range]:hover::-moz-range-thumb, input[type=range]:active::-moz-range-thumb { scale: 1.35; }
+
+  /* The hologram's broken ring: it closes around what is chosen. The phone's buttons do the same. */
+  .ring { position: relative; display: block; width: 44px; height: 44px; }
+  .ring svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .ring .arc { fill: none; stroke: var(--glow); stroke-width: 1.5; stroke-dasharray: 13 37; stroke-dashoffset: -6; opacity: .45; transform-origin: 50% 50%; transition: stroke-dasharray .5s var(--out), rotate .5s var(--out), opacity .2s; }
+  .ring .core { fill: var(--glow); transform-origin: 50% 50%; transition: scale .35s var(--out), opacity .2s; }
+  label:hover .arc { opacity: 1; rotate: 30deg; }
+  input:checked + .ring .arc { stroke-dasharray: 50 0; opacity: 1; rotate: 90deg; }
+  input:checked + .ring .core { scale: 1.35; }
+  .colours { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0 -7px; }
+  .colours label { display: grid; justify-items: center; gap: 2px; font-size: 13px; color: var(--dim); text-transform: capitalize; cursor: pointer; }
+  .colours label:has(:checked) { color: var(--ink); }
+  .pick { position: absolute; opacity: 0; width: 44px; height: 44px; margin: 0; cursor: pointer; }
+  .switch { display: flex; align-items: center; gap: 12px; margin: 28px 0 0 -7px; cursor: pointer; }
+  .switch .core { scale: .001; }
+
+  .actions { display: flex; gap: 8px; margin-top: 32px; }
+  button { font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); min-height: 44px; padding: 0 18px; cursor: pointer; transition: border-color .2s, background-color .2s, color .2s; }
   button:hover { border-color: var(--accent); }
-  .ring { transform-origin: 0 0; animation: turn 40s linear infinite; }
-  @keyframes turn { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
-  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  button:active { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  #reset { border-color: transparent; color: var(--dim); }
+  #reset:hover { color: var(--ink); }
+  .pick:focus-visible + .ring { border-radius: 50%; }
+  button:focus-visible, input[type=range]:focus-visible, .pick:focus-visible + .ring { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  @media (max-width: 860px) {
+    main { grid-template: auto auto auto / minmax(0, 1fr); padding: 20px 20px 32px; }
+    #stage { min-height: 560px; }
+    form { width: 100%; max-width: 420px; justify-self: center; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }
 </style>
 </head>
 <body>
+<canvas id="light" aria-hidden="true"></canvas>
 <main>
-  <header><h1>POWER</h1><span id="state" role="status">connecting…</span></header>
+  <header><h1>POWER</h1><span id="state" role="status">Connecting…</span></header>
 
-  <figure>
-    <svg viewBox="0 0 640 560" aria-hidden="true">
-      <g id="scale" fill="none" stroke="var(--line)"></g>
-      <g id="resting" transform="translate(96 462)"></g>
-      <g id="opened" transform="translate(390 200)"></g>
-    </svg>
-    <figcaption>Left: resting. Right: open, with captions. Drawn to the same scale as each other.</figcaption>
-  </figure>
+  <div id="stage" aria-hidden="true">
+    <div id="captions"><p id="status">SPEAKING</p><p>What time is it?</p><p>It is almost three, sir.</p></div>
+    <p id="real">Shown at the size it has on your desktop. Drag to turn it.</p>
+  </div>
 
   <form id="form">
-    <fieldset>
-      <legend>Size</legend>
-      <label class="row"><span>Resting orb</span><output id="idle-out"></output><input type="range" name="idle" step="5"></label>
-      <label class="row"><span>Open orb</span><output id="open-out"></output><input type="range" name="open" step="5"></label>
-      <label class="row"><span>Caption text</span><output id="text-out"></output><input type="range" name="text" step="5"></label>
+    <fieldset id="controls" disabled>
+      <h2>Size</h2>
+      <label class="size"><span>Resting</span><output id="idle-out"></output><input type="range" name="idle" step="5"></label>
+      <label class="size"><span>Open</span><output id="open-out"></output><input type="range" name="open" step="5"></label>
+      <label class="size"><span>Caption text</span><output id="text-out"></output><input type="range" name="text" step="5"></label>
+      <h2 id="colour-name">Colour</h2>
+      <div class="colours" id="colours" role="radiogroup" aria-labelledby="colour-name"></div>
+      <label class="switch"><input class="pick" type="checkbox" name="captions"><span class="ring" style="--glow: var(--accent)"><svg viewBox="0 0 44 44"><circle class="arc" cx="22" cy="22" r="14" pathLength="100"/><circle class="core" cx="22" cy="22" r="5"/></svg></span>Show what was said</label>
+      <div class="actions"><button type="button" id="preview">Show on the desktop</button><button type="button" id="reset">Reset sizes</button></div>
     </fieldset>
-    <fieldset>
-      <legend>Colour</legend>
-      <div class="swatches" id="colours"></div>
-    </fieldset>
-    <fieldset>
-      <legend>Captions</legend>
-      <label><input type="checkbox" name="captions"> Show what was said</label>
-    </fieldset>
-    <button type="button" id="preview">Show on the desktop</button>
-    <button type="button" id="reset">Reset sizes</button>
   </form>
 </main>
+<script type="x-shader" id="shader">
+@SHADER@
+</script>
 <script>
-const SWATCH = { gold: "#ffb43c", blue: "#3aa0ff", red: "#ff4a3a", green: "#34d072", purple: "#a866ff", white: "#c9d3e0" };
+// ---- The hologram of src/widget/hologram.rs: the same seed gives the same traces.
+
+// Faint and bright light, as in TINTS there.
+const TINTS = {
+  gold: [[1, .36, .04], [1, .9, .55]], blue: [[.05, .45, 1], [.6, .92, 1]], red: [[1, .12, .08], [1, .6, .45]],
+  green: [[.05, .8, .3], [.65, 1, .75]], purple: [[.6, .2, 1], [.9, .72, 1]], white: [[.6, .66, .76], [1, 1, 1]],
+};
+const accent = name => name === "gold" ? "rgb(255 188 71)" : `rgb(${TINTS[name][0].map((c, i) => Math.round((c + TINTS[name][1][i]) * 127.5)).join(" ")})`;
+
+/// Vertices of the lines (three-part positions, trace, place) and of the points.
+function geometry() {
+  const GRID = 60, TAU = Math.PI * 2;
+  let seed = 0x9E3779B9;
+  const random = below => {
+    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+    return (seed >>> 0) % below;
+  };
+  const sphere = (lon, lat) => {
+    lon *= TAU / GRID; lat *= TAU / GRID;
+    return [Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)];
+  };
+  const lines = [], points = [];
+  const segment = (from, to, trace, step, steps) => {
+    for (const [end, side] of [[0, -1], [0, 1], [1, -1], [1, -1], [0, 1], [1, 1]]) lines.push(...from, ...to, ...trace, end, side, step, steps);
+  };
+  const add = (path, [far, spin], phase) => {
+    for (let i = 1; i < path.length; i++) segment(path[i - 1], path[i], [far, spin, phase, 0], i - 1, path.length - 1);
+    points.push(...path.at(-1), far, spin, phase, 0);
+  };
+  for (const [far, spin, traces] of [[1, 1, 95], [.72, -1.6, 50], [.42, 2.4, 22]]) {
+    for (let n = 0; n < traces; n++) {
+      let lon = random(GRID), lat = random(23) - 11, along = random(2) === 0;
+      const path = [sphere(lon, lat)];
+      for (let turns = 2 + random(4); turns; turns--) {
+        const way = random(2) * 2 - 1;
+        for (let steps = 1 + random(along ? 6 : 3); steps; steps--) {
+          if (along) lon += way; else lat = Math.max(-13, Math.min(13, lat + way));
+          path.push(sphere(lon, lat));
+        }
+        along = !along;
+      }
+      add(path, [far, spin], random(1000) / 1000);
+    }
+  }
+  for (let n = 0; n < 16; n++) {
+    const lon = random(GRID), end = sphere(lon, random(25) - 12);
+    add([2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => end.map(c => c * i / 10)), [.72, -1.6], random(1000) / 1000);
+  }
+  for (let n = 0; n < 260; n++) {
+    const far = .45 + random(1000) / 1000 * .7, lon = random(GRID);
+    points.push(...sphere(lon, random(29) - 14).map(c => c * far), 1, .6, n % 628, 1);
+  }
+  for (const [reach, start, length, way] of [[1.2, 0, .9, .5], [1.2, Math.PI, .9, .5], [1.27, 1.7, .45, -.35], [1.27, 4.6, .7, -.35]]) {
+    const at = i => [start + length * i / 14, 0, reach], trace = [start, way, 0, 1];
+    for (let i = 0; i < 14; i++) segment(at(i), at(i + 1), trace, i, 14);
+    for (const i of [0, 14]) segment(at(i), [at(i)[0], .06, reach], trace, i, 14);
+  }
+  for (let n = 0; n < 110; n++) segment([n * 2.39996, 0, 2.6 + n % 7 * .35], [0, 0, 0], [0, 0, n * .7548777 % 1, 2], 0, 1);
+  return { lines: new Float32Array(lines), points: new Float32Array(points) };
+}
+
+function hologram(canvas) {
+  const gl = canvas.getContext("webgl", { antialias: false, depth: false, premultipliedAlpha: true });
+  if (!gl) return null;
+  const part = {};
+  for (const text of document.getElementById("shader").textContent.split("//@ ").slice(1)) {
+    const end = text.search(/\s/);
+    part[text.slice(0, end)] = text.slice(end);
+  }
+  const { lines, points } = geometry();
+  const make = (name, data, layout) => {
+    const program = gl.createProgram();
+    for (const [kind, end] of [[gl.VERTEX_SHADER, ".vert"], [gl.FRAGMENT_SHADER, ".frag"]]) {
+      const shader = gl.createShader(kind);
+      gl.shaderSource(shader, part.common + (end === ".vert" ? part.space : "") + part[name + end]);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    const buffer = gl.createBuffer(), stride = layout.reduce((sum, a) => sum + a[1], 0), where = {};
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    return (mode, uniforms) => {
+      gl.useProgram(program);
+      for (const [key, value] of Object.entries(uniforms)) {
+        const at = where[key] ??= gl.getUniformLocation(program, "u_" + key);
+        if (at) typeof value === "number" ? gl.uniform1f(at, value) : gl["uniform" + value.length + "fv"](at, value);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      for (let i = 0; i < 4; i++) gl.disableVertexAttribArray(i);
+      let offset = 0;
+      for (const [attribute, size] of layout) {
+        const at = gl.getAttribLocation(program, attribute);
+        gl.enableVertexAttribArray(at);
+        gl.vertexAttribPointer(at, size, gl.FLOAT, false, stride * 4, offset * 4);
+        offset += size;
+      }
+      gl.drawArrays(mode, 0, data.length / stride);
+    };
+  };
+  const drawLines = make("line", lines, [["a_from", 3], ["a_to", 3], ["a_trace", 4], ["a_place", 4]]);
+  const drawPoints = make("point", points, [["a_from", 3], ["a_trace", 4]]);
+  const drawColour = make("colour", new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), [["a_from", 3]]);
+  const texture = gl.createTexture(), target = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  for (const [key, value] of [["MIN_FILTER", "LINEAR"], ["MAG_FILTER", "LINEAR"], ["WRAP_S", "CLAMP_TO_EDGE"], ["WRAP_T", "CLAMP_TO_EDGE"]])
+    gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_" + key], gl[value]);
+
+  return uniforms => {
+    const [width, height] = uniforms.size;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width; canvas.height = height;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    }
+    gl.viewport(0, 0, width, height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+    drawLines(gl.TRIANGLES, uniforms);
+    drawPoints(gl.POINTS, uniforms);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.BLEND);
+    drawColour(gl.TRIANGLES, uniforms);
+  };
+}
+
+// ---- The page
+
+const $ = id => document.getElementById(id);
 const token = location.hash.slice(1) || sessionStorage.getItem("token") || "";
 if (token) sessionStorage.setItem("token", token);
 history.replaceState(null, "", "/");
 
-const form = document.getElementById("form");
-const state = document.getElementById("state");
-let look = null;
+const form = $("form"), stage = $("stage"), captions = $("captions");
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let look = null, online = false;
+let resting = 0; // until when the stage shows the resting size
+let tint = TINTS.gold, before = TINTS.gold, wave = 9;
 
 async function call(path, body) {
   try {
     const reply = await fetch(path, { method: body ? "POST" : "GET", headers: { "X-Power-Token": token }, body: body && JSON.stringify(body) });
-    if (!reply.ok) throw new Error(reply.status === 403 ? "expired: say “open your settings” again" : "error " + reply.status);
+    if (!reply.ok) throw new Error(reply.status === 403 ? "This page has expired. Say “open your settings” again." : "Power answered with error " + reply.status);
     show(await reply.json());
-    say("saved on this PC", false);
+    say("Saved on this PC", true);
   } catch (error) {
-    say(error instanceof TypeError ? "Power is not running" : error.message, true);
+    say(error instanceof TypeError ? "Power is not running. Start it, then open this page again." : error.message, false);
   }
 }
 
-function say(text, bad) { state.textContent = text; state.classList.toggle("bad", bad); }
+function say(text, good) {
+  if ($("state").textContent !== text) $("state").textContent = text;
+  $("state").classList.toggle("bad", !good);
+  $("controls").disabled = !good;
+  online = good;
+  if (look) lay();
+}
+
+function wear(name) {
+  const next = TINTS[name] ?? TINTS.white;
+  if (next === tint) return;
+  // From what is on the screen now, when one change follows another.
+  const gone = Math.min(1, wave / 1.3);
+  before = tint.map((part, i) => part.map((c, j) => before[i][j] + (c - before[i][j]) * gone));
+  tint = next;
+  wave = 0;
+  document.documentElement.style.setProperty("--accent", accent(name in TINTS ? name : "white"));
+}
 
 function show(next) {
-  if (!look) build(next);
+  if (!look) {
+    build(next);
+    wear(next.colour);
+    [before, wave] = [tint, 9]; // it wakes in its colour
+  }
   look = next;
   for (const name of ["idle", "open", "text"]) {
     const input = form.elements[name];
     if (document.activeElement !== input) input.value = look[name];
-    document.getElementById(name + "-out").textContent = input.value + "%";
+    label(input);
   }
   form.elements.captions.checked = look.captions;
   for (const radio of form.querySelectorAll("[name=colour]")) radio.checked = radio.value === look.colour;
-  document.documentElement.style.setProperty("--accent", SWATCH[look.colour]);
-  draw();
+  wear(look.colour);
+}
+
+function label(input) {
+  $(input.name + "-out").textContent = input.value + "%";
+  input.style.setProperty("--at", (input.value - input.min) / (input.max - input.min) * 100 + "%");
+}
+
+/// The captions sit under the orb, as on the desktop.
+function lay() {
+  const open = form.elements.open.value / 100, rests = performance.now() < resting;
+  captions.style.transform = `translateY(${165 * open}px)`;
+  captions.style.setProperty("--text", form.elements.text.value / 100);
+  captions.style.opacity = online && !rests && wake > .7 && form.elements.captions.checked ? 1 : 0;
 }
 
 function build(first) {
   for (const name of ["idle", "open", "text"]) {
-    const [low, high] = first.limits[name === "text" ? "text" : "orb"];
-    Object.assign(form.elements[name], { min: low, max: high });
+    const [low, high] = first.limits[name === "text" ? "text" : "orb"], input = form.elements[name];
+    Object.assign(input, { min: low, max: high });
+    input.style.setProperty("--mid", (100 - low) / (high - low));
   }
-  document.getElementById("colours").innerHTML = first.colours.map(c =>
-    `<label><input type="radio" name="colour" value="${c}"><span style="--swatch:${SWATCH[c]}">${c}</span></label>`).join("");
+  $("colours").innerHTML = first.colours.map(c =>
+    `<label><input class="pick" type="radio" name="colour" value="${c}"><span class="ring" style="--glow:${accent(c in TINTS ? c : "white")}"><svg viewBox="0 0 44 44"><circle class="arc" cx="22" cy="22" r="14" pathLength="100"/><circle class="core" cx="22" cy="22" r="5"/></svg></span>${c}</label>`).join("");
 }
-
-// A dial: rings, ticks and spokes in the chosen colour.
-function orb(radius) {
-  let ticks = "";
-  for (let i = 0; i < 72; i++) {
-    const a = i * Math.PI / 36, out = i % 6 ? 1.06 : 1.14;
-    ticks += `M${Math.cos(a) * radius} ${Math.sin(a) * radius}L${Math.cos(a) * radius * out} ${Math.sin(a) * radius * out}`;
-  }
-  return `<g fill="none" stroke="var(--accent)">
-    <g class="ring"><path d="${ticks}" opacity=".55"/><circle r="${radius * .78}" stroke-dasharray="${radius * .9} ${radius * .25}"/></g>
-    <ellipse rx="${radius * .72}" ry="${radius * .26}" opacity=".8"/>
-    <circle r="${radius}" opacity=".35"/><circle r="${radius * .2}" stroke-width="2"/>
-    <circle r="${radius * .06}" fill="var(--accent)" stroke="none"/></g>`;
-}
-
-function draw() {
-  // The desktop sizes at 100 % scaling: a 120 px resting orb, a 330 px open one, 380 px of captions.
-  const idle = 120 * .36 * look.idle / 100, open = 330 * .36 * look.open / 100;
-  document.getElementById("resting").innerHTML = orb(idle);
-  let words = "";
-  if (look.captions) {
-    const size = look.text / 100, top = open * 1.45;
-    words = `<g text-anchor="middle" font-family="Bahnschrift, Segoe UI" fill="var(--accent)">
-      <text y="${top}" font-size="${12 * size}" opacity=".6">SPEAKING</text>
-      <text y="${top + 22 * size}" font-size="${14 * size}" opacity=".75">What time is it?</text>
-      <text y="${top + 46 * size}" font-size="${18 * size}">It is almost three, sir.</text></g>`;
-  }
-  document.getElementById("opened").innerHTML = orb(open) + words;
-}
-
-// The faint measuring grid behind.
-let grid = "";
-for (let x = 0; x <= 640; x += 20) grid += `M${x} 552v${x % 100 ? 4 : 8}`;
-for (let y = 0; y <= 560; y += 20) grid += `M8 ${y}h${y % 100 ? 4 : 8}`;
-document.getElementById("scale").innerHTML = `<path d="${grid}"/><path d="M8 560H640M8 0V560"/>`;
 
 form.addEventListener("input", event => {
   const input = event.target;
   const value = input.type === "checkbox" ? input.checked : input.type === "range" ? Number(input.value) : input.value;
+  if (input.type === "range") { resting = input.name === "idle" ? performance.now() + 2500 : 0; label(input); }
+  if (input.name === "colour") wear(value); // at once, not when it is saved
+  lay();
   call("/settings", { [input.name]: value });
 });
 form.addEventListener("submit", event => event.preventDefault());
-document.getElementById("preview").onclick = () => call("/preview", {});
-document.getElementById("reset").onclick = () => call("/settings", { idle: 100, open: 100, text: 100 });
+$("preview").onclick = () => { wave = 0; before = tint; call("/preview", {}); };
+$("reset").onclick = () => { document.activeElement.blur(); call("/settings", { idle: 100, open: 100, text: 100 }); };
 
 call("/settings");
 // Voice commands change the look too.
 setInterval(() => { if (!document.hidden) call("/settings"); }, 3000);
+
+// ---- Motion
+
+let turn = [0, 0], push = [0, 0], held = null;
+stage.onpointerdown = event => { stage.setPointerCapture(event.pointerId); held = [event.clientX, event.clientY, event.timeStamp]; push = [0, 0]; };
+stage.onpointermove = event => {
+  if (!held) return;
+  const seconds = Math.max(.004, (event.timeStamp - held[2]) / 1000), moved = [(event.clientX - held[0]) / 150, (event.clientY - held[1]) / 150];
+  turn = [turn[0] + moved[0], turn[1] + moved[1]];
+  push = moved.map((m, i) => push[i] * .5 + m / seconds * .5);
+  held = [event.clientX, event.clientY, event.timeStamp];
+};
+stage.onpointerup = stage.onpointercancel = () => { held = null; };
+
+const draw = hologram($("light"));
+// As in widget.rs: speaking, resting, and gone dim when Power is not there.
+const SPEAKING = { spin: .55, pulse: 1.1, bright: 1.1, gather: 0 }, IDLE = { spin: .16, pulse: .3, bright: .6, gather: 0 }, LOST = { spin: .08, pulse: .15, bright: .4, gather: .3 };
+const mood = { ...LOST };
+let wake = calm.matches ? 1 : 0, radius = 330 * .36, angle = 0, flow = 0, time = 0, level = 0, last = performance.now();
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const seconds = Math.min(.1, Math.max(0, now - last) / 1000), still = calm.matches ? .15 : 1;
+  last = now;
+  const rests = now < resting, near = rate => 1 - Math.exp(-rate * seconds);
+  if (resting && !rests) { resting = 0; lay(); }
+  const target = !online ? LOST : rests ? IDLE : SPEAKING;
+  for (const key in mood) mood[key] += (target[key] - mood[key]) * near(5);
+  const size = !look ? 330 : rests ? 120 * form.elements.idle.value / 100 : 330 * form.elements.open.value / 100;
+  radius += (size * .36 - radius) * near(9);
+  // Speech without sound: syllables, words and breaths.
+  const speech = Math.max(0, Math.sin(time * 8.3) * Math.sin(time * 3.1 + 1) + .25) * Math.max(0, Math.min(1, Math.sin(time * .9) * 2 + .8));
+  level += ((online && !rests && !calm.matches ? speech * .45 : 0) - level) * near(12);
+  time += seconds * still;
+  angle += mood.spin * seconds * still;
+  flow += mood.pulse * seconds * still;
+  const woke = wake > .7;
+  wake = Math.min(1, wake + seconds / 1.6);
+  if (look && !woke && wake > .7) lay();
+  wave += seconds * 1.9;
+  if (!held) {
+    turn = turn.map((t, i) => t + push[i] * seconds);
+    turn[1] -= turn[1] * near(1.5); // it rights itself
+    push = push.map(p => p * Math.exp(-2.2 * seconds));
+  }
+  turn[1] = Math.max(-1.1, Math.min(1.1, turn[1]));
+
+  const dense = Math.min(2, devicePixelRatio), box = stage.getBoundingClientRect(), high = document.documentElement.clientHeight;
+  if (box.bottom < 0) return;
+  draw({
+    size: [Math.round(document.documentElement.clientWidth * dense), Math.round(high * dense)],
+    centre: [(box.left + box.width / 2) * dense, (high - box.top - 262) * dense],
+    radius: radius * dense, dense, time, level, bright: mood.bright, gather: mood.gather, angle, flow, turn, wake, wave: calm.matches ? 9 : wave,
+    faint: tint[0], vivid: tint[1], faint_old: before[0], vivid_old: before[1],
+  });
+}
+if (draw) requestAnimationFrame(frame);
 </script>
 </body>
 </html>

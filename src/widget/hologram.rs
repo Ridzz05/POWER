@@ -303,6 +303,17 @@ mod tests {
         assert_eq!(colour(0.0, 0.0, None), [0; 4], "empty pixels let clicks through");
     }
 
+    /// The same numbers are in the phone app's GeometryTest: change the shape in both, and in panel.html.
+    #[test]
+    fn the_shape_is_the_one_the_phone_draws() {
+        let hologram = Hologram::new();
+        assert_eq!(hologram.traces.iter().map(|t| t.points.len() - 1).sum::<usize>(), 1642);
+        let last = hologram.motes.last().unwrap();
+        for (is, should) in last.iter().zip([0.119257, -0.416740, -0.561059]) {
+            assert!((is - should).abs() < 1e-4, "{last:?}");
+        }
+    }
+
     #[test]
     fn it_draws_and_never_leaves_the_picture() {
         let mut hologram = Hologram::new();

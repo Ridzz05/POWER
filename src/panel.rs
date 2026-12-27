@@ -15,6 +15,8 @@ use crate::{log, widget};
 
 const PORT: u16 = 8179;
 const PAGE: &str = include_str!("panel.html");
+/// Goes into the page, so that it draws the same hologram as the desktop and the phone.
+const SHADER: &str = include_str!("widget/shader/hologram.glsl");
 const LONGEST_BODY: usize = 1024;
 
 /// Where the running Power leaves its token, readable by this Windows user only.
@@ -111,7 +113,7 @@ fn answer(request: &Request, token: &str) -> (&'static str, &'static str, String
         return refuse;
     }
     if request.method == "GET" && request.path == "/" {
-        return ("200 OK", "text/html; charset=utf-8", PAGE.to_string());
+        return ("200 OK", "text/html; charset=utf-8", PAGE.replace("@SHADER@", SHADER));
     }
     // A web page from elsewhere cannot send this header without being asked first, and is not.
     if request.token != token {
@@ -166,7 +168,8 @@ mod tests {
             body: Vec::new(),
         };
         let here = "127.0.0.1:8179";
-        assert_eq!(answer(&request("/", here, ""), "secret").0, "200 OK");
+        let page = answer(&request("/", here, ""), "secret");
+        assert!(page.0 == "200 OK" && page.2.contains("//@ colour.frag") && !page.2.contains("@SHADER@"));
         assert_eq!(answer(&request("/settings", here, "secret"), "secret").0, "200 OK");
         assert_eq!(answer(&request("/settings", here, ""), "secret").0, "403 Forbidden");
         assert_eq!(answer(&request("/settings", here, "guess"), "secret").0, "403 Forbidden");

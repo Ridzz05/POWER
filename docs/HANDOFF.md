@@ -1,5 +1,19 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ilham's agent: one hologram everywhere, splash screen, new app icon, app 0.3.0
+**Changed, at Ilham's request, and it replaces Ridzz05's look:** the settings page and the phone app now draw the
+desktop hologram itself (same seed, same traces) instead of an orb of their own. The launcher and notification icons
+are the hologram too, and the app is gold, not red, until the PC sends its colour. The desktop hologram is unchanged.
+**Added:** a splash screen in the app (a point of light, data rushing in, the sphere writing itself; a touch hurries it),
+a colour change that spreads from the core, drag to turn, landscape, the voice's loudness moving the phone's hologram.
+**Where:** the one shader for page and phone is `src/widget/shader/hologram.glsl`. The shape is in `hologram.rs`,
+`panel.html` and the app's `Geometry.kt`; tests in Rust and Kotlin compare the first and last. Font: Barlow (OFL).
+**Cost:** the app draws at the screen's full rate while visible (it was 30 or 10 fps); nothing is drawn when hidden.
+**Tested:** `cargo test`; app unit tests and lint; the page in Edge; the app in an emulator (API 37) against a stand-in
+PC: pairing, every state, colour change, lost link, landscape, large text, animations off.
+**Not tested:** a real phone (battery, frame rate, haptics), Android 10 to 16, the app against the real Power.
+**Ridzz05's side:** pull, `cargo build`, and build and sign the 0.3.0 APK with your key; the one built here has a debug key.
+
 ## 2026-12-27, Ridzz05's agent: Indonesian with Supertonic
 **Changed:** with `POWER_VOICE` set, Pocket TTS keeps speaking English and Supertonic only Indonesian.
 This machine now runs `POWER_LANGUAGE=id` (was `zh`). Without `POWER_VOICE`, nothing changes for you.

@@ -14,8 +14,8 @@ android {
         applicationId = "com.power.phone"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.2.2"
+        versionCode = 6
+        versionName = "0.3.0"
     }
     signingConfigs {
         if (keystore != null) create("release") {
@@ -30,6 +30,8 @@ android {
             signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
         }
     }
+    // The hologram's shader, shared with the settings page on the PC.
+    sourceSets.getByName("main").assets.srcDir("../../src/widget/shader")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -23,19 +23,22 @@ import android.os.Looper
 import android.os.PowerManager
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
+import kotlin.math.min
 import kotlin.math.sqrt
 
-/** What the screen shows; only ever changed on the main thread. */
+/** What the screen shows; only ever changed on the main thread. The hologram reads it from its own. */
 object Screen {
-    var running = false
-    var connected = false
+    @Volatile var running = false
+    @Volatile var connected = false
     var status = "Not connected"
-    var state = 0 // idle, listening, thinking, speaking
-    var heard = ""
+    @Volatile var state = 0 // idle, listening, thinking, speaking
+    @Volatile var heard = ""
     var said = ""
-    var tint = Prefs.RED
+    @Volatile var tint = Prefs.GOLD
 
+    /** How loud the microphone is, and Power's voice when it plays here (else below 0): 0 to 1. */
     @Volatile var level = 0f
+    @Volatile var voice = -1f
     var changed: (() -> Unit)? = null
 
     private val main = Handler(Looper.getMainLooper())
@@ -201,12 +204,7 @@ class LinkService : Service() {
                 val read = open.read(buffer, 0, buffer.size)
                 if (read <= 0) throw java.io.IOException("the microphone stopped ($read)")
                 link.send(Link.AUDIO, buffer, read)
-                var sum = 0.0
-                for (i in 0 until read - 1 step 2) {
-                    val sample = ((buffer[i + 1].toInt() shl 8) or (buffer[i].toInt() and 0xff)) / 32768.0
-                    sum += sample * sample
-                }
-                Screen.level = (sqrt(sum / (read / 2)) * 6).toFloat().coerceIn(0f, 1f)
+                Screen.level = loudness(buffer, 0, read)
             }
         } catch (_: InterruptedException) {
         } catch (e: Exception) {
@@ -220,6 +218,8 @@ class LinkService : Service() {
     /** Power's voice as it arrives. Playing blocks, so it has its own thread. */
     private class Speaker {
         private val queue = LinkedBlockingQueue<ByteArray>()
+        private val main = Handler(Looper.getMainLooper())
+        private val silent = Runnable { Screen.voice = if (Screen.state == 3) 0f else -1f }
         @Volatile private var track: AudioTrack? = null
         private var rate = 0
 
@@ -233,13 +233,28 @@ class LinkService : Service() {
                     if (wanted != rate || track == null) {
                         track?.release()
                         rate = wanted
+                        written = 0
                         track = open(wanted).also { it.play() }
                     }
-                    track?.write(body, 4, body.size - 4)
+                    // In short pieces, so that the hologram can follow the voice.
+                    for (from in 4 until body.size step wanted / 25 * 2) write(body, from, min(wanted / 25 * 2, body.size - from))
                 }
             } catch (_: InterruptedException) {
             }
             track?.release()
+        }
+
+        private var written = 0
+
+        private fun write(body: ByteArray, from: Int, size: Int) {
+            val track = track ?: return
+            // Written now, heard when all that was written before it has played.
+            val wait = (written - track.playbackHeadPosition).coerceIn(0, rate) * 1000L / rate
+            val loud = loudness(body, from, size)
+            main.postDelayed({ Screen.voice = loud }, wait)
+            main.removeCallbacks(silent)
+            main.postDelayed(silent, wait + 200)
+            written += track.write(body, from, size).coerceAtLeast(0) / 2
         }
 
         private fun open(rate: Int) = AudioTrack.Builder()
@@ -255,15 +270,30 @@ class LinkService : Service() {
         fun flush() {
             queue.clear()
             runCatching { track?.run { pause(); flush(); play() } }
+            written = 0 // as is the playback head
+            main.removeCallbacksAndMessages(null)
+            Screen.voice = -1f
         }
 
         fun release() {
             queue.clear()
             player.interrupt()
+            main.removeCallbacksAndMessages(null)
+            Screen.voice = -1f
         }
     }
 
     companion object {
+        /** Of 16-bit samples, 0 to 1, as the desktop measures it. */
+        private fun loudness(audio: ByteArray, from: Int, size: Int): Float {
+            var sum = 0.0
+            for (i in from until from + size - 1 step 2) {
+                val sample = ((audio[i + 1].toInt() shl 8) or (audio[i].toInt() and 0xff)) / 32768.0
+                sum += sample * sample
+            }
+            return (sqrt(sum / (size / 2).coerceAtLeast(1)) * 6).toFloat().coerceIn(0f, 1f)
+        }
+
         const val STOP = "stop"
         const val SWITCH = "switch"
         private const val CHANNEL = "link"
@@ -282,8 +312,9 @@ object Prefs {
     fun code(context: Context, value: String) = all(context).edit().putString("code", value).apply()
     fun mic(context: Context) = all(context).getBoolean("mic", true)
     fun speaker(context: Context) = all(context).getBoolean("speaker", true)
-    val RED = android.graphics.Color.rgb(255, 59, 48)
-    fun tint(context: Context) = all(context).getInt("tint", RED)
+    /** The desktop's own colour, worn until the PC sends another. */
+    val GOLD = android.graphics.Color.rgb(255, 188, 71)
+    fun tint(context: Context) = all(context).getInt("tint", GOLD)
     fun tint(context: Context, colour: Int) = all(context).edit().putInt("tint", colour).apply()
     fun set(context: Context, name: String, on: Boolean) = all(context).edit().putBoolean(name, on).apply()
 }

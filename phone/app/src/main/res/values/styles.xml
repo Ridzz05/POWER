@@ -1,8 +1,17 @@
 <resources>
+    <color name="gold">#FFBC47</color>
+    <color name="panel">#0D1013</color>
     <style name="Power" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">@drawable/launch</item>
         <item name="android:statusBarColor">@android:color/black</item>
         <item name="android:navigationBarColor">@android:color/black</item>
-        <item name="android:colorAccent">#FF3B30</item>
+        <item name="android:colorAccent">@color/gold</item>
+        <item name="android:alertDialogTheme">@style/PowerDialog</item>
+    </style>
+    <style name="PowerDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">@color/panel</item>
+        <item name="android:colorBackgroundFloating">@color/panel</item>
+        <item name="android:colorAccent">@color/gold</item>
+        <item name="android:fontFamily">@font/barlow</item>
     </style>
 </resources>
