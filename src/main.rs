@@ -44,6 +44,11 @@ fn run() -> Result<(), String> {
         Some("stop") => return system::stop(),
         Some("status") => return status::show(),
         Some("settings") => return panel::open(false),
+        Some("score") => {
+            let folder = args.get(1).ok_or("usage: power score <folder with name.wav and name.txt>")?;
+            config::Config::load()?; // for the languages
+            return ears::score(Path::new(folder));
+        }
         Some("phone") => {
             return match args.get(1).map(String::as_str) {
                 Some("pair") => phone::pair(),
@@ -100,7 +105,7 @@ fn run() -> Result<(), String> {
             session::run(&mut brain, ears::Ears::file(Path::new(path))?, false)?
         }
         _ => println!(
-            "usage: power run [--asleep] | status | settings | stop | autostart on|off | phone pair|off | chat | ask <request> | hear <file.wav> | say <text>"
+            "usage: power run [--asleep] | status | settings | stop | autostart on|off | phone pair|off | chat | ask <request> | hear <file.wav> | score <folder> | say <text>"
         ),
     }
     Ok(())

@@ -129,6 +129,7 @@ The commands below assume `target\release` is on your `PATH`. Otherwise, replace
 | `power chat` | Type requests |
 | `power ask <request>` | Send one request |
 | `power hear <file.wav>` | Treat a recording as the microphone (16-bit PCM) |
+| `power score <folder>` | Tell how many recordings of your voice are heard word for word: each `name.wav` (16-bit PCM) needs a `name.txt` with what you said |
 | `power say <text>` | Speak a sentence, to check the voice |
 
 Say "hey Power", "hello Power" or "Peter", then your request. For 30 seconds after a reply you can go on without the wake
@@ -269,7 +270,6 @@ To build the phone app, use JDK 17 to 25 and the Android SDK, and run `./gradlew
 ### Backlog
 - Waking a sleeping PC.
 - Echo cancellation where Windows has none. Most laptop microphones already have it from their driver.
-- Test transcription with recordings of the owner's own voice.
 
 ## Contributing
 Report problems and suggest changes in the [issues](../../issues). Before changing code, read [CLAUDE.md](CLAUDE.md) for the

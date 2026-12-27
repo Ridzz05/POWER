@@ -51,6 +51,7 @@ Kept up to date with every commit of this series.
 - "Tutup task manager" when it is not open now says so; the small model ended it with taskkill /f.
 - "Tidurkan laptop", "put my PC to sleep": the small model closed Chrome or pressed Escape for it. It now asks, then sleeps. Tried up to the question and a "no"; the sleep itself was not tried.
 - New optional setting `POWER_LOG_IGNORED=1`: speech without the wake phrase also goes to `power.log`, to find out why it was ignored. Off by default, so nothing changes for you.
+- `power score <folder>` tells how many of your own recordings are heard word for word, so that a change to hearing can be measured with real voices. Tried with synthetic ones only.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

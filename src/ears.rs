@@ -1,6 +1,7 @@
 //! Microphone to utterances, and from there to text.
 
 mod phrases;
+mod score;
 mod segmenter;
 mod turn;
 mod wav;
@@ -23,6 +24,7 @@ use cpal::{
 use self::segmenter::{resample, Segmenter};
 pub use self::{
     phrases::{after_wake, cut_in, is_farewell, is_noise, is_only_stop, is_stop_order, is_unfinished, strip_echo, strip_wake, Cut},
+    score::score,
     turn::{Turn, MODEL as TURN_MODEL},
     whisper::{files as whisper_files, Whisper},
 };
