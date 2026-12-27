@@ -384,6 +384,13 @@ fn app_wanted(text: &str) -> Option<(&'static str, Value)> {
     if let Some(app) = closed.filter(|app| tools::is_open(app)) {
         return Some(("close_app", json!({"app": app})));
     }
+    let shown = ["pindah ke ", "beralih ke ", "kembali ke ", "tampilkan ", "switch to ", "go back to ", "go to ", "show me ", "show "];
+    if let Some(app) = shown.iter().find_map(|verb| text.strip_prefix(verb)) {
+        let app = app.trim_start_matches("jendela ").trim_start_matches("aplikasi ").trim_end_matches(" window");
+        if tools::is_open(app) || tools::is_browser(app) {
+            return Some(("switch_to", json!({"app": app})));
+        }
+    }
     let name = ["buka ", "open ", "launch "].iter().find_map(|verb| text.strip_prefix(verb))?;
     // "Buka folder" or "buka file", with no name, is not an app that happens to start with that word.
     let folder = name.split(' ').any(|w| matches!(w, "folder" | "folders" | "foldernya" | "direktori" | "directory"))

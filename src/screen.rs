@@ -272,6 +272,32 @@ pub fn close_app(name: &str) -> Result<String, String> {
     }
 }
 
+/// Bring a window of the app called `name` to the front, the one used last when it has several.
+pub fn switch_to(name: &str) -> Result<String, String> {
+    // Windows lists them front to back.
+    let Some((window, ..)) = windows_of(name).into_iter().next() else {
+        return Err(if lang::indonesian() {
+            format!("Tidak ada jendela {name} yang terbuka, Tuan.")
+        } else {
+            format!("no window of {name} is open")
+        });
+    };
+    hands_off()?;
+    unsafe {
+        if IsIconic(window) != 0 {
+            ShowWindow(window, SW_RESTORE);
+        }
+        // Windows lets a program change the window in front only right after input of its own: here, a mouse that does not move.
+        send(&[mouse(0)])?;
+        SetForegroundWindow(window);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if GetForegroundWindow() == window {
+            return Ok(format!("{name} is in front."));
+        }
+    }
+    Err(lang::pick("Windows kept another window in front", "Windows tetap menahan jendela lain di depan, Tuan.").into())
+}
+
 /// Whether the app called `name` has a window, so that "close" can only mean that.
 pub fn is_open(name: &str) -> bool {
     !windows_of(name).is_empty()
@@ -302,7 +328,8 @@ fn windows_of(name: &str) -> Vec<(HWND, String, String)> {
 /// Is this window of the app the owner names? By the program's file name, or the app's name at the end of the title.
 fn is_app(name: &str, title: &str, program: &str) -> bool {
     // Word's windows say "Word", Edge's say "Microsoft Edge".
-    let plain = |name: &str| name.trim().to_lowercase().replace('\u{200b}', "").replace("microsoft ", "");
+    let plain =
+        |name: &str| name.trim().to_lowercase().replace('\u{200b}', "").replace("microsoft ", "").replace("kalkulator", "calculator");
     let name = plain(name);
     let file = program.rsplit('\\').next().unwrap_or_default().to_lowercase();
     let file = file.trim_end_matches(".exe");
@@ -428,6 +455,7 @@ mod tests {
                 && is_app("Microsoft Word", "Document1 - Word", word)
                 && is_app("word", "Skripsi - Word", word)
         );
+        assert!(is_app("kalkulator", "Calculator", r"C:\x\ApplicationFrameHost.exe"));
         assert!(!is_app("Microsoft Word", "Book1 - Excel", r"C:\x\EXCEL.EXE") && !is_app("window", "Word", word));
         assert!(is_app("notepad", "Untitled - Notepad", r"C:\Windows\notepad.exe"));
         assert!(is_app("Calculator", "Calculator", r"C:\Windows\ApplicationFrameHost.exe"));

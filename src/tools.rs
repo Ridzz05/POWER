@@ -43,6 +43,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             let app = arg("app");
             screen::close_app(&browser().filter(|_| is_browser(&app)).map_or(app, |(name, _)| name))
         }
+        "switch_to" => screen::switch_to(&browser().filter(|_| is_browser(&arg("app"))).map_or(arg("app"), |(name, _)| name)),
         "close_tab" => match screen::select_tab(&arg("title")) {
             Ok(true) => {
                 thread::sleep(std::time::Duration::from_millis(150)); // for the browser to show it

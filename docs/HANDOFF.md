@@ -15,6 +15,7 @@ Kept up to date with every commit of this series.
 - The first cached run failed to link: the cache dropped libraries of sherpa-onnx. It now keeps only downloaded crates.
 - "Volume 50", "atur suaranya ke 30 persen": `tools/device.rs`, through Core Audio, known by its words and not told to the model.
 - "Kecerahan 40 persen", "redupkan layar": a laptop's own screen, through WMI; a separate monitor is refused with a reason.
+- "Pindah ke Word", "switch to Chrome" (`switch_to`): brings an open window to the front; only when the app has one, else the model decides as before.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

@@ -37,6 +37,8 @@ every fixed drive.
 video or archive by name, in your own folders first; of several that fit, the newest. A name that only sounds alike is
 asked about.
 
+"Pindah ke Word", "switch to Chrome" or "tampilkan browser" brings a window that is already open to the front.
+
 ## Songs, weather and questions
 - "Play the song Bohemian Rhapsody" or "putar lagu Kangen" pauses what is playing and starts the first video YouTube
   finds. If YouTube's page cannot be read, its results are opened instead.
