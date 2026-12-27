@@ -289,6 +289,7 @@ function connect() {
   };
   link.onmessage = event => {
     const news = JSON.parse(event.data);
+    if (news.close) return window.close(); // allowed, as the tab has no history
     if (news.pair) return showCode(news.pair);
     show(news);
     say(["Saved on this PC", "Tersimpan di PC ini"], true);

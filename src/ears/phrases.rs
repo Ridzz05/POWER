@@ -129,18 +129,19 @@ pub fn is_farewell(request: &str) -> bool {
         })
         .collect::<Vec<_>>()
         .join(" ");
+    // "Sudah. Selamat tinggal", "terima kasih, sampai jumpa".
+    let last = ["sudah", "udah", "cukup", "terima kasih", "makasih", "thanks", "thank"].iter().fold(rest.as_str(), |left, w| left.trim_start_matches(w).trim_start());
+    let bye = matches!(last, "goodbye" | "good bye" | "bye" | "bye bye" | "selamat tinggal" | "sampai jumpa" | "sampai nanti" | "dadah");
     // "Off" said in any way with nothing else named: "off", "turn it off", "just off turn off". The owner wants all
     // of these to work. Something named, as in "turn off the lights", is not meant for Power.
     let off = rest.split(' ').any(|w| w == "off") && rest.split(' ').all(|w| matches!(w, "off" | "turn" | "switch" | "shut" | "down" | "it" | "go" | "power"));
     // "of" is how "off" is often heard, but alone it is nothing: it needs the name.
-    off || (meant && matches!(rest.as_str(), "of" | "shut up and sleep" | "mati" | "matikan" | "shutdown"))
+    bye || off || (meant && matches!(rest.as_str(), "of" | "shut up and sleep" | "mati" | "matikan" | "shutdown"))
         || matches!(
             rest.as_str(),
             "再见" | "拜拜" | "晚安" | "睡觉" | "去睡觉" | "睡觉吧"
-                | "goodbye" | "good bye" | "bye" | "bye bye"
                 | "go to sleep" | "sleep" | "go away"
                 | "shut down"
-                | "selamat tinggal" | "sampai jumpa" | "sampai nanti" | "dadah"
                 | "tidur" | "tidurlah" | "tidur dulu" | "istirahat" | "istirahatlah" | "istirahat dulu"
                 | "matikan" | "matikan dirimu" | "matikan diri" | "nonaktif" | "nonaktifkan dirimu" | "tidur sana" | "pergi" | "pergi sana" | "sembunyi"
         )
@@ -299,12 +300,12 @@ mod tests {
     #[test]
     fn farewells_are_whole_sentences() {
         for text in [
-            "Goodbye, Power.", "Bye, Power.", "Go to sleep", "Power, shut down.", "Sampai nanti, Power.", "Tolong matikan dirimu.",
+            "Goodbye, Power.", "Bye, Power.", "Go to sleep", "Power, shut down.", "Sampai nanti, Power.", "Sudah. Selamat tinggal, Power.", "Terima kasih, sampai jumpa.", "Thank you, bye.", "Tolong matikan dirimu.",
             "Matikan saja.", "Tidur dulu, Power.", "Oke, kamu bisa istirahat sekarang.",
         ] {
             assert!(is_farewell(text), "{text}");
         }
-        for text in ["shut down the computer", "say goodbye to him", "matikan komputer", "matikan suaranya", "bisa tolong", "pergi ke YouTube"] {
+        for text in ["shut down the computer", "say goodbye to him", "Sudah.", "Terima kasih, Power.", "sudah pergi", "matikan komputer", "matikan suaranya", "bisa tolong", "pergi ke YouTube"] {
             assert!(!is_farewell(text), "{text}");
         }
     }

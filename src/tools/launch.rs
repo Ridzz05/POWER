@@ -5,9 +5,13 @@ use std::{
     ptr::{null, null_mut},
 };
 
+use windows::{
+    core::{w, PWSTR},
+    Win32::UI::Shell::{AssocQueryStringW, ASSOCF_IS_PROTOCOL, ASSOCSTR, ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME},
+};
 use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
-use super::apps;
+use super::{apps, folders};
 use crate::{lang, system::wide};
 
 /// Whatever opens a command line, by the names people use for it.
@@ -18,8 +22,43 @@ fn is_terminal(name: &str) -> bool {
 /// Windows opens these by name.
 const KNOWN: [&str; 9] = ["notepad", "calc", "mspaint", "explorer", "chrome", "msedge", "firefox", "code", "spotify"];
 
+/// The browser Windows opens links with: its name and program. The registry's UserChoice can be out of date; this is not.
+pub fn browser() -> Option<(String, String)> {
+    let ask = |what: ASSOCSTR| {
+        let mut text = [0u16; 512];
+        let mut length = text.len() as u32;
+        let done = unsafe { AssocQueryStringW(ASSOCF_IS_PROTOCOL, what, w!("https"), w!("open"), Some(PWSTR(text.as_mut_ptr())), &mut length) };
+        done.is_ok().then(|| String::from_utf16_lossy(&text[..(length as usize).saturating_sub(1)])).filter(|t| !t.is_empty())
+    };
+    Some((ask(ASSOCSTR_FRIENDLYAPPNAME)?, ask(ASSOCSTR_EXECUTABLE)?))
+}
+
+/// "My browser", "browser saya": whichever that is.
+pub fn is_browser(said: &str) -> bool {
+    let said = said.to_lowercase();
+    let mut words = said.split_whitespace().filter(|w| !["my", "the", "saya", "aplikasi", "web", "app", "ini", "itu"].contains(w));
+    matches!((words.next(), words.next()), (Some("browser" | "browsernya" | "browserku" | "peramban" | "perambannya"), None))
+}
+
+/// "Browser apa yang saya pakai?": answered from Windows, as a small model looks at the screen for it.
+pub fn browser_asked(request: &str) -> Option<String> {
+    let lower = request.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let asked = has(&["browser", "browserku", "peramban"])
+        && has(&["apa", "what", "which", "mana"])
+        && has(&["saya", "ku", "aku", "browserku", "my", "i", "default", "bawaan", "utama"])
+        && has(&["pakai", "gunakan", "punya", "use", "using", "is", "default", "bawaan", "utama", "browserku"])
+        && words.len() <= 8;
+    let (name, _) = browser().filter(|_| asked)?;
+    Some(if lang::indonesian() { format!("Browser Tuan adalah {name}.") } else { format!("Your browser is {name}, sir.") })
+}
+
 /// What the owner calls `target`: its name, what opens it, and whether to ask first.
 pub fn resolve(target: &str) -> Result<(String, String, bool), String> {
+    if let Some((name, file)) = browser().filter(|_| is_browser(target)) {
+        return Ok((name, file, false));
+    }
     let known = KNOWN.contains(&target.to_lowercase().as_str());
     if !known && !target.contains(['\\', '/', ':', '.', '~']) {
         if let Some((app, sure)) = apps::find(target) {
@@ -28,6 +67,11 @@ pub fn resolve(target: &str) -> Result<(String, String, bool), String> {
             return Ok((app.name, app.file, ask));
         }
         let on_path = || std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|dir| dir.join(format!("{target}.exe")).is_file());
+        if let Some(folder) = folders::named(target).filter(|_| !on_path()) {
+            let name = folder.file_name().unwrap_or_default().to_string_lossy();
+            // Nobody said it was a folder.
+            return Ok((format!("folder {name}"), folders::address(&folder), true));
+        }
         // Asking whether to open what is not there would only waste a "yes".
         if !target.is_empty() && !Path::new(target).exists() && !on_path() {
             return Err(if lang::indonesian() {
@@ -119,6 +163,16 @@ mod tests {
         for other in ["notepad", "report.pdf", r"C:\tools\format.com", "https://x.com", "setup.exe", r"..\run.com", ".com"] {
             assert_eq!(web_address(other), other);
         }
+    }
+
+    #[test]
+    fn the_browser_is_the_one_windows_uses() {
+        let (name, file) = browser().expect("every Windows has one");
+        assert!(!name.is_empty() && Path::new(&file).is_file(), "{name} {file}");
+        assert_eq!(resolve("browser saya"), Ok((name, file, false)));
+        assert!(is_browser("my browser") && is_browser("Browser") && !is_browser("browser history") && !is_browser("Chrome"));
+        assert!(browser_asked("Browser apa yang saya pakai?").is_some() && browser_asked("What is my default browser?").is_some());
+        assert!(browser_asked("Browser apa yang paling cepat?").is_none() && browser_asked("Buka browser saya").is_none());
     }
 
     #[test]

@@ -38,7 +38,7 @@ Ingatkan saya besok jam 7 pagi untuk rapat | remind
 Ada pengingat apa saja? | list_reminders
 Batalkan pengingat minum obat | cancel_reminder
 Bukakan Discord | open
-Buka folder Downloads | open list_files
+Buka folder Downloads | open_folder list_files
 Tolong tutup task manager saya. | close_app
 Cari resep rendang di Google | web_search open
 Buka situs Tokopedia | open
@@ -63,3 +63,9 @@ Ingat ya, saya tinggal di Bandung |
 Terjemahkan selamat pagi ke bahasa Jepang | 
 tampilkan kode untuk menyambungkan ponsel saya | pair_phone
 I want to link my phone to you | pair_phone
+Bukakan saya Microsoft Word. | open
+Tutup browser saya, Power. | close_app
+Ganti kebahasa Inggris. | language
+tutup setting. | close_settings
+Buka folder skripsi di drive D | open_folder
+Browser apa yang saya pakai? | browser

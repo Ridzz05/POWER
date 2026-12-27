@@ -92,8 +92,8 @@ impl Brain {
         }
         crate::memory::note_home(text);
         // Said as the tool puts it, without the model: at once, and with the right numbers.
-        if let Some(args) = tools::weather_wanted(text) {
-            let said = self.tool("weather", &args, true, host);
+        let known = tools::browser_asked(text).or_else(|| Some(self.tool("weather", &tools::weather_wanted(text)?, true, host)));
+        if let Some(said) = known {
             let said = said.strip_prefix("Failed: ").unwrap_or(&said).to_string();
             self.history.push(json!({"role": "user", "content": text}));
             self.history.push(json!({"role": "assistant", "content": said}));
@@ -138,7 +138,10 @@ impl Brain {
 
     /// A simple command done at once. None when it needs the model; Some(Err) when it failed.
     pub fn instant(&mut self, text: &str, host: &mut dyn Host) -> Option<Result<(), String>> {
-        let (name, args) = instant::parse(text)?;
+        // "Mas." after "which colour?" is a colour.
+        let asked = self.history.last().is_some_and(|m| m["content"].as_str().is_some_and(|said| said.contains(tools::which_colour())));
+        let colour = instant::parse(&format!("ganti warna {text}")).filter(|(name, args)| asked && *name == "appearance" && args["change"] != "");
+        let (name, args) = colour.or_else(|| instant::parse(text))?;
         let result = self.tool(name, &args, true, host);
         // The model still needs to know what happened, for "do that again".
         self.history.push(json!({"role": "user", "content": text}));
@@ -470,6 +473,8 @@ mod tests {
                 ("words", format!("{name} {args}"))
             } else if let Some(args) = tools::weather_wanted(said) {
                 ("words", format!("weather {args}"))
+            } else if tools::browser_asked(said).is_some() {
+                ("words", "browser".into())
             } else if let Some(name) = needed(said) {
                 ("words", name.to_string())
             } else {

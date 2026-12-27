@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 
-use crate::widget::tint_named;
+use crate::{tools, widget::tint_named};
 
 /// "change color to blue", "ganti warnanya ke biru dong", "perkecil orbnya": what the orb should become, or "" for a
 /// colour that was not understood. Every word has to be one of these, but for a colour heard slightly wrong.
@@ -155,6 +155,90 @@ fn pairing_wanted(text: &str) -> bool {
     words.len() <= 10 && !other && (has(&["qr", "barcode"]) && (show || join || phone) || join && phone || show && has(&["pairing"]))
 }
 
+/// "Ganti ke bahasa Inggris", "switch your settings to Indonesian": the language of what Power writes. Every word has to
+/// be one of these: "ubah teks ini ke bahasa Inggris" is a translation.
+fn language_wanted(text: &str) -> Option<&'static str> {
+    const VERBS: &[&str] = &[
+        "change", "switch", "set", "use", "ganti", "gantikan", "gantiin", "ubah", "ubahlah", "ubahin", "rubah", "berubah", "jadikan",
+        "jadiin", "pakai", "gunakan", "pindah",
+    ];
+    const LINKS: &[&str] = &[
+        "to", "the", "your", "in", "language", "setting", "settings", "ke", "jadi", "menjadi", "dengan", "bahasa", "bahasanya", "bahasamu",
+        "setelan", "setelannya", "pengaturan", "pengaturannya", "settingnya", "power", "kamu", "dirimu",
+    ];
+    let text = text.replace("kebahasa", "ke bahasa");
+    let mut words: Vec<&str> = text.split_whitespace().collect();
+    let has_verb = words.iter().any(|w| VERBS.contains(w));
+    words.retain(|w| !VERBS.contains(w) && !LINKS.contains(w));
+    match words[..] {
+        ["english" | "inggris"] if has_verb => Some("en"),
+        ["indonesian" | "indonesia"] if has_verb => Some("id"),
+        _ => None,
+    }
+}
+
+/// "Buka folder skripsi di drive D", "open my downloads folder", "buka drive C": where to look and for what.
+fn folder_wanted(text: &str) -> Option<Value> {
+    let verbs = ["buka ", "bukain ", "open ", "tampilkan ", "tunjukkan ", "show me ", "show ", "masuk ke ", "go to "];
+    let mut words: Vec<&str> = verbs.iter().find_map(|verb| text.strip_prefix(verb))?.split_whitespace().collect();
+    let is_folder = |w: &&str| matches!(*w, "folder" | "folders" | "foldernya" | "direktori" | "directory");
+    let is_place = |w: &str| matches!(w, "di" | "in" | "on" | "dari" | "from" | "ke");
+    let mut drive = String::new();
+    // As the letters are heard: "drive D", "drive de", "di D".
+    if let Some(mut at) = words.iter().position(|w| matches!(*w, "drive" | "disk" | "disc" | "partisi" | "hardisk" | "harddisk")) {
+        let letter = words.get(at + 1).map(|w| w.trim_end_matches(':'))?;
+        drive = match letter {
+            "ce" | "si" | "see" | "sea" => "c",
+            "de" | "di" | "dee" | "the" => "d",
+            one if one.len() == 1 && one.chars().all(|c| c.is_ascii_lowercase()) => one,
+            _ => return None,
+        }
+        .into();
+        words.drain(at..at + 2);
+        while at > 0 && (is_place(words[at - 1]) || matches!(words[at - 1], "local" | "lokal" | "the")) {
+            at -= 1;
+            words.remove(at);
+        }
+    } else if !words.iter().any(is_folder) {
+        return None;
+    } else if let [.., place, letter] = words[..] {
+        let letter = letter.trim_end_matches(':');
+        if is_place(place) && letter.len() == 1 && letter.chars().all(|c| c.is_ascii_lowercase()) {
+            drive = letter.into();
+            words.truncate(words.len() - 2);
+        }
+    }
+    // "Folder ini", "folder yang di layar": to be looked at, and that is the model's.
+    if words.iter().any(|w| matches!(*w, "ini" | "itu" | "tadi" | "layar" | "this" | "that" | "screen" | "baru" | "new")) {
+        return None;
+    }
+    words.retain(|w| !is_folder(w) && !matches!(*w, "yang" | "bernama" | "namanya" | "named" | "called" | "the" | "dalam" | "inside"));
+    // Where it is said to be, unless that is only this PC.
+    let mut inside = "";
+    let text = words.join(" ");
+    let mut name = text.trim();
+    if let Some((at, long)) = [" di ", " in ", " dari ", " from "].iter().filter_map(|place| Some((name.rfind(place)?, place.len()))).max() {
+        (name, inside) = (&name[..at], name[at + long..].trim());
+        if matches!(inside, "laptop" | "laptop saya" | "komputer" | "komputer saya" | "pc" | "pc saya" | "explorer" | "file explorer" | "my computer" | "my pc" | "my laptop") {
+            inside = "";
+        }
+    }
+    let name = name.trim_start_matches("my ").trim_end_matches(" saya").trim();
+    let name = if matches!(name, "saya" | "my" | "di" | "in") { "" } else { name };
+    (!name.is_empty() || !drive.is_empty()).then(|| json!({"name": name, "inside": inside, "drive": drive}))
+}
+
+/// "Buka Word", "open Steam": an app that is certainly installed, or the browser. The model at times makes a website or
+/// another app of it.
+fn app_wanted(text: &str) -> Option<(&'static str, Value)> {
+    let closed = ["tutup ", "close ", "exit ", "quit ", "keluar dari "].iter().find_map(|verb| text.strip_prefix(verb));
+    if closed.is_some_and(tools::is_browser) {
+        return Some(("close_app", json!({"app": "browser"})));
+    }
+    let name = ["buka ", "open ", "launch "].iter().find_map(|verb| text.strip_prefix(verb))?;
+    (tools::is_browser(name) || name.split(' ').count() <= 5 && tools::is_app(name)).then(|| ("open", json!({"target": name})))
+}
+
 pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     let original = request.trim().trim_end_matches(['.', '!', '?', ',']);
     let mut text = original.to_lowercase().replace(',', "");
@@ -202,6 +286,9 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     }
     if let Some(action) = volume_wanted(&text) {
         return media(action);
+    }
+    if let Some(to) = language_wanted(&text) {
+        return Some(("language", json!({"to": to})));
     }
     if pairing_wanted(&text) {
         return Some(("pair_phone", json!({})));
@@ -267,7 +354,13 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         {
             None
         }
+        "close settings" | "close your settings" | "close the settings" | "close power settings" | "close setting" | "tutup setting"
+        | "tutup settings" | "tutup settingnya" | "tutup setelan" | "tutup setelannya" | "tutup setelanmu" | "tutup pengaturan"
+        | "tutup pengaturannya" | "tutup pengaturanmu" | "tutup halaman pengaturan" | "tutup halaman setelan" => Some(("close_settings", json!({}))),
         _ => {
+            if let Some(folder) = folder_wanted(&text) {
+                return Some(("open_folder", folder));
+            }
             // The words after the command keep their original capitals.
             let rest = |prefix: &str| {
                 let found = text.strip_prefix(prefix)?;
@@ -319,7 +412,7 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
             if let Some(t) = rest("click on ").or_else(|| rest("click ")).or_else(|| rest("klik ")) {
                 return Some(("click", json!({"target": t})));
             }
-            rest("type ").or_else(|| rest("ketik ")).map(|t| ("type_text", json!({"text": t})))
+            rest("type ").or_else(|| rest("ketik ")).map(|t| ("type_text", json!({"text": t}))).or_else(|| app_wanted(&text))
         }
     }
 }
@@ -347,6 +440,44 @@ mod tests {
     fn simple_commands_skip_the_model() {
         assert_eq!(parse("No, just scroll down again.").unwrap().1["direction"], "down");
         assert_eq!(parse("Open your settings.").unwrap().0, "open_settings");
+        for (said, to) in [
+            ("berubah ke bahasa Inggris, Power.", "en"), ("Ganti kebahasa Inggris.", "en"), ("coba ganti setting ke bahasa Inggris", "en"),
+            ("Ganti bahasanya ke Indonesia", "id"), ("Switch to Indonesian please", "id"), ("Change your language to English", "en"),
+        ] {
+            assert_eq!(parse(said), Some(("language", json!({"to": to}))), "{said}");
+        }
+        for said in ["Ubah teks ini ke bahasa Inggris", "Apa bahasa Inggris dari kucing", "bahasa Inggris"] {
+            assert!(parse(said).is_none(), "{said}");
+        }
+        for (said, name, args) in [
+            ("tutup setting.", "close_settings", json!({})),
+            ("Tutup setting power.", "close_settings", json!({})),
+            ("Tutup browser saya, Power.", "close_app", json!({"app": "browser"})),
+            ("close my browser", "close_app", json!({"app": "browser"})),
+            ("Buka browser saya", "open", json!({"target": "browser saya"})),
+            ("Bukakan saya File Explorer", "open", json!({"target": "file explorer"})),
+        ] {
+            assert_eq!(parse(said).map(|p| p.0), Some(name), "{said}");
+            assert!(name == "open" || parse(said).unwrap().1 == args, "{said}");
+        }
+        for (said, name, inside, drive) in [
+            ("Buka folder project dude", "project dude", "", ""),
+            ("Tolong bukakan saya folder Skripsi Bab 2 di drive D dong", "skripsi bab 2", "", "d"),
+            ("buka folder music di D", "music", "", "d"),
+            ("Buka drive D:", "", "", "d"),
+            ("buka local disk C", "", "", "c"),
+            ("Buka folder src di folder project dude", "src", "project dude", ""),
+            ("buka folder laporan di dalam folder kerja di drive de", "laporan", "kerja", "d"),
+            ("buka folder download saya di laptop", "download", "", ""),
+            ("Open my projects folder", "projects", "", ""),
+            ("Open the src folder in project dude", "src", "project dude", ""),
+            ("buka folder yang bernama tugas akhir", "tugas akhir", "", ""),
+        ] {
+            assert_eq!(parse(said), Some(("open_folder", json!({"name": name, "inside": inside, "drive": drive}))), "{said}");
+        }
+        for said in ["Buka folder ini", "buatkan folder baru di D", "Buka folder skripsi dan hapus isinya", "Buka folder yang di layar", "buka folder"] {
+            assert!(parse(said).is_none(), "{said}");
+        }
         for said in ["Buka QR dong", "Buka penyambungan ke HP Power.", "Tolong hubungkan HP saya", "Tampilkan kode QR", "pair my phone", "Kalau scan QR ke HP-nya,"] {
             assert_eq!(parse(said).unwrap().0, "pair_phone", "{said}");
         }

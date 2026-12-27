@@ -2,6 +2,7 @@
 
 mod apps;
 mod command;
+mod folders;
 mod launch;
 mod specs;
 mod web;
@@ -19,7 +20,7 @@ use self::{
     launch::{expand, open, resolve, web_address},
 };
 pub use self::{
-    launch::encode,
+    launch::{browser, browser_asked, encode, is_browser},
     specs::specs,
     web::{city, search, weather_wanted},
 };
@@ -38,7 +39,23 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
                 open(&file).map(|_| format!("Opened {name}."))
             })
         }
-        "close_app" => screen::close_app(&arg("app")),
+        "open_folder" => folders::open(args, confirm),
+        "close_app" => {
+            let app = arg("app");
+            screen::close_app(&browser().filter(|_| is_browser(&app)).map_or(app, |(name, _)| name))
+        }
+        // Power's own page, or else the settings of Windows.
+        "close_settings" => {
+            if crate::panel::close() {
+                Ok("Closed my settings.".into())
+            } else {
+                screen::close_app("Settings")
+            }
+        }
+        "language" => {
+            crate::widget::apply(&serde_json::json!({"language": arg("to")}));
+            Ok("Changed the language of the labels.".into())
+        }
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
         "media" => media(&arg("action")),
         "play" => web::play(&arg("what")),
@@ -106,6 +123,11 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         _ => Err(format!("unknown tool {name}")),
     };
     result.unwrap_or_else(|e| format!("Failed: {e}"))
+}
+
+/// Whether `name` is certainly an installed app, so that it can be opened without asking the model.
+pub fn is_app(name: &str) -> bool {
+    apps::find(name).is_some_and(|(_, sure)| sure)
 }
 
 /// Asked when a new colour was wanted but not understood.

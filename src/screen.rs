@@ -295,7 +295,8 @@ fn is_app(name: &str, title: &str, program: &str) -> bool {
     let name = name.trim().to_lowercase();
     let file = program.rsplit('\\').next().unwrap_or_default().to_lowercase();
     let file = file.trim_end_matches(".exe");
-    let title = title.to_lowercase();
+    // Edge writes its name with an invisible space.
+    let title = title.to_lowercase().replace('\u{200b}', "");
     // The desktop and the taskbar are explorer.exe too; only its folder windows are an "app".
     if name.is_empty() || file.is_empty() || matches!(title.as_str(), "" | "program manager") || file == "power" {
         return false;
@@ -405,6 +406,7 @@ mod tests {
     #[test]
     fn an_app_is_known_by_its_program_or_title() {
         let chrome = r"C:\x\chrome.exe";
+        assert!(is_app("Microsoft Edge", "Cars - Microsoft\u{200b} Edge", r"C:\x\msedge.exe") && is_app("Brave", "Cars - Brave", r"C:\x\brave.exe"));
         assert!(is_app("Google Chrome", "Cars - YouTube - Google Chrome", chrome) && is_app("chrome", "New Tab", chrome));
         assert!(is_app("notepad", "Untitled - Notepad", r"C:\Windows\notepad.exe"));
         assert!(is_app("Calculator", "Calculator", r"C:\Windows\ApplicationFrameHost.exe"));

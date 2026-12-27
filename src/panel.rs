@@ -131,6 +131,16 @@ fn pairing() -> Value {
     }
 }
 
+/// The pages that are open now.
+static PAGES: Mutex<Vec<Arc<Mutex<TcpStream>>>> = Mutex::new(Vec::new());
+
+/// Close the settings page wherever it is open; false when it is not.
+pub fn close() -> bool {
+    let mut pages = PAGES.lock().unwrap();
+    pages.retain(|page| page.lock().unwrap().write_all(&frame(0x81, br#"{"close":true}"#)).is_ok());
+    !pages.is_empty()
+}
+
 /// Status, content type and body for a request.
 fn answer(request: &Request) -> (&'static str, &'static str, String) {
     // Another name pointing at this PC (DNS rebinding) is turned away.
@@ -208,6 +218,7 @@ fn talk(mut stream: TcpStream, token: &str) -> Option<()> {
     let _ = stream.set_nodelay(true);
     let page = Arc::new(Mutex::new(stream.try_clone().ok()?));
     let news = page.clone();
+    PAGES.lock().unwrap().push(page.clone());
     thread::spawn(move || {
         let mut seen = None;
         loop {
@@ -224,7 +235,13 @@ fn talk(mut stream: TcpStream, token: &str) -> Option<()> {
             }
         }
     });
-    while let Some(message) = receive(&mut stream) {
+    let _ = answer_page(&mut stream, &page);
+    PAGES.lock().unwrap().retain(|open| !Arc::ptr_eq(open, &page));
+    stream.shutdown(std::net::Shutdown::Both).ok()
+}
+
+fn answer_page(stream: &mut TcpStream, page: &Mutex<TcpStream>) -> Option<()> {
+    while let Some(message) = receive(stream) {
         let change: Value = serde_json::from_slice(&message).unwrap_or_default();
         if change.get("pair").is_some() {
             page.lock().unwrap().write_all(&frame(0x81, pairing().to_string().as_bytes())).ok()?;
@@ -235,7 +252,7 @@ fn talk(mut stream: TcpStream, token: &str) -> Option<()> {
             widget::preview();
         }
     }
-    stream.shutdown(std::net::Shutdown::Both).ok()
+    None
 }
 
 fn handle(mut stream: TcpStream, token: &str) {

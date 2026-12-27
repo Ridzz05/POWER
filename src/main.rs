@@ -33,6 +33,7 @@ fn run() -> Result<(), String> {
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetProcessDPIAware() };
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().map(String::as_str);
+    widget::restore(); // before anything changes one setting and saves them all
     match command {
         Some("stop") => return system::stop(),
         Some("settings") => return panel::open(false),

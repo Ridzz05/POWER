@@ -1,5 +1,7 @@
 //! Which installed app, or shortcut on the desktop, the owner means.
 
+use std::sync::Mutex;
+
 use windows::{
     core::{Result, GUID},
     Win32::{
@@ -62,7 +64,7 @@ fn installed() -> Vec<App> {
 fn words(name: &str) -> Vec<String> {
     let name = name.to_lowercase().replace(['\'', '\u{2019}'], "").replace("vs code", "visual studio code");
     let all: Vec<String> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(Into::into).collect();
-    let common = ["microsoft", "aplikasi", "app", "application", "game", "desktop", "the", "my", "saya", "di"];
+    let common = ["microsoft", "aplikasi", "app", "application", "game", "desktop", "the", "a", "my", "saya", "di"];
     let telling: Vec<String> = all.iter().filter(|w| !common.contains(&w.as_str())).cloned().collect();
     if telling.is_empty() {
         all
@@ -95,41 +97,49 @@ fn alike(a: &str, b: &str) -> f32 {
     1.0 - row[b.len()] as f32 / a.len().max(b.len()).max(1) as f32
 }
 
+/// How well `name` fits what was said: 0 is the very name, up to 3 the same words or their beginning, then ever less alike.
+pub fn rank(said: &str, name: &str) -> Option<usize> {
+    let (wanted, words) = (words(said), words(name));
+    let (whole, joined) = (wanted.concat(), words.concat());
+    if whole.is_empty() {
+        None
+    } else if name.eq_ignore_ascii_case(said.trim()) {
+        Some(0)
+    } else if joined == whole {
+        Some(1)
+    } else if whole.len() < 3 {
+        None
+    } else if joined.starts_with(&whole) {
+        Some(2)
+    } else if wanted.iter().all(|w| words.iter().any(|n| n.starts_with(w.as_str()))) {
+        Some(3)
+    } else {
+        let alike = alike(&whole, &joined);
+        (alike >= 0.65).then_some(1000 - (alike * 900.0) as usize)
+    }
+}
+
 /// The app meant by `said`, and whether that is certain: a name that only sounds alike is worth a question.
 fn pick(said: &str, apps: Vec<App>) -> Option<(App, bool)> {
-    let wanted = words(said);
-    let whole = wanted.concat();
     // "Buka Power" is not PowerPoint.
-    if whole.is_empty() || whole == "power" {
+    if words(said).concat() == "power" {
         return None;
     }
-    let rank = |app: &App| {
-        let name = words(&app.name);
-        let joined = name.concat();
-        if app.name.eq_ignore_ascii_case(said.trim()) {
-            Some(0)
-        } else if is_extra(&app.name) {
-            None
-        } else if joined == whole {
-            Some(1)
-        } else if whole.len() < 3 {
-            None
-        } else if joined.starts_with(&whole) {
-            Some(2)
-        } else if wanted.iter().all(|w| name.iter().any(|n| n.starts_with(w.as_str()))) {
-            Some(3)
-        } else {
-            let alike = alike(&whole, &joined);
-            (alike >= 0.65).then_some(1000 - (alike * 900.0) as usize)
-        }
-    };
+    let rank = |app: &App| rank(said, &app.name).filter(|rank| *rank == 0 || !is_extra(&app.name));
     let best = apps.into_iter().filter_map(|app| Some((rank(&app)?, app.name.len(), app))).min_by_key(|(rank, length, _)| (*rank, *length));
     // Up to 235: at most one letter in seven differs, as in "ibis paint x".
     best.map(|(rank, _, app)| (app, rank <= 235))
 }
 
 pub fn find(said: &str) -> Option<(App, bool)> {
-    pick(said, installed())
+    // Reading the list takes a third of a second, so it is only read again for what is not certainly on it.
+    static KNOWN: Mutex<Vec<App>> = Mutex::new(Vec::new());
+    let mut known = KNOWN.lock().unwrap();
+    if let Some(found) = pick(said, known.clone()).filter(|(_, sure)| *sure) {
+        return Some(found);
+    }
+    *known = installed();
+    pick(said, known.clone())
 }
 
 #[cfg(test)]
@@ -153,6 +163,7 @@ mod tests {
         for (said, name) in [
             ("Microsoft Word", "Word"),
             ("word", "Word"),
+            ("a word", "Word"),
             ("ibis Paint", "ibisPaint"),
             ("ibis-paint-x", "ibisPaint"),
             ("vs code", "Visual Studio Code"),

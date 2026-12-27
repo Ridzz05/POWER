@@ -164,7 +164,8 @@ withdraws it, and `pair` then makes a new one. Questions Power asks before risky
 To build the app: JDK 17 to 25 and the Android SDK, then `./gradlew assembleRelease` in `phone/`.
 
 ## Safety
-Installed apps and web pages open without confirmation. Power asks for a "yes" before it:
+Installed apps, folders and web pages open without confirmation. "Open the projects folder", "buka folder skripsi di drive D"
+or "buka folder src di folder project" finds a folder by name on every fixed drive; "browser" means the default browser. Power asks for a "yes" before it:
 - runs a command;
 - opens a terminal or a file that can run;
 - types in a terminal;

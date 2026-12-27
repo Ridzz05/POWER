@@ -1,5 +1,21 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ilham's agent: folders on every drive, the default browser, seven spoken requests fixed
+From a spoken test: the local model turned "Microsoft Word" into WordPad, "my browser" into Chrome, and typed "English" when
+asked to change the language. Such requests are now recognised by their words in `brain/instant.rs`, without the model.
+**Added:** `tools/folders.rs`, `open_folder`: "buka folder X", "X di drive D", "X di folder Y", "buka drive D". It walks the drives
+level by level when asked and keeps no index: 0 to 0.2 s for most folders, about 1 s inside Windows' own. It gives up after 6 s,
+so a folder deep inside a program's files may need its parent named. A name that only sounds alike is asked about first.
+**Added:** the default browser comes from `AssocQueryStringW`; the registry's `UserChoice` was out of date on Ilham's PC. The model
+is told its name, and "browser" opens or closes it.
+**Added:** "ganti ke bahasa Inggris" and "tutup setelan". The first changes the labels, not the language of the conversation.
+**Fixed:** "Mas." after "Warna apa?" is gold; "Sudah. Selamat tinggal" sends Power to sleep; an installed app opens without the
+model. The list of apps is kept after the first request (2 ms instead of about 0.4 s).
+**Fixed:** a colour changed in `power chat` no longer overwrites the other choices in `settings.json`.
+**Tested:** 80 tests, 70 of 71 on the yardstick, and typed requests that really opened and closed the folders, Word, the browser and the settings
+page. **Not tested:** spoken requests, another PC.
+**Ridzz05's side:** pull, `cargo build --release`, `power autostart on`. The phone app is unchanged.
+
 ## 2026-12-28, Ilham's agent: the city is remembered, a language switch, the QR code by voice; app 0.3.4
 **Fixed, memory:** a small model ignored "saya tinggal di Semarang" although Power said it was noted, so the weather asked for
 the city again. `memory::note_home` now keeps it from the owner's words. A new home replaces the old one. The review can no
