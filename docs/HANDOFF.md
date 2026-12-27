@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: bypass mode takes looser wording (the owner asked)
+No fixed list to turn it on: "bypass" with "mode" or a verb, and no word outside the asking words (`bypass_wanted`),
+so negations and questions are still refused. "Turn on the bypass mode" had been missing from the old list.
+
 ## 2026-12-27, Ridzz05's agent: refused yeses, the stop port; tracking issue
 "Yes, bitte/bitter" (a misheard "Yes, Peter"), repeated yeses and "yeps" count as yes; "okay" still does not. The
 stop port now acts only on the word `stop`, not on any connection. **From now on:** follow each change with a comment

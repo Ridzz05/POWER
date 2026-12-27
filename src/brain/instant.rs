@@ -75,8 +75,8 @@ fn volume_wanted(text: &str) -> Option<&'static str> {
     }
 }
 
-/// "Aktifkan mode bypass" and back. Turning it on takes one of these sentences and nothing more, so that talk about
-/// it ("jangan aktifkan mode bypass") changes nothing; turning it off is taken more freely.
+/// "Aktifkan mode bypass" and back. Every word of a request to turn it on must be one that asks for it, so that
+/// talk about it ("jangan aktifkan mode bypass", "apa itu mode bypass") changes nothing; turning it off is freer.
 pub fn bypass_wanted(request: &str) -> Option<bool> {
     let mut text = request.to_lowercase().replace(['.', '!', '?', ',', '-'], " ");
     for heard in ["by pass", "bye pass", "buy pass", "bay pass", "bay bus", "by bass", "baypass", "baipas", "vipass", "bipass", "bypas "] {
@@ -84,15 +84,23 @@ pub fn bypass_wanted(request: &str) -> Option<bool> {
     }
     let words: Vec<&str> = text
         .split_whitespace()
-        .filter(|w| !matches!(*w, "power" | "peter" | "please" | "tolong" | "coba" | "dong" | "ya" | "deh" | "sekarang" | "now"))
+        .filter(|w| {
+            !matches!(
+                *w,
+                "power" | "peter" | "bung" | "tuan" | "sir" | "hey" | "halo" | "oke" | "ok" | "okay" | "please" | "tolong"
+                    | "coba" | "mohon" | "dong" | "ya" | "deh" | "aja" | "saja" | "lah" | "sekarang" | "now" | "bisa"
+                    | "bisakah" | "kamu" | "can" | "could" | "you"
+            )
+        })
         .collect();
     let said = words.join(" ");
-    let on = [
-        "aktifkan mode bypass", "nyalakan mode bypass", "hidupkan mode bypass", "masuk mode bypass", "masuk ke mode bypass",
-        "ganti ke mode bypass", "pakai mode bypass", "mode bypass", "mode bypass aktif", "aktifkan bypass", "bypass mode",
-        "bypass mode on", "enable bypass mode", "enable the bypass mode", "activate bypass mode", "turn on bypass mode", "switch to bypass mode",
+    let asks = [
+        "aktifkan", "aktifin", "aktif", "nyalakan", "nyalain", "hidupkan", "masuk", "pakai", "pake", "ganti", "enable",
+        "activate", "switch", "turn", "on",
     ];
-    if on.contains(&said.as_str()) {
+    let only = |w: &&str| asks.contains(w) || matches!(*w, "bypass" | "mode" | "the" | "to" | "ke");
+    let named = words.contains(&"bypass") && (words.contains(&"mode") || words.iter().any(|w| asks.contains(w)));
+    if named && words.iter().all(only) {
         return Some(true);
     }
     let back = ["mode awal", "mode normal", "mode biasa", "mode sebelumnya", "normal mode", "previous mode"];
@@ -271,13 +279,15 @@ mod tests {
 
     #[test]
     fn bypass_is_switched_only_on_purpose() {
-        for on in ["Aktifkan mode bypass.", "Enable the Bay Bus Mode.", "Enable Vipass mode.", "Peter, tolong aktifkan mode by pass", "Enable bypass mode"] {
+        for on in ["Aktifkan mode bypass.", "Enable the Bay Bus Mode.", "Enable Vipass mode.", "Peter, tolong aktifkan mode by pass", "Enable bypass mode",
+            "Turn on the bypass mode, Peter.", "Peter, bisa nyalakan mode bypass sekarang?", "Can you turn on bypass mode?"] {
             assert_eq!(bypass_wanted(on), Some(true), "{on}");
         }
         for off in ["Matikan mode bypass", "Turn off bypass mode", "Balik lagi ke mode awal", "Kembali ke mode sebelumnya", "Normal mode"] {
             assert_eq!(bypass_wanted(off), Some(false), "{off}");
         }
-        for neither in ["Apa itu mode bypass?", "Jangan aktifkan mode bypass", "Cari cara bypass mode di YouTube", "Buka mode gelap"] {
+        for neither in ["Apa itu mode bypass?", "Jangan aktifkan mode bypass", "Cari cara bypass mode di YouTube", "Buka mode gelap",
+            "Don't turn on bypass mode", "Is bypass mode on?", "Bypass."] {
             assert_eq!(bypass_wanted(neither), None, "{neither}");
         }
     }
