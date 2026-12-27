@@ -14,6 +14,11 @@ PC: pairing, every state, colour change, lost link, landscape, large text, anima
 **Not tested:** a real phone (battery, frame rate, haptics), Android 10 to 16, the app against the real Power.
 **Ridzz05's side:** pull, `cargo build`, and build and sign the 0.3.0 APK with your key; the one built here has a debug key.
 
+## 2026-12-27, Ridzz05's agent: the language follows each sentence
+**Changed:** English and Indonesian are now told apart sentence by sentence (no 3x bias towards the language
+being spoken), and the name alone is answered in the language it was said in. Mandarin is unchanged.
+**Ilham's side:** pull and `cargo build`.
+
 ## 2026-12-27, Ridzz05's agent: Indonesian with Supertonic
 **Changed:** with `POWER_VOICE` set, Pocket TTS keeps speaking English and Supertonic only Indonesian.
 This machine now runs `POWER_LANGUAGE=id` (was `zh`). Without `POWER_VOICE`, nothing changes for you.

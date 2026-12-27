@@ -10,7 +10,7 @@ use super::wav;
 use crate::{lang, system};
 
 const PORT: u16 = 8178;
-/// How many times likelier the other language must be before the conversation changes to it.
+/// How many times likelier than English Mandarin must be.
 const STAY: f64 = 3.0;
 
 pub struct Whisper {
@@ -90,9 +90,9 @@ impl Whisper {
             let chinese = lang::chinese_enabled();
             let neighbours: &[&str] = if chinese { &["zh", "yue"] } else { &["id", "ms", "jw", "su"] };
             let (second, en) = (neighbours.iter().map(|l| chance(l)).sum::<f64>(), chance("en"));
-            // A name or a short, unclear sound can be either: it stays in the language being spoken.
-            // Indonesian is kept once spoken; Mandarin is a fallback that has to be clear every time.
-            other = if lang::other() && !chinese { second * STAY > en } else { second > en * STAY };
+            // Indonesian and English are told apart sentence by sentence, as the owner changes between them;
+            // Mandarin is a fallback that has to be clear every time.
+            other = if chinese { second > en * STAY } else { second > en };
             let (name, code) = match (other, chinese) {
                 (true, true) => ("chinese", "zh"),
                 (true, false) => ("indonesian", "id"),
