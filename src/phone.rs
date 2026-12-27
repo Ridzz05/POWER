@@ -293,7 +293,8 @@ fn exchange(stream: &mut Stream, out: &Receiver<Vec<u8>>, me: usize) -> String {
         if NEWEST.load(Ordering::SeqCst) != me {
             return "another phone connected".into();
         }
-        if last.elapsed() > QUIET {
+        // A muted phone only pings, which a phone in the background may do late; nothing is waiting on its microphone.
+        if last.elapsed() > if mic.is_some() { QUIET } else { QUIET * 3 } {
             return "it went quiet".into();
         }
     }

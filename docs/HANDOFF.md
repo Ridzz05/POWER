@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: muted phone was dropped, app 0.2.2
+**Fixed:** with the phone's microphone off the PC dropped it after 10 s of quiet (now 30 s when muted), and the
+app showed "Retrying: null". Why the pings went missing is not known; not reproduced.
+**Ilham's side:** pull and `cargo build`.
+
 ## 2026-12-27, Ridzz05's agent: false "closed", "turn off, bitte"
 **Fixed:** the model sometimes said an app was closed without calling a tool (`claims_close` now forces
 `close_app`). "Turn off, bitte/bit" (a misheard name) asked to shut the PC down; it now just sleeps.

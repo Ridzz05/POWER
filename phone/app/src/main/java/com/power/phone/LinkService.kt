@@ -116,7 +116,7 @@ class LinkService : Service() {
                 Screen.update { connected = true; status = "Connected" }
                 run(link)
             } catch (e: Exception) {
-                if (wanted) Screen.update { connected = false; state = 0; status = "Retrying: ${e.message}" }
+                if (wanted) Screen.update { connected = false; state = 0; status = "Retrying: ${e.message ?: "lost the PC"}" }
             }
             link?.close()
             link = null
