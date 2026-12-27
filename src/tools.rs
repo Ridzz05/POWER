@@ -2,6 +2,7 @@
 
 mod apps;
 mod command;
+mod device;
 mod folders;
 mod launch;
 mod specs;
@@ -66,6 +67,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             Ok("Changed the language of the labels.".into())
         }
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
+        "volume" => device::set_volume(args["percent"].as_u64().unwrap_or_default() as u32),
         "media" => media(&arg("action")),
         "play" => web::play(&arg("what")),
         "weather" => web::weather(&arg("place"), &arg("day")),

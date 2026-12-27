@@ -13,6 +13,7 @@ Kept up to date with every commit of this series.
 - The phone app is built, linted and tested there as well, with JDK 25.
 - The README shows whether the checks pass.
 - The first cached run failed to link: the cache dropped libraries of sherpa-onnx. It now keeps only downloaded crates.
+- "Volume 50", "atur suaranya ke 30 persen": `tools/device.rs`, through Core Audio, known by its words and not told to the model.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

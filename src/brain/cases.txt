@@ -74,3 +74,4 @@ Open the file budget 2026 | open_file
 Tutup tab browser Smile. | close_tab
 Tetap setting power. | close_settings
 Upsetting Power. | close_settings
+Atur volume ke 30 persen | volume

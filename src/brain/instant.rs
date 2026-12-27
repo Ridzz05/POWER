@@ -75,6 +75,32 @@ fn volume_wanted(text: &str) -> Option<&'static str> {
     }
 }
 
+/// "Volume 50", "atur suaranya ke 30 persen", "set the volume to half": the percentage. Every other word must be one that
+/// goes with it, and "up" or "down" needs a "to": "naikkan volume 10" is a step, not a level.
+fn level_wanted(text: &str, names: &[&str]) -> Option<u64> {
+    let text = text.replace('%', " ");
+    let mut words: Vec<&str> = text.split_whitespace().collect();
+    let count = words.len();
+    words.retain(|w| !names.contains(w));
+    let level = |w: &str| match w {
+        "setengah" | "separuh" | "half" => Some(50),
+        "maksimal" | "maksimum" | "penuh" | "max" | "maximum" | "full" => Some(100),
+        "minimal" | "minimum" | "nol" | "zero" => Some(0),
+        digits => digits.parse().ok().filter(|n| *n <= 100),
+    };
+    let to = ["ke", "jadi", "menjadi", "to", "at"];
+    let step =
+        ["naikkan", "naikin", "turunkan", "turunin", "tambah", "kurangi", "raise", "lower", "increase", "decrease", "turn", "up", "down"];
+    let about = [
+        "atur", "aturkan", "set", "setel", "ubah", "ganti", "buat", "bikin", "change", "make", "put", "the", "my", "persen", "percent",
+        "sampai", "di",
+    ];
+    let levels: Vec<u64> = words.iter().filter_map(|w| level(w)).collect();
+    let fits = words.iter().all(|w| level(w).is_some() || to.contains(w) || step.contains(w) || about.contains(w));
+    let steps = words.iter().any(|w| step.contains(w)) && !words.iter().any(|w| to.contains(w));
+    (words.len() < count && fits && !steps && levels.len() == 1).then(|| levels[0])
+}
+
 /// "Aktifkan mode bypass" and back. Every word of a request to turn it on must be one that asks for it, so that
 /// talk about it ("jangan aktifkan mode bypass", "apa itu mode bypass") changes nothing; turning it off is freer.
 pub fn bypass_wanted(request: &str) -> Option<bool> {
@@ -414,6 +440,9 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     if let Some(to) = look_wanted(&text) {
         return look(to);
     }
+    if let Some(percent) = level_wanted(&text, &["volume", "volumenya", "suara", "suaranya"]) {
+        return Some(("volume", json!({"percent": percent})));
+    }
     if let Some(action) = volume_wanted(&text) {
         return media(action);
     }
@@ -687,6 +716,18 @@ mod tests {
             [("Tutup tab browser Smile.", "smile"), ("tutup tab yang mamacita", "mamacita"), ("Close the YouTube tab", "youtube")]
         {
             assert_eq!(parse(said), Some(("close_tab", json!({"title": title}))), "{said}");
+        }
+        for (said, percent) in [
+            ("Volume 50%.", 50),
+            ("Atur volume ke 30 persen", 30),
+            ("Naikkan suaranya jadi 80", 80),
+            ("Set the volume to half", 50),
+            ("Volume maksimal", 100),
+        ] {
+            assert_eq!(parse(said), Some(("volume", json!({"percent": percent}))), "{said}");
+        }
+        for said in ["naikkan volume 10", "volume 500", "volume kubus 3 meter", "putar musik 50 volume"] {
+            assert!(parse(said).is_none_or(|p| p.0 != "volume"), "{said}");
         }
         for said in ["Upsetting Power.", "Tetap setting power.", "Tutup, setting Power."] {
             assert_eq!(parse(said).map(|p| p.0), Some("close_settings"), "{said}");

@@ -6,6 +6,7 @@ How to talk to Power and what it does with each kind of request. For installatio
 - [Talking to Power](#talking-to-power)
 - [Apps, folders and files](#apps-folders-and-files)
 - [Songs, weather and questions](#songs-weather-and-questions)
+- [Volume and screen](#volume-and-screen)
 - [Reminders and battery](#reminders-and-battery)
 - [Clicking, typing and closing](#clicking-typing-and-closing)
 - [The hologram and the settings page](#the-hologram-and-the-settings-page)
@@ -44,6 +45,10 @@ asked about.
   [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use).
 - "Who won the last Ballon d'Or?" or "berapa harga emas hari ini?" is looked up on the web. Without
   `POWER_SEARCH_KEY`, Power opens Google and reads the results off the screen, which takes longer.
+
+## Volume and screen
+"Volume 50", "atur suaranya ke 30 persen" or "set the volume to half" sets the volume to that level. "Volume up" and "kecilkan
+suaranya" change it by a step.
 
 ## Reminders and battery
 "Remind me at 7 pm to call the bank", "set a timer for ten minutes", "what reminders do I have?" and "cancel the
