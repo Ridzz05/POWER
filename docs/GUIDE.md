@@ -66,6 +66,8 @@ Power works these out itself, without the language model, so they are quick and 
   [Frankfurter](https://frankfurter.dev). Only the two currencies are sent.
 - News: "apa berita hari ini?" reads four headlines from [Antara](https://www.antaranews.com), "what's in the news?" from
   [BBC News](https://www.bbc.com/news).
+- A sleep timer: "matikan musik 30 menit lagi" or "stop the music in an hour" pauses whatever plays by then, as long as Power
+  runs; "batalkan timer musik" calls it off.
 - What you copied: "bacakan yang saya salin" or "read my clipboard" reads the text aloud, up to about 1000 characters. Like
   any answer it is kept in `power.log` and in the conversation, which goes to the provider of your language model with the next
   question. What a password manager marks as private is not read.

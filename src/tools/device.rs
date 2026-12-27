@@ -1,13 +1,17 @@
 //! The PC itself: how loud it is, and how bright its screen.
 
-use std::{ptr::null, time::Duration};
+use std::{
+    ptr::null,
+    sync::atomic::{AtomicU32, Ordering},
+    time::Duration,
+};
 
 use windows::Win32::{
     Media::Audio::{eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator},
     System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
 };
 
-use crate::lang;
+use crate::{lang, log};
 
 fn speaker() -> windows::core::Result<IAudioEndpointVolume> {
     unsafe {
@@ -59,6 +63,56 @@ pub fn lock() -> Result<String, String> {
     match unsafe { windows_sys::Win32::System::Shutdown::LockWorkStation() } {
         0 => Err(lang::pick("Windows did not lock the screen", "Windows tidak mengunci layarnya, Tuan.").into()),
         _ => Ok("Locked.".into()),
+    }
+}
+
+/// Which wish to stop the music counts: a newer one, or calling it off, makes the older ones void.
+static MUSIC: AtomicU32 = AtomicU32::new(0);
+
+/// "Matikan musik 30 menit lagi", "stop the music in an hour": in how many minutes. Zero calls it off.
+fn music_stop_wanted(request: &str) -> Option<f64> {
+    let text = request.to_lowercase();
+    // Only around a word: "1,5 jam" is one number.
+    let words: Vec<&str> = text.split_whitespace().map(|w| w.trim_matches(['.', ',', '?', '!'])).filter(|w| !w.is_empty()).collect();
+    let (minutes, rest) = super::answers::duration(&words)?;
+    let (mut verb, mut music, mut off) = (false, false, false);
+    for word in rest {
+        match word {
+            "matikan" | "hentikan" | "jeda" | "stop" | "pause" => verb = true,
+            "musik" | "musiknya" | "lagu" | "lagunya" | "video" | "videonya" | "music" | "song" => music = true,
+            "batalkan" | "cancel" => off = true,
+            "power" | "tolong" | "please" | "the" | "in" | "after" | "dalam" | "setelah" | "lagi" | "nanti" | "timer" | "ya" => {}
+            _ => return None,
+        }
+    }
+    match minutes {
+        None if off && music && text.contains("timer") => Some(0.0),
+        Some(minutes) if !off && verb && music => Some(minutes),
+        _ => None,
+    }
+}
+
+/// Pause whatever plays once the time is up.
+// shortcut: only as long as Power runs, keep it with the reminders when it has to outlive a restart.
+fn stop_music_later(minutes: f64) -> String {
+    let mine = MUSIC.fetch_add(1, Ordering::Relaxed) + 1;
+    if minutes == 0.0 {
+        return lang::pick("Very well, sir, the music plays on.", "Baik, Tuan, musiknya tidak jadi dihentikan.").into();
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs_f64(minutes * 60.0));
+        if MUSIC.load(Ordering::Relaxed) == mine {
+            match super::web::pause_all() {
+                Ok(()) => log!("  (the music was paused, as asked)"),
+                Err(e) => log!("  (the music was not paused: {e})"),
+            }
+        }
+    });
+    let after = super::answers::written(minutes, lang::indonesian());
+    match lang::indonesian() {
+        true => format!("Baik, Tuan. Musiknya saya hentikan {after} menit lagi."),
+        false if minutes == 1.0 => "Very good, sir. I will stop the music in 1 minute.".into(),
+        false => format!("Very good, sir. I will stop the music in {after} minutes."),
     }
 }
 
@@ -121,6 +175,9 @@ fn aloud(text: &str) -> String {
 
 /// A question about the PC that has one exact answer: its battery, its free space, or what is open. Whole requests only.
 pub fn asked(request: &str) -> Option<String> {
+    if let Some(minutes) = music_stop_wanted(request) {
+        return Some(stop_music_later(minutes));
+    }
     let text = request.to_lowercase().replace(['.', '?', '!', ','], " ").replace("what's", "what is");
     let idle = [
         "power", "tolong", "coba", "sekarang", "now", "please", "my", "the", "saya", "ini", "itu", "currently", "right", "sih", "ya",
@@ -252,6 +309,29 @@ mod tests {
         assert_eq!(aloud("satu\r\n  dua"), "satu dua");
         let cut = aloud(&"kata é ".repeat(300));
         assert!(cut.chars().count() < 1050 && (cut.contains("kata. ") || cut.contains("é. ")), "{cut}");
+    }
+
+    #[test]
+    fn the_music_stops_later_only_when_a_time_is_said() {
+        for (said, minutes) in [
+            ("Matikan musiknya 30 menit lagi", 30.0),
+            ("Stop the music in half an hour.", 30.0),
+            ("Hentikan lagu setelah 2 jam", 120.0),
+            ("Matikan musik satu setengah jam lagi", 90.0),
+            ("Matikan musik 1,5 jam lagi, Power.", 90.0),
+            ("Batalkan timer musik", 0.0),
+        ] {
+            assert_eq!(music_stop_wanted(said), Some(minutes), "{said}");
+        }
+        for said in [
+            "Matikan musiknya",
+            "Matikan musik jam 10",
+            "Matikan lampu 10 menit lagi",
+            "Ingatkan saya matikan musik 10 menit lagi",
+            "Batalkan pengingat",
+        ] {
+            assert_eq!(music_stop_wanted(said), None, "{said}");
+        }
     }
 
     #[test]
