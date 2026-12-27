@@ -1,5 +1,6 @@
 # Power
 
+[![Check](https://github.com/Ridzz05/POWER/actions/workflows/check.yml/badge.svg)](https://github.com/Ridzz05/POWER/actions/workflows/check.yml)
 [![Rust 1.95+](https://img.shields.io/badge/Rust-1.95+-B7410E?logo=rust&logoColor=white)](https://www.rust-lang.org)
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
 [![whisper.cpp b5907](https://img.shields.io/badge/whisper.cpp-b5907-4B5563)](https://github.com/ggml-org/whisper.cpp)
@@ -234,8 +235,8 @@ Power is not written to them.
 If that does not help, open an [issue](../../issues) with the steps and the lines from `power.log`. Remove personal details first.
 
 ## Development
-Before a commit, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`. The design is described in
-`docs/superpowers/specs`.
+Before a commit, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`. GitHub runs the same checks on every push
+and pull request, and builds the phone app. The design is described in `docs/superpowers/specs`.
 
 To see how well a model picks its tools, stop Power and run `cargo test the_model_picks -- --ignored --nocapture`. It asks the
 model in `.env` the requests of `src/brain/cases.txt` and carries nothing out. A new model should get at least nine in
