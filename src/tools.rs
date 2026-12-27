@@ -48,6 +48,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "lock" => device::lock(),
         "arrange" => screen::arrange(&arg("how")),
         "switch_to" => screen::switch_to(&browser().filter(|_| is_browser(&arg("app"))).map_or(arg("app"), |(name, _)| name)),
+        "close_tab" if !may_close_tab(confirm) => Err(refused()),
         "close_tab" => match screen::select_tab(&arg("title")) {
             Ok(true) => {
                 thread::sleep(std::time::Duration::from_millis(150)); // for the browser to show it
@@ -97,6 +98,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
                 screen::type_text(&text).map(|()| "Typed.".into())
             }
         }
+        "press_key" if arg("key") == "close_tab" && !may_close_tab(confirm) => Err(refused()),
         "press_key" => {
             let key = arg("key");
             // Enter in Claude's window or a terminal workspace runs what is there, too.
@@ -142,6 +144,15 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         _ => Err(format!("unknown tool {name}")),
     };
     result.unwrap_or_else(|e| format!("Failed: {e}"))
+}
+
+/// A tab of a terminal, or of a place where an agent works, is only closed after a yes.
+fn may_close_tab(confirm: &mut dyn FnMut(&str) -> bool) -> bool {
+    !(screen::terminal_in_front() || screen::agent_in_front())
+        || confirm(lang::pick(
+            "That can stop what is running there. Should I close the tab?",
+            "Itu bisa menghentikan yang sedang berjalan di sana. Boleh saya tutup tabnya?",
+        ))
 }
 
 /// What can be answered exactly without the model.

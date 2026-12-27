@@ -1,5 +1,13 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: five fixes from the review
+- A number stuck to a symbol, such as `1,25°`, no longer panics in `tools/answers.rs`.
+- "Catat halo di notepad" is no longer kept as a note when the words after di/ke/in name an installed app.
+- Closing a tab while a terminal, Claude or a terminal workspace is in front now asks first (`close_tab`, also through `press_key`). Browser tabs close as before.
+- The Indonesian words given to Whisper no longer hold a whole command (`scroll ke bawah`).
+- DPI awareness is per monitor (v2), so pictures and clicks use real pixels on monitors scaled differently. The floating widget is no longer stretched by Windows on such a second monitor.
+- Not tried on a real second monitor, a real terminal tab or by voice. To do on your side: rebuild.
+
 ## 2026-12-28, Ilham's agent: reliability, checks on GitHub and more, one commit each
 Kept up to date with every commit of this series.
 - At start, `power.log` past 1 MB is cut to its newest half (issue #2: "never trimmed").

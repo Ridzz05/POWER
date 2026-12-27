@@ -20,7 +20,7 @@ const SURE: f64 = 0.7;
 /// Names it would otherwise mishear. No whole command: noise can come out as the prompt, and must not switch anything.
 const WORDS: &str = "Peter, Power, bypass, GIMP, TERN.";
 /// The same, and the words of short Indonesian commands, which it otherwise takes for other languages.
-const KATA: &str = "Peter, Power, bypass, GIMP, TERN. Kata yang sering dipakai: buka, tutup, putar, ganti, cari, scroll ke bawah, \
+const KATA: &str = "Peter, Power, bypass, GIMP, TERN. Kata yang sering dipakai: buka, tutup, putar, ganti, cari, scroll, atas, bawah, \
                     perkecil, perbesar, matikan, setting, tab, file, folder, musik, warna, browser.";
 
 /// Whether it was the second language, by how likely each is and whether that is the one being spoken `now`.

@@ -30,7 +30,7 @@ fn number(word: &str, indonesian: bool) -> Option<f64> {
         return WORDS.iter().position(|w| w.0 == word || w.1 == word).map(|n| n as f64);
     }
     let (thousands, decimal) = if indonesian { ('.', ',') } else { (',', '.') };
-    let grouped = |sign: char| word.split(sign).skip(1).all(|part| part.len() >= 3 && part[..3].bytes().all(|b| b.is_ascii_digit()));
+    let grouped = |sign: char| word.split(sign).skip(1).all(|part| part.len() >= 3 && part.as_bytes()[..3].iter().all(u8::is_ascii_digit));
     // "2.5" in an Indonesian sentence can only be a decimal.
     let decimal = if word.contains(thousands) && !grouped(thousands) { thousands } else { decimal };
     word.chars()
@@ -446,6 +446,7 @@ mod tests {
             ("What's 12.5% of 1,200?", false, "150"),
             ("What is 2 plus 3 times 4", false, "14"),
             ("200 minus 10%", false, "180"),
+            ("1,25° plus 1", false, ""),
             ("10 - 4 - 3", false, "3"),
             ("5-8", false, ""),
         ] {

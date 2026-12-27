@@ -33,7 +33,10 @@ fn main() {
 
 fn run() -> Result<(), String> {
     // Screen coordinates must be real pixels for clicks to land.
-    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetProcessDPIAware() };
+    unsafe {
+        use windows_sys::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().map(String::as_str);
     widget::restore(); // before anything changes one setting and saves them all

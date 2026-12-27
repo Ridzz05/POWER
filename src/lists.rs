@@ -1,7 +1,7 @@
 //! Lists and notes in the owner's own words, kept in `lists.md` to read and correct: a heading for each list, a line for
 //! each thing. All of it is understood by its words, so that a small model cannot change what was dictated.
 
-use crate::{config, lang};
+use crate::{config, lang, tools};
 
 /// What was asked of which list.
 #[derive(Debug, PartialEq)]
@@ -70,8 +70,10 @@ pub fn wanted(request: &str) -> Option<Wish> {
         "catat bahwa ", "catat kalau ", "catat: ", "catat ", "buat catatan ", "take a note that ", "take a note", "make a note that ",
         "make a note ", "note that ",
     ])?;
+    // "Catat halo di Notepad" is to be typed there.
+    let into_app = [" di ", " ke ", " in "].iter().filter_map(|join| lower[from..].rsplit_once(join)).any(|(_, to)| tools::is_app(to));
     let thing = said[from..].trim_start_matches([':', ',', ' ']);
-    (thing.split(' ').count() > 1).then(|| Wish::Add(NOTES.into(), thing.into()))
+    (!into_app && thing.split(' ').count() > 1).then(|| Wish::Add(NOTES.into(), thing.into()))
 }
 
 /// The lines under a list's heading, and where a new one goes.
@@ -198,9 +200,10 @@ mod tests {
         ] {
             assert_eq!(wanted(said), wish, "{said}");
         }
-        for said in
-            ["Tambahkan volume", "Hapus file ini dari desktop", "Baca layar ini", "Apa isi folder skripsi?", "catat", "Put it on the table"]
-        {
+        for said in [
+            "Tambahkan volume", "Hapus file ini dari desktop", "Baca layar ini", "Catat halo di notepad", "Apa isi folder skripsi?",
+            "catat", "Put it on the table",
+        ] {
             assert_eq!(wanted(said), None, "{said}");
         }
     }
