@@ -152,7 +152,11 @@ pub fn answer(request: &str) -> Option<String> {
         Some(answers::Clock::Date) => Some(reminders::date()),
         None => None,
     };
-    clock.or_else(|| answers::sum(request)).or_else(|| answers::convert(request)).or_else(|| device::asked(request))
+    clock
+        .or_else(|| answers::sum(request))
+        .or_else(|| answers::convert(request))
+        .or_else(|| device::asked(request))
+        .or_else(|| web::news_wanted(request).then(|| web::news().unwrap_or_else(|why| why)))
 }
 
 /// Whether the weather can be told without asking for a city.

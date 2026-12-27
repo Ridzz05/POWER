@@ -25,6 +25,70 @@ pub fn rate(from: &str, to: &str) -> Result<f64, String> {
         })
 }
 
+/// "Berita hari ini", "what's in the news?". Whole requests: news about something is looked up instead.
+pub fn news_wanted(request: &str) -> bool {
+    let text = request.to_lowercase().replace(['.', ',', '!', '?'], "").replace("what's", "what is");
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .filter(|w| !matches!(*w, "power" | "tolong" | "coba" | "please" | "me" | "the" | "saya" | "apa" | "dong" | "ada" | "saja"))
+        .collect();
+    matches!(
+        words.join(" ").as_str(),
+        "berita"
+            | "berita hari ini"
+            | "berita terbaru"
+            | "berita terkini"
+            | "berita terbaru hari ini"
+            | "bacakan berita"
+            | "bacakan berita hari ini"
+            | "bacakan berita terbaru"
+            | "news"
+            | "news today"
+            | "what is news"
+            | "what is news today"
+            | "what is in news"
+            | "what is in news today"
+            | "read news"
+            | "tell news"
+            | "latest news"
+            | "headlines"
+            | "news headlines"
+            | "todays headlines"
+            | "today is headlines"
+    )
+}
+
+/// The first headlines of a news service in the language spoken, with its name: Antara or the BBC.
+pub fn news() -> Result<String, String> {
+    let (service, feed) = if lang::indonesian() {
+        ("Antara", "https://www.antaranews.com/rss/top-news")
+    } else {
+        ("the BBC", "https://feeds.bbci.co.uk/news/world/rss.xml")
+    };
+    let page = get(feed).and_then(|mut r| r.body_mut().read_to_string().map_err(|e| e.to_string())).unwrap_or_else(|e| {
+        log!("  (news: {e})");
+        String::new()
+    });
+    let titles = headlines(&page);
+    if titles.is_empty() {
+        return Err(lang::pick("I cannot reach the news right now, sir.", "Maaf, Tuan, beritanya sedang tidak bisa saya ambil.").into());
+    }
+    Ok(format!("{} {service}: {}.", lang::pick("From", "Dari"), titles.join(". ")))
+}
+
+/// The titles of the first four items; before those comes the name of the feed itself.
+fn headlines(feed: &str) -> Vec<String> {
+    let title = |item: &str| {
+        let text = item.split_once("<title>")?.1.split_once("</title>")?.0;
+        let text = text.trim().trim_start_matches("<![CDATA[").trim_end_matches("]]>");
+        let text = [("&amp;", "&"), ("&quot;", "\""), ("&#039;", "'"), ("&#39;", "'"), ("&apos;", "'")]
+            .iter()
+            .fold(text.to_string(), |text, (code, sign)| text.replace(code, sign));
+        Some(text.trim().trim_end_matches('.').to_string()).filter(|t| !t.is_empty())
+    };
+    feed.split("<item>").skip(1).filter_map(title).take(4).collect()
+}
+
 /// The first video on YouTube's results page: its address and its title.
 // shortcut: read off the page, so a new layout of it means the results are shown instead; the official API needs a key.
 fn first_video(page: &str) -> Option<(String, String)> {
@@ -259,6 +323,14 @@ fn digest(found: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn headlines_are_read_from_the_feed() {
+        let feed = "<channel><title>Antara</title><item> <title>Satu &amp; dua.</title></item><item><title><![CDATA[Three]]></title></item><item></item>";
+        assert_eq!(headlines(feed), ["Satu & dua", "Three"]);
+        assert!(news_wanted("Apa berita hari ini?") && news_wanted("What's in the news?"));
+        assert!(!news_wanted("Berita tentang gempa hari ini") && !news_wanted("Buka berita"));
+    }
 
     #[test]
     fn the_first_video_is_found_on_the_page() {
