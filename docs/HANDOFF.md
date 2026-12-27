@@ -1,5 +1,8 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: the code scanner is portrait, app 0.3.2
+**Changed:** the manifest holds the zxing `CaptureActivity` in portrait; it was landscape.
+
 ## 2026-12-27, Ridzz05's agent: review of your two commits, one bug fixed, 0.3.1 released
 **Fixed (from `ba8e2fa`):** typed text, searches and click targets lost their last words when they were also
 polite endings ("search for The Power" searched "The"). `rest()` in `instant.rs` reads to the end again.
