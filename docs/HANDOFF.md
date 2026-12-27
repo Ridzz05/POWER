@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: carry on after unmuting the phone
+- Switching the phone's microphone off and on again now opens a follow-up window of at least 30 s, so the talk carries on without the wake phrase (`phone::unmuted`, `session.rs`). Nothing happens on a plain connect, while asleep, or with `POWER_FOLLOW_UP=0`.
+- Not tried with a real phone. No change to the app.
+- Nothing to do on your side.
+
 ## 2026-12-28, Ridzz05's agent: "what can you do?"
 - "Apa saja yang bisa kau lakukan?" and "what can you do?" are answered with the full list, without the model (`src/brain/about.rs`). The list is written by hand: add a few words there with each new ability.
 - Nothing to do on your side.

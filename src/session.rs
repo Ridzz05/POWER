@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use crate::{
     brain::{Brain, Host},
     ears::{self, Ears, Turn, Whisper},
-    lang, log, reminders, tools,
+    lang, log, phone, reminders, tools,
     voice::Voice,
     widget::{self, State},
 };
@@ -16,6 +16,8 @@ fn follow_up() -> Duration {
     let seconds = std::env::var("POWER_FOLLOW_UP").ok().and_then(|v| v.trim().parse().ok());
     Duration::from_secs(seconds.unwrap_or(30))
 }
+/// Switching the phone's microphone back on is meant: at least this long to carry on without the name.
+const RESUME: Duration = Duration::from_secs(30);
 /// How long to wait for the rest of a sentence that stops at "and", "to", a comma, or sounds unfinished.
 const CONTINUATION: Duration = Duration::from_secs(2);
 /// "Hey Power" alone: the request often follows a breath later, so "Yes, sir?" must not talk over it.
@@ -199,6 +201,12 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
         }
         // With something held, wait only for speech that has already started.
         let audio = room.ears.next(Some(Instant::now() + if held.is_some() { Duration::ZERO } else { TICK }));
+        // `POWER_FOLLOW_UP=0` still asks for the name every time.
+        if phone::unmuted() && widget::is_awake() && !follow_up().is_zero() {
+            let window = follow_up().max(RESUME);
+            follow_until = Some(Instant::now() + window);
+            widget::listen_for(window);
+        }
         if audio.is_none() && held.is_none() {
             if room.ears.is_live() {
                 continue;

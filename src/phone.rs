@@ -55,6 +55,8 @@ static OUT: Mutex<Option<SyncSender<Vec<u8>>>> = Mutex::new(None);
 /// The phone's microphone, until the ears take it.
 static HEARING: Mutex<Option<Receiver<Vec<f32>>>> = Mutex::new(None);
 static SPEAKING_THERE: AtomicBool = AtomicBool::new(false);
+/// The phone's microphone was switched off and on again.
+static UNMUTED: AtomicBool = AtomicBool::new(false);
 /// The newest connection; older ones end.
 static NEWEST: AtomicUsize = AtomicUsize::new(0);
 static PENDING: AtomicUsize = AtomicUsize::new(0);
@@ -259,6 +261,7 @@ fn exchange(stream: &mut Stream, out: &Receiver<Vec<u8>>, me: usize) -> String {
     let mut input = Vec::new();
     let mut buffer = [0u8; 8192];
     let mut mic: Option<Sender<Vec<f32>>> = None;
+    let mut muted = false;
     let mut last = Instant::now();
     loop {
         match stream.read(&mut buffer) {
@@ -283,9 +286,13 @@ fn exchange(stream: &mut Stream, out: &Receiver<Vec<u8>>, me: usize) -> String {
                         let (send, receive) = channel();
                         mic = Some(send);
                         *HEARING.lock().unwrap() = Some(receive);
+                        // Not when it merely connects: only after it was off.
+                        if std::mem::take(&mut muted) {
+                            UNMUTED.store(true, Ordering::Relaxed);
+                        }
                     }
                     // Dropping the sender gives the ears the PC's microphone back.
-                    MIC => mic = None,
+                    MIC => (mic, muted) = (None, true),
                     SPEAKER => SPEAKING_THERE.store(body.first() == Some(&1), Ordering::Relaxed),
                     // Answered, so the phone knows this PC is still there.
                     PING => {
@@ -359,6 +366,11 @@ fn send(kind: u8, body: &[u8]) {
 /// The phone's microphone, once, when it has just been switched on.
 pub fn new_mic() -> Option<Receiver<Vec<f32>>> {
     HEARING.lock().unwrap().take()
+}
+
+/// Has the phone's microphone been switched back on since the last look?
+pub fn unmuted() -> bool {
+    UNMUTED.swap(false, Ordering::Relaxed)
 }
 
 /// Is Power's voice to be played on the phone?
@@ -467,6 +479,11 @@ mod tests {
         expect(&mut phone, SAID, b"Yes, sir?");
         phone.write_all(&frame(MIC, &[0])).unwrap();
         assert!(mic.recv_timeout(Duration::from_secs(5)).is_err_and(|e| e == std::sync::mpsc::RecvTimeoutError::Disconnected));
+        assert!(!unmuted(), "connecting is not unmuting");
+        phone.write_all(&frame(MIC, &[1])).unwrap();
+        while !unmuted() {
+            thread::sleep(Duration::from_millis(10));
+        }
         std::fs::remove_dir_all(folder).unwrap();
     }
 

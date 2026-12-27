@@ -164,7 +164,8 @@ The phone and the PC must reach each other: the same Wi-Fi, or a VPN such as [Ta
 on both when you are away. With Tailscale running, open the QR code again and rescan. Do not forward
 port 8176 on your router.
 
-While the phone's microphone is on, the PC's is not heard. The link is TLS to a certificate the pairing code
+While the phone's microphone is on, the PC's is not heard. Switching it off and on again gives you 30 seconds
+to carry on the conversation without calling Power by name. The link is TLS to a certificate the pairing code
 pins, with a 256-bit token. Anyone with the code can talk to your PC, so do not share it; `power phone off`
 withdraws it, and `pair` then makes a new one. Questions Power asks before risky actions are asked of the phone too.
 
