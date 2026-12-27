@@ -29,7 +29,7 @@ pub fn read() -> String {
 }
 
 /// Review one utterance in the background; a failure only means nothing was learned.
-pub fn learn(agent: ureq::Agent, url: String, auth: String, model: String, said: String) {
+pub fn learn(agent: ureq::Agent, url: String, auth: String, model: String, said: String, then: Option<Value>) {
     // Chinese has no spaces, so its characters are counted instead.
     if said.split_whitespace().count() < 4 && said.chars().filter(|c| crate::lang::is_han(*c)).count() < 6 {
         return; // "yes", "scroll down": nothing to learn
@@ -41,11 +41,11 @@ pub fn learn(agent: ureq::Agent, url: String, auth: String, model: String, said:
             {"role": "system", "content": REVIEW},
             {"role": "user", "content": format!("Memory ({} of {LIMIT} characters):\n{memory}\nThe owner said: {said}", memory.len())}
         ]});
-        let Ok(reply) =
-            agent.post(&url).header("Authorization", &auth).send_json(&body).and_then(|mut r| r.body_mut().read_json::<Value>())
-        else {
-            return;
-        };
+        let reply = agent.post(&url).header("Authorization", &auth).send_json(&body).and_then(|mut r| r.body_mut().read_json::<Value>());
+        if let Some(then) = then {
+            let _ = agent.post(&url).header("Authorization", &auth).send_json(&then);
+        }
+        let Ok(reply) = reply else { return };
         let answer = reply["choices"][0]["message"]["content"].as_str().unwrap_or_default();
         let Some(new) = apply(&memory, answer) else { return };
         let file = config::root().join("memory.md");

@@ -269,7 +269,12 @@ fn exchange(stream: &mut Stream, out: &Receiver<Vec<u8>>, me: usize) -> String {
                     // Dropping the sender gives the ears the PC's microphone back.
                     MIC => mic = None,
                     SPEAKER => SPEAKING_THERE.store(body.first() == Some(&1), Ordering::Relaxed),
-                    PING => {}
+                    // Answered, so the phone knows this PC is still there.
+                    PING => {
+                        if let Err(e) = stream.write_all(&frame(OK, &[])) {
+                            return e.to_string();
+                        }
+                    }
                     _ => return format!("unknown message {kind}"),
                 },
                 Ok(None) => break,
@@ -429,6 +434,8 @@ mod tests {
         while !speaker() {
             thread::sleep(Duration::from_millis(10));
         }
+        phone.write_all(&frame(PING, &[])).unwrap();
+        assert_eq!(read(&mut phone).unwrap().0, OK);
         said("Yes, sir?");
         assert_eq!(read(&mut phone).unwrap(), (SAID, b"Yes, sir?".to_vec()));
         phone.write_all(&frame(MIC, &[0])).unwrap();

@@ -3,23 +3,32 @@ package com.power.phone
 import android.Manifest
 import android.animation.ValueAnimator
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.Editable
+import android.text.InputType
 import android.text.SpannableString
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.animation.LinearInterpolator
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import com.google.zxing.integration.android.IntentIntegrator
 import kotlin.math.min
@@ -38,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var mic: RingButton
     private lateinit var link: RingButton
     private lateinit var speaker: RingButton
+    private var panel: Panel? = null
     /** The buttons as they are painted now. */
     private var painted = 0
     /** What is being written out under the hologram. */
@@ -60,7 +70,7 @@ class MainActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         addView(button, dp(size), dp(size))
-        addView(text(13f, dim).apply {
+        addView(text(13f, dim, 2).apply {
             text = button.contentDescription
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setPadding(0, dp(8), 0, 0)
@@ -100,10 +110,11 @@ class MainActivity : Activity() {
             addView(text(19f, pale).apply { text = "POWER"; letterSpacing = 0.12f })
             addView(status, LinearLayout.LayoutParams(0, fit, 1f).apply { marginStart = dp(16) })
         }
+        val across = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val captions = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            minimumHeight = dp(150)
+            gravity = if (across) Gravity.CENTER else Gravity.CENTER_HORIZONTAL
+            if (!across) minimumHeight = dp(150)
             setPadding(dp(28), 0, dp(28), dp(8))
             addView(word, wide, fit)
             addView(heard, LinearLayout.LayoutParams(wide, fit).apply { topMargin = dp(12) })
@@ -118,12 +129,16 @@ class MainActivity : Activity() {
         }
         // The room left for the hologram, which is drawn behind everything.
         val slot = View(this)
-        val across = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val words = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             if (!across) addView(slot, LinearLayout.LayoutParams(wide, 0, 1f))
-            addView(captions, wide, fit)
+            if (across) {
+                // Lying down with large text there is not room for everything: the words scroll, the buttons stay.
+                addView(ScrollView(context).apply { isFillViewport = true; addView(captions) }, LinearLayout.LayoutParams(wide, 0, 1f))
+            } else {
+                addView(captions, wide, fit)
+            }
             addView(buttons, wide, fit)
             addView(pairing, LinearLayout.LayoutParams(wide, fit).apply { setMargins(0, dp(4), 0, dp(8)) })
         }
@@ -190,6 +205,11 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        panel?.dismiss()
+        super.onDestroy()
+    }
+
     private fun toggle(name: String, on: Boolean) {
         Prefs.set(this, name, on)
         if (Screen.running) LinkService.send(this, LinkService.SWITCH)
@@ -215,6 +235,11 @@ class MainActivity : Activity() {
         pairing.setTextColor(if (paired) dim else tint)
         pairing.visibility = if (Screen.connected) View.INVISIBLE else View.VISIBLE
         word.text = if (Screen.connected) states.getOrElse(Screen.state) { "READY" } else ""
+        // Lying down, an empty line would take the room of a full one.
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            word.visibility = if (word.text.isEmpty()) View.GONE else View.VISIBLE
+            heard.visibility = if (Screen.heard.isEmpty()) View.GONE else View.VISIBLE
+        }
         if (heard.text.toString() != Screen.heard) {
             heard.text = Screen.heard
             heard.alpha = 0f
@@ -257,28 +282,115 @@ class MainActivity : Activity() {
         }
     }
 
+    /** What a dialog holds: its title, then the rest under each other. */
+    private fun page(title: String, vararg rest: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(24), dp(24), dp(24), dp(20))
+        addView(text(19f, pale, 2).apply {
+            text = title
+            gravity = Gravity.START
+            isAccessibilityHeading = true
+        })
+        for (view in rest) {
+            addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    /** A button in words, outlined as on the settings page when it is the one to press. */
+    private fun worded(name: String, main: Boolean, action: () -> Unit) = Button(this, null, 0).apply {
+        text = name
+        textSize = 16f
+        typeface = resources.getFont(R.font.barlow)
+        gravity = Gravity.CENTER
+        setTextColor(if (main) pale else dim)
+        minHeight = dp(48)
+        setPadding(dp(20), 0, dp(20), 0)
+        val outline = GradientDrawable().apply { if (main) setStroke(dp(1), Screen.tint) }
+        background = RippleDrawable(ColorStateList.valueOf(Screen.tint and 0xffffff or 0x40000000), outline, ColorDrawable(Color.WHITE))
+        setOnClickListener { action() }
+    }
+
+    private fun open(content: View) = Panel(this, content).also {
+        panel?.dismiss()
+        panel = it
+        it.show()
+    }
+
     private fun choose() {
-        AlertDialog.Builder(this)
-            .setTitle("Pair this phone")
-            .setItems(arrayOf("Scan the code", "Paste the code")) { _, choice ->
-                if (choice == 0) {
-                    IntentIntegrator(this).setOrientationLocked(false).setBeepEnabled(false)
-                        .setPrompt("Scan the code from: power phone pair").initiateScan()
-                } else {
-                    paste()
-                }
+        val ways = LinearLayout(this).apply {
+            setPadding(0, dp(24), 0, dp(4))
+            for ((icon, name, action) in listOf(
+                Triple(R.drawable.ic_scan, "Scan the code", ::scan),
+                Triple(R.drawable.ic_paste, "Paste the code", ::paste),
+            )) {
+                val button = RingButton(context, icon, name, dp(22)) { panel?.dismiss(); action() }
+                button.paint(Screen.tint, false)
+                addView(named(button, 72), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }
-            .show()
+        }
+        val how = text(15f, dim, 3).apply {
+            text = "On your PC, run: power phone pair"
+            gravity = Gravity.START
+            setPadding(0, dp(6), 0, 0)
+        }
+        open(page("Pair this phone", how, ways))
+    }
+
+    private fun scan() {
+        IntentIntegrator(this).setOrientationLocked(false).setBeepEnabled(false)
+            .setPrompt("Scan the code from: power phone pair").initiateScan()
     }
 
     private fun paste() {
-        val field = EditText(this).apply { hint = "power://pair?…" }
-        AlertDialog.Builder(this)
-            .setTitle("Pairing code")
-            .setView(FrameLayout(this).apply { setPadding(dp(20), 0, dp(20), 0); addView(field) })
-            .setPositiveButton("Pair") { _, _ -> pair(field.text.toString()) }
-            .setNegativeButton("Cancel", null)
-            .show()
+        val wrong = text(14f, Screen.tint, 3).apply {
+            gravity = Gravity.START
+            minHeight = dp(28)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val field = EditText(this).apply {
+            hint = "power://pair?…"
+            contentDescription = "Pairing code"
+            textSize = 16f
+            typeface = resources.getFont(R.font.barlow)
+            setTextColor(pale)
+            setHintTextColor(dim)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            // One long word, shown whole: a piece missing at the end is the usual mistake.
+            setHorizontallyScrolling(false)
+            maxLines = 5
+            backgroundTintList = ColorStateList.valueOf(Screen.tint)
+            highlightColor = Screen.tint and 0xffffff or 0x50000000
+            for (mark in listOf(textCursorDrawable, textSelectHandle, textSelectHandleLeft, textSelectHandleRight)) mark?.setTint(Screen.tint)
+        }
+        val done = {
+            if (Pairing.parse(field.text.toString()) == null) {
+                wrong.text = "That is not a Power pairing code."
+            } else {
+                panel?.dismiss()
+                pair(field.text.toString())
+            }
+        }
+        val buttons = LinearLayout(this).apply {
+            gravity = Gravity.END
+            setPadding(0, dp(8), 0, 0)
+            addView(worded("Cancel", false) { panel?.dismiss() })
+            addView(worded("Pair", true) { done() })
+        }
+        field.setOnEditorActionListener { _, _, _ -> done(); true }
+        val content = page("Pairing code", field, wrong, buttons)
+        // Android's line under a field starts 4 dp in; the title does not.
+        (field.layoutParams as LinearLayout.LayoutParams).setMargins(-dp(4), dp(10), -dp(4), 0)
+        val panel = open(content)
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(text: Editable) {
+                wrong.text = ""
+                panel.whole = Pairing.parse(text.toString()) != null
+            }
+        })
+        field.requestFocus()
     }
 
     private fun pair(code: String) {

@@ -95,13 +95,15 @@ impl Client {
     }
 
     /// Let the model look for lasting facts in what the owner said, in the background.
-    pub fn learn(&self, said: &str) {
+    /// `then` is sent once that is done.
+    pub fn learn(&self, said: &str, then: Option<Value>) {
         memory::learn(
             self.agent.clone(),
             format!("{}/chat/completions", self.config.api_base),
             format!("Bearer {}", self.config.api_key),
             self.config.model.clone(),
             said.to_string(),
+            then,
         );
     }
 
@@ -143,11 +145,37 @@ impl Client {
                 sent = 2;
             }
         };
-        match &reply["choices"][0]["message"] {
+        let choice = &reply["choices"][0];
+        let mut message = choice["message"].clone();
+        if choice["finish_reason"] == "length" && body["tools"].is_array() {
+            // A long letter to type is cut in the middle, and useless; an answer that goes on and on is not.
+            if message["tool_calls"].as_array().is_some_and(|calls| !calls.is_empty()) && body["max_tokens"].as_u64() < Some(LONGEST) {
+                let mut body = body;
+                body["max_tokens"] = json!(LONGEST);
+                return self.post(body);
+            }
+            log!("  (the model did not stop writing)");
+            message["content"] = json!(opening(message["content"].as_str().unwrap_or_default()));
+        }
+        match message {
             Value::Null => Err("the model sent no answer".into()),
-            message => Ok(message.clone()),
+            message => Ok(message),
         }
     }
+}
+
+/// For a tool call that did not fit, in tokens.
+const LONGEST: u64 = 4000;
+
+/// The first sentences of an answer that went on and on: it mostly repeats itself after those.
+fn opening(text: &str) -> String {
+    const ENOUGH: usize = 300;
+    if text.chars().count() <= ENOUGH {
+        return text.into();
+    }
+    let start: String = text.chars().take(ENOUGH).collect();
+    let end = start.rfind(['.', '!', '?', '。']).or_else(|| start.rfind(',')).or_else(|| start.rfind(' ')).unwrap_or(start.len());
+    format!("{}.", start[..end].trim_end())
 }
 
 impl Drop for Client {
@@ -160,4 +188,17 @@ impl Drop for Client {
 fn serve(line: &str) -> Result<Child, String> {
     let (exe, args) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
     system::start_server(Command::new(exe).raw_arg(args))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opening;
+
+    #[test]
+    fn an_endless_answer_is_cut_at_a_sentence() {
+        let endless = format!("A snake fell. {}", "Then it fell again, ".repeat(40));
+        assert_eq!(opening(&endless), "A snake fell.");
+        assert!(opening(&"lalu dia jatuh, ".repeat(40)).ends_with("jatuh."));
+        assert_eq!(opening("Short"), "Short");
+    }
 }

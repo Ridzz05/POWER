@@ -1,5 +1,30 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ilham's agent: songs, weather, web answers, repeating reminders; app 0.3.3
+**Added** (yardstick: Ilham's local Qwen3.5-4B Q4 on an RTX 3050 6 GB):
+- `play`: "putar lagu X" pauses what plays and opens YouTube's first video. It reads YouTube's results page, without an
+  API key; if the page changes, the results are opened instead. `weather`: Open-Meteo, no key.
+- `look_up`: answers from the web. Tavily with the optional `POWER_SEARCH_KEY`, else Google read off the screen. After
+  it, other tools are refused in that request unless the owner asked for more, as web text is not to be obeyed.
+- Plain questions about weather and news are recognised by their words (`weather_wanted`, `is_news`): the local model
+  made the weather up in 4 of 6 cases. News is only pre-checked for a local model.
+- Reminders repeat daily, on workdays or weekly (`repeat` in `reminders.json`), by the owner's words, not the model's.
+- `cargo test the_model_picks -- --ignored --nocapture` measures any model on `src/brain/cases.txt`: 61 of 63 here.
+**Faster:** replies are capped at 400 tokens (one ran on without end; a cut tool call is retried with 4000). For a local
+model the conversation is read again after the memory review: 316 ms instead of 844 ms before each answer, on average.
+**Measured and not done:** fewer tools per request (21 tools do not hurt, and changing them costs the cache about 1 s); the
+time moved out of the system prompt (0.04 to 0.2 s faster, but 27 to 29 of 30 right instead of 30).
+**Echo:** Windows already cancels it on the stream Power opens (read from the driver on Ilham's Acer), so no code.
+**Phone 0.3.3:** `VOICE_RECOGNITION`, no `NoiseSuppressor`, echo canceller kept, as you proposed. The PC answers pings
+and the phone gives up after 15 s without an answer; older and newer versions still work together. Both pairing dialogs are
+drawn in the broken ring (`Panel.kt`). In landscape with large text "Pair this phone" was cut off; fixed.
+**Build, changed at Ilham's request:** Gradle 9.1.0 (was 8.14.3), so that Java 25 works. JDK 17 to 25; the Android plugin,
+Kotlin and the SDK levels (29, 36, 36) are unchanged.
+**Tested:** 73 tests, clippy, a song, the forecast and a web answer live; the app in the emulator (Android 17, portrait,
+landscape, 200% text, three-button bar) against a stand-in PC. **Not tested:** Tavily (no key), spoken commands, "stop" over loud
+speakers, a hosted model, a real phone: above all whether `VOICE_RECOGNITION` hears better from afar and how much echo stays.
+**Ridzz05's side:** pull, `cargo build --release`, build and sign the 0.3.3 APK with your key. No new setting is required.
+
 ## 2026-12-27, Ridzz05's agent: handover to Ilham (tracking: issue #2)
 **Where it stands:** everything is pushed; 67 tests pass. Comment each change on issue #2 and tick its list.
 **Next, the owner's priority:** hearing from a distance and over noise, and full use of the hardware.

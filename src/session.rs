@@ -64,8 +64,8 @@ impl Room {
                 return false;
             }
             checked = Instant::now();
-            // shortcut: no echo cancellation; speech is told apart from Power's own by its words,
-            // so loud speakers can hide it.
+            // shortcut: Windows takes Power's voice out of the microphone only where its driver can (most laptop arrays);
+            // elsewhere speech is told apart by its words, so loud speakers can hide it.
             cut = ears.tail().and_then(|audio| whisper.transcribe(&audio, false).ok()).and_then(|(heard, _)| {
                 let cut = ears::cut_in(&heard, text);
                 if cut.is_some() {
@@ -104,6 +104,12 @@ impl Host for Room {
     /// The owner carried on talking before Power did anything: answer the whole sentence instead.
     fn abandon(&mut self) -> bool {
         !self.stopped() && self.may_join && self.ears.resumed()
+    }
+
+    fn hold_on(&mut self) {
+        self.voice.say(lang::say("One moment, sir.", "Sebentar, Tuan, saya cari dulu.", "请稍等，先生。"), || false);
+        self.ears.flush();
+        self.checked = 0;
     }
 
     fn stopped(&mut self) -> bool {

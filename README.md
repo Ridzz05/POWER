@@ -44,6 +44,8 @@ Supertonic speaks only Indonesian):
 | `POWER_FOLLOW_UP` | Optional: seconds after a reply in which no wake phrase is needed; default 30, `0` to always need it |
 | `POWER_VOICE` | Optional: another Pocket TTS voice, such as `george`, `paul` or `charles`; else `alba` |
 | `POWER_MIC` | Optional: part of a microphone's name, such as `AudioRelay`; else the Windows default |
+| `POWER_CITY` | Optional: your city for the weather; else the one you told Power you live in |
+| `POWER_SEARCH_KEY` | Optional: a [Tavily](https://tavily.com) key, for answers from the web without opening the browser |
 
 ### Running the model locally
 Set `POWER_SERVER` to a `llama-server` command, as shown in `.env.example`, and point `POWER_API_BASE` at its
@@ -90,11 +92,23 @@ With `POWER_LANGUAGE=zh`, Power also understands Mandarin ("嘿 Power，打开�
 used. Its Mandarin voice is Melo: unpack `vits-melo-tts-zh_en` (sherpa-onnx release `tts-models`) to
 `%LOCALAPPDATA%\power-voice`. Say "停" to interrupt and "再见" to send it to sleep.
 
+### Songs, weather and questions
+- "Play the song Bohemian Rhapsody" or "putar lagu Kangen" pauses what is playing and starts the first video YouTube
+  finds. If YouTube's page cannot be read, its results are opened instead.
+- "Will it rain in Surabaya tomorrow?" or "cuaca hari ini gimana?" is answered with the forecast, up to seven days
+  ahead. For your own city, say once where you live, or set `POWER_CITY`. Weather data by
+  [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use).
+- "Who won the last Ballon d'Or?" or "berapa harga emas hari ini?" is looked up on the web. Without
+  `POWER_SEARCH_KEY`, Power opens Google and reads the results off the screen, which takes longer.
+
 ### Reminders and battery
 "Remind me at 7 pm to call the bank", "set a timer for ten minutes", "what reminders do I have?" and "cancel the
 timer" all work, as do their Indonesian equivalents ("ingatkan saya besok jam 7 pagi untuk rapat"). Power
 announces a reminder when it is due, even while asleep. If it was not running at the time, it does so at the next
-start and says when the reminder was for. Reminders do not repeat.
+start and says when the reminder was for.
+
+Reminders repeat every day, every workday or every week: "remind me every Monday at 9 about the meeting", "ingatkan
+saya minum obat setiap hari jam 7 pagi". Other rhythms, such as every 30 minutes, are refused.
 
 On battery power, it warns you at 20% and again at 10%.
 
@@ -144,7 +158,7 @@ While the phone's microphone is on, the PC's is not heard. The link is TLS to a 
 pins, with a 256-bit token. Anyone with the code can talk to your PC, so do not share it; `power phone off`
 withdraws it, and `pair` then makes a new one. Questions Power asks before risky actions are asked of the phone too.
 
-To build the app: JDK 17 or later and the Android SDK, then `./gradlew assembleRelease` in `phone/`.
+To build the app: JDK 17 to 25 and the Android SDK, then `./gradlew assembleRelease` in `phone/`.
 
 ## Safety
 Installed apps and web pages open without confirmation. Power asks for a "yes" before it:
@@ -157,6 +171,7 @@ Installed apps and web pages open without confirmation. Power asks for a "yes" b
 
 ## Privacy
 Screenshots and the memory go to the language model you configure. With a hosted provider, they leave your PC.
+The names of songs go to YouTube, the city to Open-Meteo, and questions for the web to Google, or to Tavily with a key.
 
 | File | Contents |
 |------|----------|
@@ -187,9 +202,13 @@ A module with parts of its own keeps them in a folder of the same name, for exam
 
 Before a commit, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`.
 
+To see how well a model picks its tools, stop Power and run
+`cargo test the_model_picks -- --ignored --nocapture`. It asks the model in `.env` the requests of
+`src/brain/cases.txt` and carries nothing out. A new model should get at least nine in ten right.
+
 ### Backlog
 - Phone app and phone-to-PC link; waking a sleeping PC.
-- Echo cancellation, so interrupting works with loud speakers.
+- Echo cancellation where Windows has none. Most laptop microphones already have it from their driver.
 - Test transcription with recordings of the owner's own voice.
 
 ## The team

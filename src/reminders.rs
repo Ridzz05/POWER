@@ -127,6 +127,28 @@ fn when(args: &Value, now: i64) -> Result<i64, String> {
     }
 }
 
+/// How many days from now `day` is, as the forecast counts: 0 to 7.
+pub fn days_ahead(day: &str) -> Result<usize, String> {
+    let day = day.trim().to_lowercase();
+    if matches!(day.as_str(), "" | "now" | "today" | "sekarang" | "hari ini") {
+        return Ok(0);
+    }
+    let now = now();
+    let ahead = when(&json!({"time": "23:59", "day": day}), now)? / DAY - now / DAY;
+    usize::try_from(ahead).ok().filter(|d| *d <= 7).ok_or("the forecast reaches seven days ahead".into())
+}
+
+/// That day's name at the start of a sentence: "Besok", "Friday".
+pub fn day_name(ahead: usize) -> String {
+    let weekday = WEEKDAYS[(clock(now()).wDayOfWeek as usize + ahead) % 7];
+    match ahead {
+        1 => lang::pick("Tomorrow", "Besok").into(),
+        2 if lang::indonesian() => "Lusa".into(),
+        _ if lang::indonesian() => format!("Hari {}", weekday.1),
+        _ => format!("{}{}", weekday.0[..1].to_uppercase(), &weekday.0[1..]),
+    }
+}
+
 /// "in 10 minutes", "at 19:00", "tomorrow at 07:00", as it is said.
 fn moment(at: i64, now: i64) -> String {
     let t = clock(at);
@@ -176,23 +198,71 @@ pub fn correct_day(args: &mut Value, request: &str, before: &str) {
     }
 }
 
+/// "Setiap hari", "every Monday": how often, by the owner's own words, as a small model leaves it out or makes it a date.
+/// Err for a rhythm that is not kept.
+pub fn correct_repeat(args: &mut Value, request: &str) -> Result<(), String> {
+    let request = request.to_lowercase();
+    let words: Vec<&str> = request.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let next = words.iter().position(|w| matches!(*w, "setiap" | "tiap" | "every" | "each")).map(|at| &words[at + 1..]);
+    let (repeat, day) = match next {
+        _ if words.contains(&"daily") => ("day", ""),
+        None => return Ok(()),
+        Some(["hari", "kerja", ..] | ["weekday" | "workday", ..]) => ("workday", ""),
+        Some(["hari", name, ..] | [name, ..]) if weekday(name).is_some() => ("week", *name),
+        Some(["hari" | "day" | "pagi" | "siang" | "sore" | "malam" | "morning" | "afternoon" | "evening" | "night", ..]) => ("day", ""),
+        _ => return Err("reminders can only repeat every day, every workday or every week on a named day. Say so".into()),
+    };
+    args["repeat"] = json!(repeat);
+    args["day"] = json!(day);
+    Ok(())
+}
+
+/// The next time after `now` for a reminder first meant for `at`.
+fn again(at: i64, repeat: &str, now: i64) -> i64 {
+    let step = if repeat == "week" { 7 * DAY } else { DAY };
+    let mut next = at;
+    while next <= now || repeat == "workday" && matches!(clock(next).wDayOfWeek, 0 | 6) {
+        next += step;
+    }
+    next
+}
+
+/// "every day at 07:00".
+fn rhythm(at: i64, repeat: &str) -> String {
+    let t = clock(at);
+    let name = WEEKDAYS[t.wDayOfWeek as usize % 7];
+    let (often, at) = match repeat {
+        "week" => (lang::pick(name.0, name.1), lang::pick("at", "jam")),
+        "workday" => (lang::pick("workday", "hari kerja"), lang::pick("at", "jam")),
+        _ => (lang::pick("day", "hari"), lang::pick("at", "jam")),
+    };
+    format!("{} {often} {at} {:02}:{:02}", lang::pick("every", "setiap"), t.wHour, t.wMinute)
+}
+
 fn describe(reminder: &Value) -> String {
     let text = reminder["text"].as_str().filter(|t| !t.is_empty()).unwrap_or("timer");
-    format!("{text}, {}", moment(reminder["at"].as_i64().unwrap_or_default(), now()))
+    let at = reminder["at"].as_i64().unwrap_or_default();
+    format!("{text}, {}", reminder["repeat"].as_str().map_or_else(|| moment(at, now()), |repeat| rhythm(at, repeat)))
 }
 
 // The answers below are said as they are: a small model garbles times when it repeats them.
 
 pub fn set(args: &Value) -> Result<String, String> {
     let now = now();
+    let repeat = args["repeat"].as_str();
     let at = when(args, now)?;
+    let at = repeat.map_or(at, |repeat| again(at, repeat, now));
     let text = args["text"].as_str().unwrap_or_default().trim().trim_end_matches('.');
     // "timer" is no more than the lack of a text.
     let text = if text.to_lowercase().starts_with("timer") { "" } else { text };
     let mut all = read()?;
-    all.push(json!({"at": at, "text": text, "indonesian": lang::indonesian()}));
+    let mut new = json!({"at": at, "text": text, "indonesian": lang::indonesian()});
+    if let Some(repeat) = repeat {
+        new["repeat"] = json!(repeat);
+    }
+    all.push(new);
     write(&all)?;
-    let moment = moment(at, now);
+    let moment = repeat.map_or_else(|| moment(at, now), |repeat| rhythm(at, repeat));
     Ok(match (lang::indonesian(), text) {
         (true, "") => format!("Baik, Tuan. Timernya selesai {moment}."),
         (true, _) => format!("Baik, Tuan. Saya ingatkan {moment}: {text}."),
@@ -233,10 +303,17 @@ pub fn cancel(which: &str) -> Result<String, String> {
 /// What to say for the reminders whose time has come, and whether in Indonesian; they are then forgotten.
 pub fn due() -> Vec<(String, bool)> {
     let now = now();
-    let (due, waiting): (Vec<Value>, Vec<Value>) =
+    let (due, mut waiting): (Vec<Value>, Vec<Value>) =
         read().unwrap_or_default().into_iter().partition(|r| r["at"].as_i64().is_some_and(|at| at <= now));
     if due.is_empty() {
         return Vec::new();
+    }
+    for reminder in &due {
+        if let (Some(at), Some(repeat)) = (reminder["at"].as_i64(), reminder["repeat"].as_str()) {
+            let mut next = reminder.clone();
+            next["at"] = json!(again(at, repeat, now));
+            waiting.push(next);
+        }
     }
     // Kept, it would be said again every second.
     if let Err(e) = write(&waiting) {
@@ -333,6 +410,29 @@ mod tests {
         assert_eq!(day("Jam 8 malam.", "Ingatkan saya besok untuk beli susu.", "tomorrow"), "tomorrow");
         assert_eq!(day("Lusa jam 10, bayar listrik.", "", "2026-12-28"), "lusa");
         assert_eq!(day("Hari Jumat jam 3 sore.", "", "friday"), "friday");
+    }
+
+    #[test]
+    fn a_repeated_reminder_comes_back() {
+        let args = |request: &str| {
+            let mut args = json!({"time": "07:00", "day": "every day"}); // as the model writes it
+            correct_repeat(&mut args, request).map(|()| (args["repeat"].as_str().unwrap_or("-").to_string(), args["day"].as_str().unwrap().to_string()))
+        };
+        let is = |request: &str, repeat: &str, day: &str| assert_eq!(args(request), Ok((repeat.into(), day.into())), "{request}");
+        is("Ingatkan saya minum obat setiap hari jam 7 pagi", "day", "");
+        is("Tiap malam jam 9 ingatkan kunci pintu", "day", "");
+        is("Bangunkan saya tiap hari kerja jam 5", "workday", "");
+        is("Setiap hari Senin jam 9 ingatkan rapat", "week", "senin");
+        is("Remind me every Friday at 4 to back up", "week", "friday");
+        is("Ingatkan saya jam 7", "-", "every day");
+        assert!(args("Ingatkan saya minum setiap 30 menit").is_err());
+
+        let friday = seconds(&SYSTEMTIME { wYear: 2027, wMonth: 1, wDay: 1, wHour: 7, ..clock(0) }).unwrap();
+        assert_eq!(again(friday, "day", friday), friday + DAY);
+        assert_eq!(again(friday, "workday", friday), friday + 3 * DAY);
+        assert_eq!(again(friday, "week", friday + 20 * DAY), friday + 21 * DAY); // the PC was off for weeks: once, not thrice
+        assert_eq!(again(friday, "day", friday - 60), friday);
+        assert_eq!(rhythm(friday, "week"), "every friday at 07:00");
     }
 
     #[test]

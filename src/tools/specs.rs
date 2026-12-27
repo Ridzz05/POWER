@@ -17,6 +17,16 @@ pub fn specs() -> Value {
         tool("open", "Open an app, website, folder or file.", "target", "App name such as notepad, an https URL, or a full path"),
         tool("close_app", "Close an app and all its windows, gently. Always use this to close or quit an app, never a command. For one browser tab press close_tab.", "app", "The app's name, such as Google Chrome or notepad"),
         tool("web_search", "Show web search results in the browser.", "query", "What to search for"),
+        tool("play", "Play a song, an artist or a kind of music at once, on YouTube.", "what", "Title and artist as the owner said them, or the kind of music"),
+        tool("look_up", "Find a fact on the internet and get it as text to answer from: news, prices, sports, who holds an office now, anything that changes or that you are not sure of.", "question", "What to find out, as a short search in the owner's language, with names written in full"),
+        {"type": "function", "function": {
+            "name": "weather",
+            "description": "The weather now or on one of the next days: rain, temperature. Always use this for weather, never guess.",
+            "parameters": {"type": "object", "properties": {
+                "place": {"type": "string", "description": "City, only if the owner named one"},
+                "day": {"type": "string", "description": "today, tomorrow, or a weekday in English; leave it out for now"}
+            }}
+        }},
         tool("media", "Press a media or volume key.", "action", "play_pause, next, previous, volume_up, volume_down or mute"),
         tool("scroll", "Scroll the window in front, such as a web page. Call again to go further.", "direction", "down, up, top or bottom"),
         tool("look", "Look at the screen and answer a question about it. The only way to know what is on it.", "question", "What to find out"),

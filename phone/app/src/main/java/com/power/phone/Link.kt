@@ -43,6 +43,8 @@ class Link private constructor(private val socket: Socket, private val input: Da
         val kind = input.readUnsignedByte()
         val length = input.readInt()
         if (length < 0 || length > LONGEST) throw IOException("a message too long")
+        // Only a PC that answers pings is expected to be heard from; an older one is silent for as long as Power is.
+        if (kind == OK) socket.soTimeout = QUIET
         return Frame(kind, ByteArray(length).also { input.readFully(it) })
     }
 
@@ -75,6 +77,8 @@ class Link private constructor(private val socket: Socket, private val input: Da
         const val STATE = 6
         const val TINT = 7
 
+        /** Several pings unanswered, in milliseconds: the PC went to sleep or left the network without a word. */
+        private const val QUIET = 15_000
         private const val LONGEST = 64 * 1024
 
         /** Tries each of the PC's addresses in turn. */
@@ -91,7 +95,7 @@ class Link private constructor(private val socket: Socket, private val input: Da
                     val link = Link(tls, DataInputStream(tls.inputStream.buffered()), tls.outputStream)
                     link.send(AUTH, pairing.token)
                     if (link.read().kind != OK) throw IOException("the PC refused this phone")
-                    raw.soTimeout = 0
+                    tls.soTimeout = 0
                     return link
                 } catch (e: Exception) {
                     failure = e

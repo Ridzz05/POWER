@@ -1,0 +1,63 @@
+Putar lagu Smile | play
+Tolong putarkan lagu Dewa 19 Kangen | play
+Coba ganti lagunya ke Don Miguelo. | play
+Bukakan lagu Aminan. | play
+Setel musik santai buat kerja | play
+Aku mau dengar Sheila on 7 | play
+Play Bohemian Rhapsody on YouTube | play
+Lagunya jeda dulu sebentar | media
+Lanjut ke lagu setelah ini | media
+Cuaca hari ini gimana? | weather
+Besok di Bandung hujan nggak? | weather
+Perlu bawa payung nggak ke Surabaya lusa? | weather
+Berapa suhu di Jakarta sekarang? | weather
+What's the weather in Medan tomorrow? | weather
+Panas nggak di luar? | weather
+Siapa pemenang Ballon d'Or terakhir? | look_up
+Berapa harga emas hari ini? | look_up
+Siapa presiden Amerika sekarang? | look_up
+Ada berita apa hari ini? | look_up
+Kapan pertandingan timnas Indonesia berikutnya? | look_up
+Berapa kurs dolar ke rupiah? | look_up
+Cari tahu kapan iPhone terbaru dirilis | look_up
+What is the latest version of Rust? | look_up
+Siapa presiden pertama Indonesia? | 
+Jelaskan kenapa langit biru. | 
+Ceritakan lelucon singkat | 
+Terima kasih ya | 
+Selamat malam | 
+Berapa 17 kali 23? | 
+Aku lagi capek banget | 
+Kamu bisa apa saja? | 
+Ingatkan saya minum obat setiap hari jam 7 pagi | remind
+Bangunkan saya tiap hari kerja jam 5 | remind
+Setiap Senin jam 9 ingatkan rapat | remind
+Remind me every day at 9 pm to lock the door | remind
+Pasang timer sepuluh menit | remind
+Ingatkan saya besok jam 7 pagi untuk rapat | remind
+Ada pengingat apa saja? | list_reminders
+Batalkan pengingat minum obat | cancel_reminder
+Bukakan Discord | open
+Buka folder Downloads | open list_files
+Tolong tutup task manager saya. | close_app
+Cari resep rendang di Google | web_search open
+Buka situs Tokopedia | open
+Gulir halamannya ke bawah | scroll
+Apa yang terbuka di layar saya? | look
+Klik video yang kedua | click
+Ketikkan halo semuanya di situ | type_text
+Bagaimana kondisi laptop saya? | system_status
+Ganti warnamu jadi merah | appearance
+Buatkan folder baru bernama Figur di drive D | run_command
+Close my browser | close_app
+Open YouTube | open
+Kecilkan suaranya | media
+Buka tab baru | press_key
+Play some jazz | play
+Kalau besok hujan ingatkan saya jam 6 bawa payung | weather remind
+Putar lagu yang ada di layar | look click
+Harga Bitcoin berapa ya | look_up
+Skor Persib tadi malam berapa? | look_up
+Tolong tidurkan laptop saya | run_command
+Ingat ya, saya tinggal di Bandung | 
+Terjemahkan selamat pagi ke bahasa Jepang | 

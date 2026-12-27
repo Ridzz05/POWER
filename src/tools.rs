@@ -3,6 +3,7 @@
 mod command;
 mod launch;
 mod specs;
+mod web;
 
 use std::thread;
 
@@ -16,7 +17,11 @@ use self::{
     command::{powershell, warning},
     launch::{expand, needs_confirmation, open, web_address},
 };
-pub use self::{launch::encode, specs::specs};
+pub use self::{
+    launch::encode,
+    specs::specs,
+    web::{search, weather_wanted},
+};
 use crate::{lang, log, reminders, screen};
 
 /// Runs one tool. The model is told of a failure in words, after "Failed: ".
@@ -40,6 +45,8 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "close_app" => screen::close_app(&arg("app")),
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
         "media" => media(&arg("action")),
+        "play" => web::play(&arg("what")),
+        "weather" => web::weather(&arg("place"), &arg("day")),
         "scroll" => scroll(&arg("direction")),
         "open_settings" => crate::panel::open().map(|()| "Opened my settings.".into()),
         "appearance" => crate::widget::adjust(&arg("change")).map(|()| "Changed.".into()),
@@ -155,7 +162,8 @@ pub fn is_yes(answer: &str) -> bool {
 
 fn media(action: &str) -> Result<String, String> {
     let (key, times) = match action {
-        "play_pause" => (VK_MEDIA_PLAY_PAUSE, 1),
+        // A small model says "pause", whatever the list.
+        "play_pause" | "pause" | "play" => (VK_MEDIA_PLAY_PAUSE, 1),
         "next" => (VK_MEDIA_NEXT_TRACK, 1),
         "previous" => (VK_MEDIA_PREV_TRACK, 1),
         // Each press is 2 %: five of them is an audible step.

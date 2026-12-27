@@ -36,6 +36,7 @@ class RingButton(context: Context, icon: Int, name: String, inset: Int, action: 
         setPadding(inset, inset, inset, inset)
         isClickable = true
         isFocusable = true
+        defaultFocusHighlightEnabled = false // a grey square; the ring lights up itself
         contentDescription = name
         setOnClickListener { action() }
     }

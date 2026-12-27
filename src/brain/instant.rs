@@ -111,6 +111,32 @@ pub fn bypass_wanted(request: &str) -> Option<bool> {
     (returns || stops).then_some(false)
 }
 
+/// "Putar lagu Smile", "ganti lagunya ke Kangen", "play cat videos on YouTube": what to play.
+fn song(text: &str, rest: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    // "Putar lagu yang di layar", "play the next song": not a title.
+    let pointed = ["layar", "screen", "ini", "itu", "tadi", "berikutnya", "selanjutnya", "sebelumnya", "this", "that", "next", "previous", "kedua"];
+    if text.split(' ').any(|w| pointed.contains(&w)) {
+        return None;
+    }
+    let songs = [
+        "putar lagu ", "putarkan lagu ", "putarkan saya lagu ", "putarin lagu ", "mainkan lagu ", "setel lagu ", "setelkan lagu ", "setelin lagu ",
+        "buka lagu ", "ganti lagunya ke ", "ganti lagunya jadi ", "ganti lagu ke ", "play the song ", "play song ", "play a song called ", "play music named ", "play music called ", "play music by ",
+    ];
+    // "Musik santai" keeps its first word: it is a kind of music, not a title.
+    let kind = ["putar musik ", "putarkan musik ", "putarin musik ", "setel musik ", "mainkan musik "].iter().any(|lead| text.starts_with(lead));
+    let placed = kind || [" di youtube", " on youtube"].iter().any(|place| text.ends_with(place));
+    let anything = ["putar ", "putarkan ", "putarin ", "setel ", "mainkan ", "play "];
+    let lead = songs.iter().chain(anything.iter().filter(|_| placed)).find(|lead| text.starts_with(**lead))?;
+    let mut what = rest(lead)?;
+    while let Some(tail) = [" di youtube", " on youtube", " power", " peter", " dong", " ya", " tuan", " please"]
+        .iter()
+        .find(|tail| what.to_lowercase().trim_end_matches(',').ends_with(**tail))
+    {
+        what.truncate(what.trim_end_matches(',').len() - tail.len());
+    }
+    Some(what.trim_end_matches(',').to_string()).filter(|w| !w.is_empty())
+}
+
 pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     let original = request.trim().trim_end_matches(['.', '!', '?', ',']);
     let mut text = original.to_lowercase().replace(',', "");
@@ -228,6 +254,9 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
                 // To the end: "ya", "lagi" or "Power" at the end belong to what is typed, searched or clicked.
                 Some(original.get(at..).unwrap_or(found).to_string())
             };
+            if let Some(what) = song(&text, &rest) {
+                return Some(("play", json!({"what": what})));
+            }
             // "cari resep rendang di youtube", as it is more often put.
             for (place, results) in [
                 (" on youtube", "https://www.youtube.com/results?search_query="),
@@ -347,6 +376,14 @@ mod tests {
             ("Tolong double klik GIMP", "double_click", "GIMP"),
             ("Double-click on the Recycle Bin", "double_click", "the Recycle Bin"),
             ("Klik ikon GIMP dua kali", "none", ""),
+            ("Putar lagu Smile", "play", "Smile"),
+            ("Coba ganti lagunya ke Don Miguelo.", "play", "Don Miguelo"),
+            ("Bukakan lagu Aminan, Power.", "play", "Aminan"),
+            ("Tolong putarkan lagu Dewa 19 Kangen di YouTube dong", "play", "Dewa 19 Kangen"),
+            ("Play Bohemian Rhapsody on YouTube", "play", "Bohemian Rhapsody"),
+            ("Setel musik santai buat kerja", "play", "musik santai buat kerja"),
+            ("Putar lagunya", "media", "play_pause"),
+            ("Putar lagu yang ada di layar", "none", ""),
             ("Pencet enter", "press_key", "enter"),
             ("Skrol ke bawah", "scroll", "down"),
             ("Ketikkan Halo Semua", "type_text", "Halo Semua"),

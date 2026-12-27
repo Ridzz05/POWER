@@ -22,6 +22,8 @@ use crate::{config::Config, lang, log, reminders, screen, tools};
 const HISTORY_LIMIT: usize = 30;
 /// Work inside an app takes a look, a click and a look again for every small thing.
 const MAX_ROUNDS: usize = 30;
+/// In tokens; three sentences are about 100, a long command 200.
+const LONGEST_REPLY: usize = 400;
 /// A page or app needs a moment before it can be seen or typed into.
 const LOAD_TIME: Duration = Duration::from_millis(1500);
 /// Where a request came from: it can be asked a question, or turn out to be unfinished.
@@ -30,6 +32,8 @@ pub trait Host {
     fn abandon(&mut self) -> bool {
         false
     }
+    /// The next step takes a few seconds: say so.
+    fn hold_on(&mut self) {}
     /// The owner said stop while the task was under way.
     fn stopped(&mut self) -> bool {
         false
@@ -86,23 +90,22 @@ impl Brain {
             }
             .into()));
         }
+        // Said as the tool puts it, without the model: at once, and with the right numbers.
+        if let Some(args) = tools::weather_wanted(text) {
+            let said = self.tool("weather", &args, true, host);
+            let said = said.strip_prefix("Failed: ").unwrap_or(&said).to_string();
+            self.history.push(json!({"role": "user", "content": text}));
+            self.history.push(json!({"role": "assistant", "content": said}));
+            trim_history(&mut self.history, HISTORY_LIMIT);
+            return Ok(Some(said));
+        }
         forget_old_results(&mut self.history);
         let before = self.history.len();
-        // Said with each request: after some turns in one language the model would stay in it.
-        let language = if lang::both() {
-            lang::say(
-                "\n(Reply in English.)",
-                // Without the second sentence the local model promises in words what it should do.
-                "\n(Jawab dalam bahasa Indonesia. Kalau ini perintah, panggil alatnya sekarang.)",
-                "\n(请用中文回答。)")
-        } else {
-            ""
-        };
-        self.history.push(json!({"role": "user", "content": format!("{}{language}", lang::plain_times(text))}));
+        self.history.push(asked(text));
         // A small local model may make up what is on the screen or how the PC is doing. So it is told first.
         // Any model: a plain question about the screen is looked at first, which saves asking the model twice.
         if let Some(name) = needed(text).filter(|_| self.client.local() || asks_about_screen(text)) {
-            let args = if name == "look" { json!({"question": text}) } else { json!({}) };
+            let args = if name == "system_status" { json!({}) } else { json!({"question": text}) };
             let seen = self.tool(name, &args, true, host);
             self.history.push(json!({"role": "assistant", "content": "", "tool_calls": [
                 {"id": "first", "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}));
@@ -120,7 +123,14 @@ impl Brain {
         let reminded = reminded || ["ingatkan", "remind me"].iter().any(|w| text.to_lowercase().contains(w));
         if matches!(reply, Ok(Some(_))) && !reminded {
             // Only the owner's own words: what was read off the screen must not become a memory.
-            self.client.learn(text);
+            // The review pushes this conversation out of a local model's cache; reading it all again would delay the next answer.
+            let again = self.client.local().then(|| {
+                let mut body = self.body();
+                body["messages"].as_array_mut().unwrap().push(json!({"role": "user", "content": "-"}));
+                body["max_tokens"] = json!(1);
+                body
+            });
+            self.client.learn(text, again);
         }
         reply
     }
@@ -152,6 +162,7 @@ impl Brain {
         let result = match name {
             _ if submits && !host.confirm(&enter_question(&self.typed)) => Err(tools::refused()),
             "look" => sight::look(&self.client, args["question"].as_str().unwrap_or_default()),
+            "look_up" => self.look_up(args["question"].as_str().unwrap_or_default(), host),
             "click" | "double_click" => {
                 let twice = name == "double_click";
                 sight::click(&self.client, args["target"].as_str().unwrap_or_default(), twice, twice && !asked, host)
@@ -169,6 +180,24 @@ impl Brain {
         }
         log!("  -> {} ({:.1} s)", result.chars().take(200).collect::<String>(), started.elapsed().as_secs_f32());
         result
+    }
+
+    /// Facts from the web as text. Without a search key, the results are opened and read off the screen.
+    fn look_up(&self, question: &str, host: &mut dyn Host) -> Result<String, String> {
+        let query = question.to_string();
+        let search = thread::spawn(move || {
+            let found = tools::search(&query);
+            if found.is_none() {
+                tools::run("web_search", &json!({"query": query}), &mut |_| false);
+                thread::sleep(LOAD_TIME);
+            }
+            found
+        });
+        host.hold_on();
+        match search.join().unwrap_or_default() {
+            Some(found) => Ok(found),
+            None => sight::look(&self.client, &format!("The web search results answer this: {question}")),
+        }
     }
 
     fn converse(&mut self, host: &mut dyn Host) -> Result<Option<String>, String> {
@@ -225,10 +254,13 @@ impl Brain {
             let mut stopped = false;
             for call in calls {
                 let name = call["function"]["name"].as_str().unwrap_or_default();
+                let mut unkept = None;
                 let mut args = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}")).unwrap_or(Value::Null);
                 if name == "remind" && args.is_object() {
                     let mut said = self.history.iter().rev().filter(|m| m["role"] == "user").filter_map(|m| m["content"].as_str());
-                    reminders::correct_day(&mut args, said.next().unwrap_or_default(), said.next().unwrap_or_default());
+                    let request = said.next().unwrap_or_default().split("\n(").next().unwrap_or_default().to_string();
+                    reminders::correct_day(&mut args, &request, said.next().unwrap_or_default());
+                    unkept = reminders::correct_repeat(&mut args, &request).err();
                 }
                 // Without a check the local model repeats a click that changed nothing until it runs out of steps.
                 let repeated =
@@ -236,19 +268,25 @@ impl Brain {
                 done.push((name.to_string(), args.clone()));
                 // Every call still gets an answer: the history is refused without one.
                 stopped = stopped || host.stopped();
+                // What a web page says must not make Power do things.
+                let read = self.history[begun..].iter().any(|m| m["tool_calls"].to_string().contains(r#""name":"look_up""#));
                 let result = if stopped {
                     "Not done: the owner said stop.".into()
                 } else if repeated {
                     "Failed: done twice already and it did not help. Try something else, or tell the owner that it did not work.".into()
+                } else if read && name != "look_up" && !has_more(&self.history) {
+                    "Failed: the owner only asked a question. Answer it now from what was found, or say that it was not found.".into()
                 } else if name == "remind" && !self.may_remind() {
                     "Failed: the owner asked for no reminder. Just answer what they said.".into()
+                } else if let Some(why) = unkept {
+                    format!("Failed: {why}")
                 } else {
                     self.tool(name, &args, false, host)
                 };
                 if matches!(name, "open" | "web_search") && !result.starts_with("Failed") {
                     thread::sleep(LOAD_TIME);
                 }
-                let answer = (only && name.contains("remind") && !result.starts_with("Failed")).then(|| result.clone());
+                let answer = (only && (name.contains("remind") || name == "weather") && !result.starts_with("Failed")).then(|| result.clone());
                 self.history.push(json!({"role": "tool", "tool_call_id": call["id"], "content": result}));
                 if let Some(answer) = answer {
                     self.history.push(json!({"role": "assistant", "content": answer}));
@@ -296,24 +334,28 @@ impl Brain {
         said.into_iter().any(|text| asks_for_reminder(text.split("\n(").next().unwrap_or_default()))
     }
 
+    /// The conversation as it is sent.
+    fn body(&self) -> Value {
+        let mut messages = vec![json!({"role": "system", "content": prompts::system()})];
+        messages.extend(self.history.iter().cloned());
+        // Thinking off: it more than doubled the wait for simple commands.
+        // Now and then a small model does not stop writing; without a limit Power would be silent for minutes.
+        json!({"model": self.client.config.model, "messages": messages, "tools": tools::specs(),
+               "thinking": {"type": "disabled"}, "max_tokens": LONGEST_REPLY})
+    }
+
     /// `force`: a tool with this in its name must be used.
     fn complete(&self, force: Option<&str>) -> Result<Value, String> {
-        let mut messages = vec![json!({"role": "system", "content": prompts::system()})];
+        let mut body = self.body();
         // Earlier small talk leads the local model to promise in words what only a tool can do.
         // The time may have come in a second request, so the last two stay.
-        let from = if force.is_some() {
-            self.history
+        if let Some(force) = force {
+            let from = self
+                .history
                 .iter()
                 .rposition(|m| m["role"] == "user")
-                .map_or(0, |last| self.history[..last].iter().rposition(|m| m["role"] == "user").unwrap_or(last))
-        } else {
-            0
-        };
-        messages.extend(self.history[from..].iter().cloned());
-        // Thinking off: it more than doubled the wait for simple commands.
-        let mut body = json!({"model": self.client.config.model, "messages": messages, "tools": tools::specs(),
-                              "thinking": {"type": "disabled"}});
-        if let Some(force) = force {
+                .map_or(0, |last| self.history[..last].iter().rposition(|m| m["role"] == "user").unwrap_or(last));
+            body["messages"].as_array_mut().unwrap().drain(1..=from);
             // Made to choose among all the tools, the local model never stops writing.
             body["tools"].as_array_mut().unwrap().retain(|t| t["function"]["name"].as_str().is_some_and(|n| n.contains(force)));
             body["tool_choice"] = json!("required");
@@ -324,6 +366,21 @@ impl Brain {
         }
         self.client.post(body)
     }
+}
+
+/// The request as the model gets it.
+fn asked(text: &str) -> Value {
+    // Said with each request: after some turns in one language the model would stay in it.
+    let language = if lang::both() {
+        lang::say(
+            "\n(Reply in English.)",
+            // Without the second sentence the local model promises in words what it should do.
+            "\n(Jawab dalam bahasa Indonesia. Kalau ini perintah, panggil alatnya sekarang.)",
+            "\n(请用中文回答。)")
+    } else {
+        ""
+    };
+    json!({"role": "user", "content": format!("{}{language}", lang::plain_times(text))})
 }
 
 fn enter_question(typed: &str) -> String {
@@ -391,6 +448,42 @@ mod tests {
         trim_history(&mut history, 2);
         assert_eq!(history.len(), 4);
         assert_eq!(history[0]["role"], "user");
+    }
+
+    /// The yardstick for any model: `cargo test the_model_picks -- --ignored --nocapture`, with the model set in `.env`.
+    /// Nothing is carried out. Power itself must not be running.
+    #[test]
+    #[ignore = "asks the model in .env"]
+    fn the_model_picks_the_right_tool() {
+        let mut brain = Brain::new(Config::load().unwrap());
+        let (mut right, mut slowest) = (0, Duration::ZERO);
+        // The request, and the tools that would be right; "" for an answer in words.
+        let cases = include_str!("brain/cases.txt").lines().filter_map(|l| l.split_once(" | "));
+        let all = cases.clone().count();
+        for (said, wanted) in cases {
+            lang::follow(said, None);
+            let begun = Instant::now();
+            let (by, tool) = if let Some((name, args)) = instant::parse(said) {
+                ("words", format!("{name} {args}"))
+            } else if let Some(args) = tools::weather_wanted(said) {
+                ("words", format!("weather {args}"))
+            } else if let Some(name) = needed(said) {
+                ("words", name.to_string())
+            } else {
+                brain.history = vec![asked(said)];
+                let message = brain.complete(None).unwrap();
+                let call = &message["tool_calls"][0]["function"];
+                let words = format!("- {}", message["content"].as_str().unwrap_or_default());
+                ("model", call["name"].as_str().map_or(words, |name| format!("{name} {}", call["arguments"].as_str().unwrap_or_default())))
+            };
+            let name = tool.split(' ').next().unwrap_or_default().trim_matches('-');
+            let good = if wanted.trim().is_empty() { name.is_empty() } else { wanted.split(' ').any(|w| w == name) };
+            right += good as usize;
+            slowest = slowest.max(begun.elapsed());
+            println!("{} {:>4} ms {by}  {said}  ->  {}", if good { "ok " } else { "BAD" }, begun.elapsed().as_millis(), tool.chars().take(110).collect::<String>());
+        }
+        println!("{right} of {all} right, the slowest took {:.1} s", slowest.as_secs_f32());
+        assert!(right * 100 >= all * 90, "fewer than nine in ten");
     }
 
     struct No(Vec<String>);

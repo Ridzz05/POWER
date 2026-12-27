@@ -58,6 +58,19 @@ pub fn has_more(history: &[Value]) -> bool {
     [" and ", " then ", " dan ", " lalu ", " terus ", " kemudian "].iter().any(|w| request.contains(w))
 }
 
+/// A question whose answer changes from day to day: a model only knows an old one, and may not say so.
+fn is_news(words: &[&str]) -> bool {
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let acts = has(&[
+        "buka", "bukakan", "cari", "carikan", "putar", "klik", "ketik", "ingatkan", "tutup", "open", "search", "play", "click", "type", "remind",
+        "close", "ingat", "remember", "jam", "pukul", "tanggal", "time", "date", "umur", "kamu", "you", "saya", "my",
+    ]);
+    let asks = has(&["siapa", "kapan", "berapa", "apa", "who", "when", "what", "how"]);
+    !acts
+        && (has(&["berita", "kurs", "klasemen", "news", "headlines"])
+            || asks && words.iter().filter(|w| !w.is_empty()).count() > 2 && has(&["harga", "skor", "saham", "price", "score", "sekarang", "terbaru", "terakhir", "latest", "current", "currently", "now"]))
+}
+
 /// The tool without which a request can only be guessed at.
 pub fn needed(request: &str) -> Option<&'static str> {
     let request = request.to_lowercase().replace("layar penuh", "").replace("full screen", "");
@@ -70,6 +83,8 @@ pub fn needed(request: &str) -> Option<&'static str> {
             && has(&["komputer", "komputerku", "pc", "laptop", "sistem", "system", "computer"])
     {
         Some("system_status")
+    } else if is_news(&words) {
+        Some("look_up")
     } else {
         None
     }
@@ -134,6 +149,12 @@ mod tests {
         assert_eq!(needed("What is on my screen"), Some("look"));
         assert_eq!(needed("bagaimana kondisi komputer saya?"), Some("system_status"));
         assert_eq!(needed("Buat jadi layar penuh"), None);
+        for news in ["Siapa presiden Amerika sekarang?", "Ada berita apa hari ini?", "Berapa harga emas hari ini?", "What is the latest version of Rust?"] {
+            assert_eq!(needed(news), Some("look_up"), "{news}");
+        }
+        for not in ["Jam berapa sekarang?", "Siapa presiden pertama Indonesia?", "Buka berita di Kompas", "What time is it now?", "Sekarang apa?", "Kamu lagi apa sekarang?"] {
+            assert_eq!(needed(not), None, "{not}");
+        }
         assert!(asks_about_screen("What is on my screen?"));
         assert!(!asks_about_screen("Click the video on the screen") && !asks_about_screen("Scroll the screen"));
     }

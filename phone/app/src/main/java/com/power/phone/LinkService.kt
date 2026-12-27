@@ -15,7 +15,6 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
-import android.media.audiofx.NoiseSuppressor
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.IBinder
@@ -166,39 +165,37 @@ class LinkService : Service() {
         }
     }
 
-    /** Sends the microphone, or a ping while it is switched off, so the PC knows the phone is there. */
+    /** Sends the microphone, and pings, so that each side knows the other is there. */
     @SuppressLint("MissingPermission") // asked for before the service is started
     private fun record(link: Link) {
         var recorder: AudioRecord? = null
-        var effects = listOf<android.media.audiofx.AudioEffect>()
+        var echo: AcousticEchoCanceler? = null
         val buffer = ByteArray(1280) // 40 ms
         var pinged = 0L
         fun close() {
-            effects.forEach { it.release() }
+            echo?.release()
             recorder?.release()
             recorder = null
         }
         try {
             while (wanted && !Thread.currentThread().isInterrupted) {
+                if (System.currentTimeMillis() - pinged > 3000) {
+                    link.send(Link.PING, ByteArray(0))
+                    pinged = System.currentTimeMillis()
+                }
                 if (!Prefs.mic(this)) {
                     close()
                     Screen.level = 0f
-                    if (System.currentTimeMillis() - pinged > 3000) {
-                        link.send(Link.PING, ByteArray(0))
-                        pinged = System.currentTimeMillis()
-                    }
                     Thread.sleep(200)
                     continue
                 }
+                // Tuned for calls, a phone hushes whoever is across the room; and Whisper hears worse without the noise than with it.
                 val open = recorder ?: AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16_000, AudioFormat.CHANNEL_IN_MONO,
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION, 16_000, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, 16_000,
                 ).also {
                     recorder = it
-                    effects = listOfNotNull(
-                        AcousticEchoCanceler.create(it.audioSessionId),
-                        NoiseSuppressor.create(it.audioSessionId),
-                    ).onEach { effect -> effect.enabled = true }
+                    echo = AcousticEchoCanceler.create(it.audioSessionId)?.apply { enabled = true }
                     it.startRecording()
                 }
                 val read = open.read(buffer, 0, buffer.size)
