@@ -316,6 +316,30 @@ pub fn list() -> Result<String, String> {
     })
 }
 
+/// "It is 14:05."
+pub fn time() -> String {
+    let t = clock(now());
+    format!("{} {:02}:{:02}{}", lang::pick("It is", "Sekarang jam"), t.wHour, t.wMinute, lang::pick(", sir.", ", Tuan."))
+}
+
+/// The time where the clock is `offset` seconds ahead of UTC, and the day when that is another one there.
+pub fn time_at(place: &str, offset: i64) -> String {
+    let (here, there) = (now(), now() - ahead_of_utc() + offset);
+    let t = clock(there);
+    let day = match (there.div_euclid(DAY) - here.div_euclid(DAY), lang::indonesian()) {
+        (0, _) => "",
+        (1.., true) => " besok",
+        (1.., false) => " tomorrow",
+        (_, true) => " kemarin",
+        (_, false) => " yesterday",
+    };
+    if lang::indonesian() {
+        format!("Di {place} sekarang jam {:02}:{:02}{day}, Tuan.", t.wHour, t.wMinute)
+    } else {
+        format!("In {place} it is {:02}:{:02}{day}, sir.", t.wHour, t.wMinute)
+    }
+}
+
 /// Today's date, as it is said: "Senin, 28 Desember."
 pub fn date() -> String {
     let t = clock(now());

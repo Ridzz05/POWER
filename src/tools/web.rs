@@ -17,8 +17,7 @@ fn agent() -> ureq::Agent {
 
 /// How much of one currency a unit of another buys: the European Central Bank's reference rate of the last working day.
 pub fn rate(from: &str, to: &str) -> Result<f64, String> {
-    get(&format!("https://api.frankfurter.dev/v1/latest?base={from}&symbols={to}"))
-        .and_then(|mut r| r.body_mut().read_json::<Value>().map_err(|e| e.to_string()))
+    json(&format!("https://api.frankfurter.dev/v1/latest?base={from}&symbols={to}"))
         .and_then(|found| found["rates"][to].as_f64().ok_or("no such rate".into()))
         .map_err(|e| {
             log!("  (exchange rate: {e})");
@@ -160,21 +159,19 @@ fn sky(code: i64) -> &'static str {
 }
 
 /// Weather by Open-Meteo.com (CC BY 4.0; free without a key for personal use). Said as it is: a small model garbles numbers.
-pub fn weather(place: &str, day: &str) -> Result<String, String> {
-    let Some(place) = Some(place.to_string()).filter(|p| !p.is_empty()).or_else(home) else { return Err(which_city()) };
-    let ahead = reminders::days_ahead(day)?;
-    let fail = |e: String| {
-        log!("  (weather: {e})");
-        lang::pick("I cannot reach the weather service right now, sir.", "Maaf, Tuan, layanan cuacanya sedang tidak bisa saya hubungi.")
-            .to_string()
-    };
-    let read = |url: &str| get(url).and_then(|mut r| r.body_mut().read_json::<Value>().map_err(|e| e.to_string())).map_err(fail);
+fn json(url: &str) -> Result<Value, String> {
+    get(url).and_then(|mut r| r.body_mut().read_json::<Value>().map_err(|e| e.to_string()))
+}
+
+/// A city's name and where it is.
+fn whereabouts(place: &str, fail: impl Fn(String) -> String) -> Result<(String, f64, f64), String> {
     // The same city is asked for again and again: looked up once, that saves a second.
     static KNOWN: Mutex<Option<(String, Value)>> = Mutex::new(None);
     let known = KNOWN.lock().unwrap().clone().filter(|(name, _)| *name == place).map(|(_, found)| found);
     let found = match known {
         Some(found) => found,
-        None => read(&format!("https://geocoding-api.open-meteo.com/v1/search?count=1&language=id&name={}", encode(&place)))?["results"][0]
+        None => json(&format!("https://geocoding-api.open-meteo.com/v1/search?count=1&language=id&name={}", encode(place)))
+            .map_err(fail)?["results"][0]
             .clone(),
     };
     let (Some(latitude), Some(longitude)) = (found["latitude"].as_f64(), found["longitude"].as_f64()) else {
@@ -184,13 +181,39 @@ pub fn weather(place: &str, day: &str) -> Result<String, String> {
             format!("I cannot find a city called {place}, sir.")
         });
     };
-    *KNOWN.lock().unwrap() = Some((place.clone(), found.clone()));
-    let forecast = read(&format!(
+    *KNOWN.lock().unwrap() = Some((place.to_string(), found.clone()));
+    Ok((found["name"].as_str().unwrap_or(place).trim_start_matches("Kota ").to_string(), latitude, longitude))
+}
+
+/// The time in a city, with summer time where it has that.
+pub fn time_in(place: &str) -> Result<String, String> {
+    let fail = |e: String| {
+        log!("  (time: {e})");
+        lang::pick("I cannot look that up right now, sir.", "Maaf, Tuan, sedang tidak bisa saya periksa.").to_string()
+    };
+    let (name, latitude, longitude) = whereabouts(place, fail)?;
+    let found =
+        json(&format!("https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&timezone=auto&forecast_days=1"))
+            .map_err(fail)?;
+    let offset = found["utc_offset_seconds"].as_i64().ok_or_else(|| fail("no time zone".into()))?;
+    Ok(reminders::time_at(&name, offset))
+}
+
+pub fn weather(place: &str, day: &str) -> Result<String, String> {
+    let Some(place) = Some(place.to_string()).filter(|p| !p.is_empty()).or_else(home) else { return Err(which_city()) };
+    let ahead = reminders::days_ahead(day)?;
+    let fail = |e: String| {
+        log!("  (weather: {e})");
+        lang::pick("I cannot reach the weather service right now, sir.", "Maaf, Tuan, layanan cuacanya sedang tidak bisa saya hubungi.")
+            .to_string()
+    };
+    let (name, latitude, longitude) = whereabouts(&place, fail)?;
+    let forecast = json(&format!(
         "https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&timezone=auto&forecast_days=8\
          &current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-    ))?;
-    let name = found["name"].as_str().unwrap_or(&place).trim_start_matches("Kota ");
-    report(&forecast, name, ahead).ok_or_else(|| fail("no forecast for that day".into()))
+    ))
+    .map_err(fail)?;
+    report(&forecast, &name, ahead).ok_or_else(|| fail("no forecast for that day".into()))
 }
 
 fn report(forecast: &Value, name: &str, ahead: usize) -> Option<String> {

@@ -54,6 +54,7 @@ asked about.
 
 ## Quick answers
 Power works these out itself, without the language model, so they are quick and exact:
+- The time and date: "jam berapa sekarang?", "what's the date today?", "jam berapa di Tokyo?".
 - Sums: "berapa 15 persen dari 240 ribu?", "what is 2 plus 3 times 4?". Times and divided go before plus and minus.
 - Units: "5 mil berapa kilometer?", "how many cups are in 2 liters?", "100 fahrenheit ke celsius".
 - Money: "100 dolar berapa rupiah?", at the European Central Bank's reference rate of the last working day, from

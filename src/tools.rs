@@ -144,7 +144,13 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
 
 /// What can be answered exactly without the model.
 pub fn answer(request: &str) -> Option<String> {
-    answers::sum(request).or_else(|| answers::convert(request))
+    let clock = match answers::clock_wanted(request) {
+        Some(answers::Clock::Time(None)) => Some(reminders::time()),
+        Some(answers::Clock::Time(Some(city))) => Some(web::time_in(&city).unwrap_or_else(|why| why)),
+        Some(answers::Clock::Date) => Some(reminders::date()),
+        None => None,
+    };
+    clock.or_else(|| answers::sum(request)).or_else(|| answers::convert(request))
 }
 
 /// Whether the weather can be told without asking for a city.

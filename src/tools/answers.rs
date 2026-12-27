@@ -333,6 +333,42 @@ pub fn convert(request: &str) -> Option<String> {
     })
 }
 
+/// "Jam berapa sekarang?", "what's the date?", "jam berapa di Tokyo?": None for the city means here.
+#[derive(Debug, PartialEq)]
+pub enum Clock {
+    Time(Option<String>),
+    Date,
+}
+
+pub fn clock_wanted(request: &str) -> Option<Clock> {
+    let text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("what's", "what is").replace(',', "");
+    let words: Vec<&str> =
+        text.split_whitespace().filter(|w| !matches!(*w, "power" | "sekarang" | "ini" | "now" | "ya" | "sih" | "tolong")).collect();
+    let text = words.join(" ");
+    for lead in ["jam berapa di ", "pukul berapa di ", "what time is it in ", "what is the time in ", "what is the time at "] {
+        if let Some(city) = text.strip_prefix(lead).filter(|city| city.split(' ').count() <= 3) {
+            return Some(Clock::Time(Some(city.to_string())));
+        }
+    }
+    match text.as_str() {
+        "jam berapa" | "pukul berapa" | "what time is it" | "what is the time" | "tell me the time" => Some(Clock::Time(None)),
+        "tanggal berapa"
+        | "tanggal berapa hari"
+        | "hari tanggal berapa"
+        | "hari apa"
+        | "hari hari apa"
+        | "what is the date"
+        | "what is the date today"
+        | "what day is it"
+        | "what day is it today"
+        | "what is today"
+        | "what date is it"
+        | "what is today is date"
+        | "what is todays date" => Some(Clock::Date),
+        _ => None,
+    }
+}
+
 pub fn sum(request: &str) -> Option<String> {
     let indonesian = lang::indonesian();
     let answer = work_out(&parts(request, indonesian)?)?;
@@ -376,6 +412,22 @@ mod tests {
             "Harga 1 gram emas berapa rupiah",
         ] {
             assert_eq!(answer(not, true), None, "{not}");
+        }
+    }
+
+    #[test]
+    fn the_time_is_known_by_its_words() {
+        for (request, wanted) in [
+            ("Jam berapa sekarang?", Clock::Time(None)),
+            ("What time is it?", Clock::Time(None)),
+            ("Jam berapa di New York sekarang?", Clock::Time(Some("new york".into()))),
+            ("Hari ini tanggal berapa?", Clock::Date),
+            ("What's the date today?", Clock::Date),
+        ] {
+            assert_eq!(clock_wanted(request), Some(wanted), "{request}");
+        }
+        for not in ["Jam berapa kereta berangkat?", "Tanggal berapa lebaran?", "What time is it in the movie when they meet"] {
+            assert_eq!(clock_wanted(not), None, "{not}");
         }
     }
 

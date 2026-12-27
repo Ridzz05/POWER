@@ -27,6 +27,7 @@ Kept up to date with every commit of this series.
 - Phone app: asks once to be exempt from battery saving. From Android 14 on, its Wi-Fi lock no longer counts with the screen off. Tried in an emulator in forced deep sleep, not on a real phone.
 - `tools/answers.rs`: "berapa 15 persen dari 240 ribu?", "what is 2 plus 3 times 4?", only when every word belongs to a sum. A small model is often wrong about them.
 - "5 mil berapa kilometer?", "100 dolar berapa rupiah?". Money at the European Central Bank's last rate through frankfurter.dev: free, no key, only the two currency codes are sent. Named in the README under privacy; not yet in the translations.
+- "Jam berapa sekarang?", "what time is it in New York?", "hari ini tanggal berapa?", without the model; the zone comes from Open-Meteo.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README
