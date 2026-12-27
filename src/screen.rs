@@ -19,7 +19,7 @@ use base64::Engine;
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HWND, LPARAM, RECT},
     Graphics::{
-        Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
+        Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS},
         Gdi::*,
     },
     System::SystemInformation::GetTickCount,
@@ -300,7 +300,38 @@ pub fn close_app(name: &str) -> Result<String, String> {
     }
 }
 
-/// Make the window in front small or large, or show the desktop.
+/// Put the window in front on one half of its monitor. Not with the Windows key and an arrow: what that does depends on where
+/// the window was.
+fn half(right: bool) -> Result<String, String> {
+    let window = unsafe { GetForegroundWindow() };
+    if is_desktop(window) {
+        return Err(lang::pick("there is no window in front", "Tidak ada jendela di depan, Tuan.").into());
+    }
+    unsafe {
+        ShowWindow(window, SW_RESTORE);
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = size_of::<MONITORINFO>() as u32;
+        GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut info);
+        let (room, mut whole, mut seen): (RECT, RECT, RECT) = (info.rcWork, std::mem::zeroed(), std::mem::zeroed());
+        // A window is a few pixels larger than it looks; left out, there would be a gap around it.
+        GetWindowRect(window, &mut whole);
+        if DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS as u32, &mut seen as *mut _ as _, size_of::<RECT>() as u32) != 0 {
+            seen = whole;
+        }
+        let middle = (room.left + room.right) / 2;
+        let (from, to) = if right { (middle, room.right) } else { (room.left, middle) };
+        let (x, y) = (from - (seen.left - whole.left), room.top - (seen.top - whole.top));
+        let (width, height) = (to + (whole.right - seen.right) - x, room.bottom + (whole.bottom - seen.bottom) - y);
+        if SetWindowPos(window, null_mut(), x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE) == 0 {
+            return Err(
+                lang::pick("Windows does not let me move that window", "Windows tidak mengizinkan jendela itu dipindah, Tuan.").into()
+            );
+        }
+    }
+    Ok("Done.".into())
+}
+
+/// Make the window in front small or large, put it on one half of the screen, or show the desktop.
 pub fn arrange(how: &str) -> Result<String, String> {
     let how = match how {
         "desktop" => {
@@ -308,6 +339,7 @@ pub fn arrange(how: &str) -> Result<String, String> {
             let keys = [(VK_LWIN, 0), (b'D' as u16, 0), (b'D' as u16, KEYEVENTF_KEYUP), (VK_LWIN, KEYEVENTF_KEYUP)];
             return send(&keys.map(|(k, flags)| key(k, 0, flags))).map(|()| "The desktop is shown.".into());
         }
+        "left" | "right" => return half(how == "right"),
         "minimize" => SW_MINIMIZE,
         "maximize" => SW_MAXIMIZE,
         "restore" => SW_RESTORE,

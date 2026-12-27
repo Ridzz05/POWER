@@ -41,7 +41,8 @@ video or archive by name, in your own folders first; of several that fit, the ne
 asked about.
 
 "Pindah ke Word", "switch to Chrome" or "tampilkan browser" brings a window that is already open to the front.
-"Minimalkan jendela ini", "maximize the window" and "tampilkan desktop" work on the window in front.
+"Minimalkan jendela ini", "maximize the window" and "geser jendela ke kiri" (half of the
+screen) work on the window in front, and "tampilkan desktop" puts all of them away.
 
 ## Songs, weather and questions
 - "Play the song Bohemian Rhapsody" or "putar lagu Kangen" pauses what is playing and starts the first video YouTube

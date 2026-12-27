@@ -29,6 +29,7 @@ Kept up to date with every commit of this series.
 - "5 mil berapa kilometer?", "100 dolar berapa rupiah?". Money at the European Central Bank's last rate through frankfurter.dev: free, no key, only the two currency codes are sent. Named in the README under privacy; not yet in the translations.
 - "Jam berapa sekarang?", "what time is it in New York?", "hari ini tanggal berapa?", without the model; the zone comes from Open-Meteo.
 - Rupiah and dollars instead of IDR and USD.
+- "Geser jendela ke kiri", "snap the window to the right" (`arrange`).
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

@@ -477,6 +477,22 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         | "maksimalkan jendela ini"
         | "besarkan jendela"
         | "besarkan jendelanya" => return arrange("maximize"),
+        "snap left"
+        | "snap the window left"
+        | "snap the window to the left"
+        | "put the window on the left"
+        | "geser jendela ke kiri"
+        | "taruh jendela di kiri"
+        | "jendela ke kiri"
+        | "pindahkan jendela ke kiri" => return arrange("left"),
+        "snap right"
+        | "snap the window right"
+        | "snap the window to the right"
+        | "put the window on the right"
+        | "geser jendela ke kanan"
+        | "taruh jendela di kanan"
+        | "jendela ke kanan"
+        | "pindahkan jendela ke kanan" => return arrange("right"),
         "restore the window" | "kembalikan ukuran jendela" | "kembalikan ukuran jendelanya" => return arrange("restore"),
         "show the desktop"
         | "show desktop"
@@ -803,8 +819,12 @@ mod tests {
         ] {
             assert_eq!(parse(said), Some(("brightness", args)), "{said}");
         }
-        for (said, how) in [("Minimalkan jendela ini", "minimize"), ("Maximize the window.", "maximize"), ("Tampilkan desktop", "desktop")]
-        {
+        for (said, how) in [
+            ("Minimalkan jendela ini", "minimize"),
+            ("Maximize the window.", "maximize"),
+            ("Tampilkan desktop", "desktop"),
+            ("Geser jendela ke kiri.", "left"),
+        ] {
             assert_eq!(parse(said), Some(("arrange", json!({"how": how}))), "{said}");
         }
         for said in ["naikkan volume 10", "volume 500", "volume kubus 3 meter", "putar musik 50 volume"] {
