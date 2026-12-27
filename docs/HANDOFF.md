@@ -12,6 +12,7 @@ Kept up to date with every commit of this series.
 - GitHub now runs `cargo fmt --check`, clippy with warnings as errors, and the tests on every push to `main` and every pull request (`.github/workflows/check.yml`).
 - The phone app is built, linted and tested there as well, with JDK 25.
 - The README shows whether the checks pass.
+- The first cached run failed to link: the cache dropped libraries of sherpa-onnx. It now keeps only downloaded crates.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

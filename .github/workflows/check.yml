@@ -23,7 +23,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # Not target/: the cache drops the libraries that sherpa-onnx's build script puts there, but keeps the note that they are.
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-targets: false
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
