@@ -37,6 +37,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
                 open(&expand(&target))
             }
         }
+        "close_app" => screen::close_app(&arg("app")),
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
         "media" => media(&arg("action")),
         "scroll" => scroll(&arg("direction")),

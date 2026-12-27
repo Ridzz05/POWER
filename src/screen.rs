@@ -237,6 +237,60 @@ pub fn terminal_in_front() -> bool {
     ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "PseudoConsoleWindow"].contains(&class.as_str())
 }
 
+/// Ask every window of the app called `name` to close, as its own close button does: it can still ask about unsaved
+/// work. Windows that run commands are left alone, since closing one ends what runs in it.
+pub fn close_app(name: &str) -> Result<String, String> {
+    unsafe extern "system" fn add(hwnd: HWND, windows: LPARAM) -> i32 {
+        unsafe {
+            if IsWindowVisible(hwnd) != 0 && !GetWindow(hwnd, GW_OWNER).is_null() {
+                return 1;
+            }
+            if IsWindowVisible(hwnd) != 0 {
+                (*(windows as *mut Vec<HWND>)).push(hwnd);
+            }
+        }
+        1
+    }
+    let mut windows: Vec<HWND> = Vec::new();
+    unsafe { EnumWindows(Some(add), &mut windows as *mut Vec<HWND> as LPARAM) };
+    let (mut closed, mut kept) = (0, false);
+    for window in windows {
+        let (title, program) = describe(window);
+        if !is_app(name, &title, &program) {
+            continue;
+        }
+        if runs_commands(&title, &program) {
+            kept = true;
+        } else if unsafe { PostMessageW(window, WM_CLOSE, 0, 0) } != 0 {
+            closed += 1;
+        }
+    }
+    match (closed, kept) {
+        (0, true) => Err("that one runs commands, so I will not close it".into()),
+        (0, false) => Err(format!("no window of {name} is open")),
+        _ => Ok(format!("Closed {name}.")),
+    }
+}
+
+/// Is this window of the app the owner names? By the program's file name, or the app's name at the end of the title.
+fn is_app(name: &str, title: &str, program: &str) -> bool {
+    let name = name.trim().to_lowercase();
+    let file = program.rsplit('\\').next().unwrap_or_default().to_lowercase();
+    let file = file.trim_end_matches(".exe");
+    let title = title.to_lowercase();
+    // The desktop and the taskbar are explorer.exe too; only its folder windows are an "app".
+    if name.is_empty() || file.is_empty() || matches!(title.as_str(), "" | "program manager") || file == "power" {
+        return false;
+    }
+    if matches!(name.as_str(), "explorer" | "file explorer") {
+        return file == "explorer";
+    }
+    name.split_whitespace().any(|w| w == file)
+        || title == name
+        || title.rsplit([' ', '-', '\u{2014}']).next() == Some(name.as_str())
+        || title.ends_with(&format!("- {name}"))
+}
+
 /// Claude (the app or a tab) or a terminal workspace: what is sent there may be run on this PC.
 pub fn agent_in_front() -> bool {
     let (title, program) = front();
@@ -245,10 +299,13 @@ pub fn agent_in_front() -> bool {
 
 /// The title and program path of the window in front.
 pub fn front() -> (String, String) {
+    describe(unsafe { GetForegroundWindow() })
+}
+
+fn describe(window: HWND) -> (String, String) {
     let mut title = [0u16; 256];
     let mut path = [0u16; 512];
     unsafe {
-        let window = GetForegroundWindow();
         let length = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
         let mut id = 0;
         GetWindowThreadProcessId(window, &mut id);
@@ -325,6 +382,17 @@ mod tests {
         assert!(!free(10_000, 9_900, 5_000)); // the owner moved just now
         assert!(free(10_000, 9_900, 9_895)); // that was Power
         assert!(free(10_000, 8_000, 5_000)); // still for two seconds
+    }
+
+    #[test]
+    fn an_app_is_known_by_its_program_or_title() {
+        let chrome = r"C:\x\chrome.exe";
+        assert!(is_app("Google Chrome", "Cars - YouTube - Google Chrome", chrome) && is_app("chrome", "New Tab", chrome));
+        assert!(is_app("notepad", "Untitled - Notepad", r"C:\Windows\notepad.exe"));
+        assert!(is_app("Calculator", "Calculator", r"C:\Windows\ApplicationFrameHost.exe"));
+        assert!(!is_app("chrome", "Chrome tips - Notepad", r"C:\Windows\notepad.exe"));
+        assert!(!is_app("explorer", "Program Manager", r"C:\Windows\explorer.exe"));
+        assert!(!is_app("", "x", chrome) && !is_app("power", "Power", r"C:\x\power.exe"));
     }
 
     #[test]

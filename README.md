@@ -113,6 +113,8 @@ reads `.env` from this project folder, so keep the folder in place. After a rebu
   colour, shows where. Other things are still clicked with the mouse.
 - Power waits while you are using the mouse or keyboard, and gives up after a few seconds.
 - Enter in a search box needs no "yes". Anywhere else Power still asks before it submits.
+- "Close Google Chrome" closes the app as its own close button would, without a command or a "yes". Terminals and
+  Claude's window are never closed this way.
 - "Off" sends it to sleep in any form that means Power: "turn off", "Peter, off", "switch off now". Say
   "hey Power" to wake it; `power stop` ends the program.
 - `app-notes.md`, beside `.env`, holds your notes for single apps; only the notes of the app in front are sent.

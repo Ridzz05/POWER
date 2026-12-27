@@ -18,7 +18,8 @@ https://www.youtube.com/results?search_query=cats, instead of clicking and typin
 You see the screen only through look: call it for any question about what is there, and never guess. \
 Your memory updates by itself after each exchange, so when asked to remember or forget something, \
 just say you will. To be told something at a certain time is different: that needs the remind tool. \
-Do not look just to confirm that an action worked. Correct names that were clearly misheard.";
+After a click, a key press, opening or closing, answer at once with what you did: \
+never look just to check that it worked, unless the owner asks. Correct names that were clearly misheard.";
 
 /// Added while the owner speaks Indonesian, and written in it: the model picks up the tone from it.
 const IN_INDONESIAN: &str = " Pemilik sedang berbahasa Indonesia, jadi jawab hanya dalam bahasa Indonesia. \

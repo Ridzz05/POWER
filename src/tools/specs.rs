@@ -15,6 +15,7 @@ pub fn specs() -> Value {
     };
     json!([
         tool("open", "Open an app, website, folder or file.", "target", "App name such as notepad, an https URL, or a full path"),
+        tool("close_app", "Close an app and all its windows, gently. Always use this to close or quit an app, never a command. For one browser tab press close_tab.", "app", "The app's name, such as Google Chrome or notepad"),
         tool("web_search", "Show web search results in the browser.", "query", "What to search for"),
         tool("media", "Press a media or volume key.", "action", "play_pause, next, previous, volume_up, volume_down or mute"),
         tool("scroll", "Scroll the window in front, such as a web page. Call again to go further.", "direction", "down, up, top or bottom"),

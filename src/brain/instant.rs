@@ -72,6 +72,10 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         "scroll to the bottom" | "go to the bottom" | "gulir ke paling bawah" | "scroll ke paling bawah" | "ke paling bawah" => {
             scroll("bottom")
         }
+        "close chrome" | "close google chrome" | "exit chrome" | "exit google chrome" | "quit chrome" | "quit google chrome"
+        | "close the chrome" | "tutup chrome" | "tutup google chrome" | "keluar dari chrome" | "keluar dari google chrome" => {
+            Some(("close_app", json!({"app": "chrome"})))
+        }
         "go back" | "kembali" | "kembali ke halaman sebelumnya" => key("back"),
         "close the tab" | "close tab" | "close this tab" | "tutup tab" | "tutup tab ini" | "tutup tabnya" => key("close_tab"),
         "new tab" | "open a new tab" | "tab baru" | "buka tab baru" => key("new_tab"),

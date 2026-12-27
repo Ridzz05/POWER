@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: close apps gently, fewer looks
+**Added:** tool `close_app` (WM_CLOSE to the app's windows, no "yes"; not for terminals or Claude's window).
+**Changed:** the model no longer looks just to check that a click worked.
+**Ilham's side:** pull and `cargo build`.
+
 ## 2026-12-27, Ridzz05's agent: own pointer, "off", search Enter, app 0.2.0
 **Added:** Power's pointer (`widget/cursor.rs`) and pressing through accessibility without the mouse; the phone
 app has a new screen in Power's colour (sent over the link).
