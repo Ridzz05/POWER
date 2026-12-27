@@ -1,6 +1,6 @@
 //! What Power can do on this PC when the model, or the owner, asks for it.
 
-mod answers;
+pub mod answers;
 mod apps;
 mod command;
 mod device;

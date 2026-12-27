@@ -17,8 +17,8 @@ fn agent() -> ureq::Agent {
 
 /// How much of one currency a unit of another buys: the European Central Bank's reference rate of the last working day.
 pub fn rate(from: &str, to: &str) -> Result<f64, String> {
-    json(&format!("https://api.frankfurter.dev/v1/latest?base={from}&symbols={to}"))
-        .and_then(|found| found["rates"][to].as_f64().ok_or("no such rate".into()))
+    json(&format!("https://api.frankfurter.dev/v2/providers/ecb/rates?base={from}&quotes={to}"))
+        .and_then(|found| found[0]["rate"].as_f64().ok_or("no such rate".into()))
         .map_err(|e| {
             log!("  (exchange rate: {e})");
             lang::pick("I cannot get the exchange rate right now, sir.", "Maaf, Tuan, kursnya sedang tidak bisa saya ambil.").into()
@@ -100,7 +100,7 @@ fn first_video(page: &str) -> Option<(String, String)> {
 }
 
 /// Two songs at once are noise: whatever plays now, in any app, is paused first.
-fn pause_all() -> windows::core::Result<()> {
+pub fn pause_all() -> windows::core::Result<()> {
     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as Manager;
     for session in Manager::RequestAsync()?.join()?.GetSessions()? {
         let _ = session.TryPauseAsync()?.join();

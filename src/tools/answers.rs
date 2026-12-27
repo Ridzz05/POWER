@@ -10,7 +10,7 @@ enum Part {
 }
 
 /// "2,5" and "1.500" as Indonesians write them, "2.5" and "1,500" as English does.
-fn number(word: &str, indonesian: bool) -> Option<f64> {
+pub fn number(word: &str, indonesian: bool) -> Option<f64> {
     if !word.starts_with(|c: char| c.is_ascii_digit()) {
         const WORDS: [(&str, &str); 13] = [
             ("nol", "zero"),
@@ -30,7 +30,12 @@ fn number(word: &str, indonesian: bool) -> Option<f64> {
         return WORDS.iter().position(|w| w.0 == word || w.1 == word).map(|n| n as f64);
     }
     let (thousands, decimal) = if indonesian { ('.', ',') } else { (',', '.') };
-    let grouped = |sign: char| word.split(sign).skip(1).all(|part| part.len() >= 3 && part.as_bytes()[..3].iter().all(u8::is_ascii_digit));
+    // "1.500.000": groups of three after a first one that is not zero. "0.125" and "2.71999" are decimals in any language.
+    let grouped = |sign: char| {
+        let whole = word.split(if sign == '.' { ',' } else { '.' }).next().unwrap_or_default();
+        let (first, others) = whole.split_once(sign).unwrap_or((whole, "000"));
+        first.len() <= 3 && first != "0" && others.split(sign).all(|part| part.len() == 3 && part.bytes().all(|b| b.is_ascii_digit()))
+    };
     // "2.5" in an Indonesian sentence can only be a decimal.
     let decimal = if word.contains(thousands) && !grouped(thousands) { thousands } else { decimal };
     word.chars()
@@ -43,6 +48,11 @@ fn number(word: &str, indonesian: bool) -> Option<f64> {
 
 fn parts(request: &str, indonesian: bool) -> Option<Vec<Part>> {
     let mut text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("'s", " is");
+    // Dates, and "always"; and one number as a part of another, which is no sum of these signs.
+    let part_of = ["berapa persen", "berapa %", "what percent", "what %"];
+    if text.matches('/').count() > 1 || ["9/11", "24/7"].iter().chain(&part_of).any(|said| text.contains(said)) {
+        return None;
+    }
     for (said, sign) in [
         ("divided by", "/"),
         ("multiplied by", "*"),
@@ -54,6 +64,7 @@ fn parts(request: &str, indonesian: bool) -> Option<Vec<Part>> {
         ("percent of", "% * "),
         ("% of", "% * "),
         ("+", " + "),
+        ("^", " ^ "),
         ("×", " * "),
         ("÷", " / "),
         ("*", " * "),
@@ -106,6 +117,13 @@ fn parts(request: &str, indonesian: bool) -> Option<Vec<Part>> {
 
 /// Powers first, then times and divided, then plus and minus. "200 minus 10%" takes a tenth of the 200 off, as it is meant.
 fn work_out(parts: &[Part]) -> Option<f64> {
+    if let [rest @ .., Part::Sign(sign @ ('+' | '-')), Part::Number(part), Part::Sign('%')] = parts {
+        let whole = match rest {
+            [Part::Number(whole)] => *whole,
+            _ => work_out(rest)?,
+        };
+        return Some(whole * (1.0 + if *sign == '+' { *part } else { -part } / 100.0));
+    }
     let mut numbers = Vec::new();
     let mut signs = Vec::new();
     let mut percent = Vec::new();
@@ -123,8 +141,10 @@ fn work_out(parts: &[Part]) -> Option<f64> {
     if signs.is_empty() || numbers.len() != signs.len() + 1 {
         return None;
     }
-    if let ([whole, part], [sign @ ('+' | '-')], [false, true]) = (&numbers[..], &signs[..], &percent[..]) {
-        return Some(whole * (1.0 + if *sign == '+' { *part } else { -part } / 100.0));
+    // Anywhere else it is unclear what a percentage is added to: "200 minus 10% plus 5".
+    let beside = |at: usize| [at.checked_sub(1), Some(at)].into_iter().flatten().filter_map(|s| signs.get(s)).any(|s| "+-".contains(*s));
+    if (0..percent.len()).any(|at| percent[at] && beside(at)) {
+        return None;
     }
     for (n, part) in numbers.iter_mut().zip(&percent) {
         *n /= if *part { 100.0 } else { 1.0 };
@@ -149,9 +169,11 @@ fn work_out(parts: &[Part]) -> Option<f64> {
     numbers.pop()
 }
 
-/// With separators as the language writes them, and no more than four decimals.
+/// With separators as the language writes them, and four decimals at most, or three digits that count when it is tiny.
 pub fn written(n: f64, indonesian: bool) -> String {
-    let text = format!("{:.4}", n.abs());
+    let tiny = n != 0.0 && n.abs() < 0.1;
+    let places = if tiny { (-n.abs().log10()).ceil().min(10.0) as usize + 2 } else { 4 };
+    let text = format!("{:.places$}", n.abs());
     let (whole, rest) = text.split_once('.').unwrap_or((&text, ""));
     let mut grouped = String::new();
     for (i, digit) in whole.chars().enumerate() {
@@ -166,6 +188,35 @@ pub fn written(n: f64, indonesian: bool) -> String {
         grouped.push_str(rest);
     }
     format!("{}{grouped}", if n < 0.0 && grouped != "0" { "-" } else { "" })
+}
+
+/// The minutes in what was said, "an hour", "1 jam 30 menit", "satu setengah jam", and the words that do not belong to them.
+/// None when a number is something else: "jam 10" is a time of day.
+pub fn duration<'a>(words: &[&'a str]) -> Option<(Option<f64>, Vec<&'a str>)> {
+    let (mut total, mut amount, mut rest) = (None, None, Vec::new());
+    for (at, &word) in words.iter().enumerate() {
+        let unit = |word: &str| match word {
+            "menit" | "minute" | "minutes" => Some(1.0),
+            "jam" | "hour" | "hours" => Some(60.0),
+            _ => None,
+        };
+        if let Some(unit) = unit(word) {
+            total = Some(total.unwrap_or(0.0) + amount.take()? * unit);
+            continue;
+        }
+        match word {
+            "sejam" => total = Some(total.unwrap_or(0.0) + 60.0),
+            "setengah" | "half" => amount = Some(amount.unwrap_or(0.0) + 0.5),
+            "and" | "a" | "an" if amount.is_some() => {}
+            "a" | "an" if words.get(at + 1).is_some_and(|next| unit(next).is_some()) => amount = Some(1.0),
+            _ => match word.replace(',', ".").parse().ok().or_else(|| number(word, true)) {
+                Some(n) if amount.replace(n).is_some() => return None,
+                Some(_) => {}
+                None => rest.push(word),
+            },
+        }
+    }
+    (amount.is_none() && total.is_none_or(|m| m > 0.0 && m <= 1440.0)).then_some((total, rest))
 }
 
 /// What is measured, how many of the base unit one is, and the names it goes by. The first two names are the ones said.
@@ -245,8 +296,31 @@ fn unit(word: &str) -> Option<Unit> {
 /// "5 mil berapa kilometer", "how many cups are in 2 liters": how much, of what, and in what. The unit after the number is
 /// the one that is known.
 fn conversion(request: &str, indonesian: bool) -> Option<(f64, Unit, Unit)> {
-    let text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace(['$', '€'], " ").replace(" rp ", " ");
-    let words: Vec<&str> = text.split_whitespace().map(|w| w.trim_end_matches(',')).collect();
+    let mut text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("rp.", "rp ");
+    for (sign, name) in [("$", " dollar "), ("€", " euro "), ("£", " gbp ")] {
+        text = text.replace(sign, name);
+    }
+    let starts_with_digit = |word: &str| word.starts_with(|c: char| c.is_ascii_digit());
+    let mut words: Vec<&str> = Vec::new();
+    for word in text.split_whitespace().map(|w| w.trim_end_matches(',')) {
+        match word.strip_prefix("rp").filter(|rest| starts_with_digit(rest)) {
+            Some(rest) => words.extend(["rp", rest]),
+            None => words.push(word),
+        }
+    }
+    // Said in front of its number, "$5 million" or "USD 100", a currency is put behind it. Not in "berapa rupiah 100 dolar".
+    let is_money = |words: &[&str]| matches!(unit(&words.join(" ")), Some(Unit::Money(_)));
+    let mut at = 0;
+    while at + 1 < words.len() {
+        let scaled = words.get(at + 2).is_some_and(|w| matches!(*w, "ribu" | "thousand" | "juta" | "million"));
+        let last = at + 1 + usize::from(scaled);
+        let named = |many: usize| words.get(last + 1..last + 1 + many).is_some_and(is_money);
+        if is_money(&words[at..=at]) && starts_with_digit(words[at + 1]) && !named(1) && !named(2) {
+            words[at..=last].rotate_left(1);
+            at = last;
+        }
+        at += 1;
+    }
     let (mut amount, mut known, mut wanted, mut at) = (None, None, None, 0);
     while at < words.len() {
         // Names of two words before those of one: "dolar singapura".
@@ -270,7 +344,11 @@ fn conversion(request: &str, indonesian: bool) -> Option<(f64, Unit, Unit)> {
             // "How many cups in a liter", "satu mil" is a number of its own.
             "a" | "an" if amount.is_none() => amount = Some(1.0),
             word => {
-                if amount.replace(number(word, indonesian)?).is_some() {
+                let n = match word.strip_prefix('-') {
+                    Some(rest) => -number(rest, indonesian)?,
+                    None => number(word, indonesian)?,
+                };
+                if amount.replace(n).is_some() {
                     return None;
                 }
             }
@@ -302,17 +380,24 @@ fn converted(amount: f64, from: Unit, to: Unit, rate: impl FnOnce(&str, &str) ->
 
 fn spoken(amount: f64, unit: Unit, indonesian: bool) -> String {
     // Two decimals are plenty for what is measured, but not for what is tiny.
-    let places = if amount.abs() < 0.1 { 1e4 } else { 100.0 };
-    let amount = written((amount * places).round() / places, indonesian);
+    let amount = written(if amount.abs() < 0.1 { amount } else { (amount * 100.0).round() / 100.0 }, indonesian);
+    // "1 mile", not "1 miles".
+    let named = |names: &[&str]| match names[usize::from(indonesian)] {
+        "inches" if amount == "1" => "inch".into(),
+        "feet" if amount == "1" => "foot".into(),
+        "pounds sterling" if amount == "1" => "pound sterling".into(),
+        name if amount == "1" && !indonesian => name.trim_end_matches('s').to_string(),
+        name => name.to_string(),
+    };
     match unit {
-        Unit::Measure(at) => format!("{amount} {}", UNITS[at].2[usize::from(indonesian)]),
+        Unit::Measure(at) => format!("{amount} {}", named(UNITS[at].2)),
         Unit::Degrees(scale) => {
             let name = [("C", "Celsius"), ("F", "Fahrenheit"), ("K", "Kelvin")].iter().find(|n| n.0.starts_with(scale)).map_or("", |n| n.1);
             format!("{amount} {} {name}", if indonesian { "derajat" } else { "degrees" })
                 .replace("degrees Kelvin", "Kelvin")
                 .replace("derajat Kelvin", "Kelvin")
         }
-        Unit::Money(at) => format!("{amount} {}", MONEY[at].1[usize::from(indonesian)]),
+        Unit::Money(at) => format!("{amount} {}", named(MONEY[at].1)),
     }
 }
 
@@ -344,6 +429,8 @@ pub enum Clock {
 
 pub fn clock_wanted(request: &str) -> Option<Clock> {
     let text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("what's", "what is").replace(',', "");
+    let text =
+        text.replace("right now", "").replace("at the moment", "").replace("di sini", "").replace(" here", "").replace("saat ini", "");
     let words: Vec<&str> =
         text.split_whitespace().filter(|w| !matches!(*w, "power" | "sekarang" | "ini" | "now" | "ya" | "sih" | "tolong")).collect();
     let text = words.join(" ");
@@ -403,6 +490,15 @@ mod tests {
             ("10 in to cm", false, "25.4 centimeters"),
             ("100 dolar berapa rupiah?", true, "1.600.000 rupiah"),
             ("2 dolar singapura ke rupiah", true, "32.000 rupiah"),
+            ("$100 berapa rupiah?", true, "1.600.000 rupiah"),
+            ("Rp50.000 berapa dolar?", true, "800.000.000 dolar"),
+            ("How much is $2 million in euros?", false, "32,000,000,000 euros"),
+            ("-40 celsius to fahrenheit", false, "-40 degrees Fahrenheit"),
+            ("1.609344 km in miles", false, "1 mile"),
+            ("Rp 50.000 berapa dolar?", true, "800.000.000 dolar"),
+            ("USD 100 to IDR", false, "1,600,000 rupiah"),
+            ("Berapa rupiah 100 dolar singapura", true, "1.600.000 rupiah"),
+            ("1 mm berapa kilometer?", true, "0,000001 kilometer"),
         ] {
             assert_eq!(answer(request, indonesian).unwrap_or_default(), wanted, "{request}");
         }
@@ -418,10 +514,60 @@ mod tests {
     }
 
     #[test]
+    fn numbers_are_read_in_either_way_of_writing() {
+        for (word, indonesian, n) in [
+            ("0.125", true, 0.125),
+            ("2.71999", true, 2.71999),
+            ("0,125", false, 0.125),
+            ("1.500", true, 1500.0),
+            ("2.500.000,75", true, 2_500_000.75),
+            ("1,500.5", false, 1500.5),
+            ("36.65", true, 36.65),
+        ] {
+            assert_eq!(number(word, indonesian), Some(n), "{word}");
+        }
+        for word in ["36.65°c", "1,50€", "1.abé"] {
+            assert_eq!((number(word, true), number(word, false)), (None, None), "{word}");
+        }
+        assert_eq!(written(0.000054262, true), "0,0000543");
+    }
+
+    #[test]
+    fn what_only_looks_like_a_sum_is_left_to_the_model() {
+        let sum = |request: &str| work_out(&parts(request, true)?).map(|n| written(n, true));
+        for said in ["20 berapa persen dari 80?", "20 is what percent of 80?", "What is 9/11?", "28/12/2026", "200 minus 10% plus 5"] {
+            assert_eq!(sum(said), None, "{said}");
+        }
+        assert_eq!(sum("100 plus 50 minus 10%").as_deref(), Some("135"));
+        assert_eq!(sum("200 ribu dikali 2 dikurangi 10 persen").as_deref(), Some("360.000"));
+        assert_eq!(sum("berapa 0.125 kali 8").as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn a_length_of_time_is_told_from_a_time_of_day() {
+        for (said, minutes) in [
+            ("1 jam 30 menit", 90.0),
+            ("satu setengah jam", 90.0),
+            ("half an hour", 30.0),
+            ("dua jam", 120.0),
+            ("an hour", 60.0),
+            ("1,5 jam", 90.0),
+        ] {
+            assert_eq!(duration(&said.split(' ').collect::<Vec<_>>()), Some((Some(minutes), vec![])), "{said}");
+        }
+        for said in ["jam 10", "setengah 2 jam", "10", "0 menit", "9000 jam"] {
+            assert_eq!(duration(&said.split(' ').collect::<Vec<_>>()), None, "{said}");
+        }
+        assert_eq!(duration(&["musik"]), Some((None, vec!["musik"])));
+    }
+
+    #[test]
     fn the_time_is_known_by_its_words() {
         for (request, wanted) in [
             ("Jam berapa sekarang?", Clock::Time(None)),
             ("What time is it?", Clock::Time(None)),
+            ("Jam berapa di sini?", Clock::Time(None)),
+            ("What time is it in Tokyo right now?", Clock::Time(Some("tokyo".into()))),
             ("Jam berapa di New York sekarang?", Clock::Time(Some("new york".into()))),
             ("Hari ini tanggal berapa?", Clock::Date),
             ("What's the date today?", Clock::Date),

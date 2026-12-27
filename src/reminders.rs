@@ -391,38 +391,30 @@ pub fn cancel(which: &str) -> Result<String, String> {
     Ok(if lang::indonesian() { format!("Sudah saya batalkan, Tuan: {gone}.") } else { format!("Cancelled, sir: {gone}.") })
 }
 
-/// The text of the reminder said last, for "remind me again in ten minutes".
+/// The text of the reminder said last, or of all that were said together, for "remind me again in ten minutes".
 static LAST: Mutex<Option<String>> = Mutex::new(None);
 
 /// "Tunda 10 menit", "snooze", "remind me again in 5 minutes": how many minutes, ten when that is not said.
 fn snooze_wanted(request: &str) -> Option<f64> {
-    let text = request.to_lowercase().replace(['.', ',', '!', '?'], " ");
-    let words: Vec<&str> =
-        text.split_whitespace().filter(|w| !matches!(*w, "power" | "tolong" | "please" | "dong" | "ya" | "dulu")).collect();
-    let (mut minutes, mut asked) = (None, words.join(" ").starts_with("nanti ingatkan lagi"));
-    for lead in [
+    let text = request.to_lowercase();
+    let polite = ["", "power", "tolong", "please", "dong", "ya", "dulu"];
+    let words = text.split_whitespace().map(|w| w.trim_matches(['.', ',', '!', '?'])).filter(|w| !polite.contains(w));
+    let words: Vec<&str> = words.collect();
+    let leads = [
         &["tunda"][..],
         &["snooze"],
+        &["nanti", "ingatkan", "lagi"],
         &["ingatkan", "lagi"],
         &["ingatkan", "saya", "lagi"],
         &["remind", "me", "again"],
         &["ingetin", "lagi"],
-    ] {
-        asked |= words.starts_with(lead);
-    }
-    for word in &words {
-        match *word {
-            "setengah" | "half" => minutes = Some(30.0),
-            "jam" | "hour" | "hours" => minutes = Some(minutes.map_or(60.0, |n| if n == 30.0 { 30.0 } else { n * 60.0 })),
-            "tunda" | "snooze" | "nanti" | "ingatkan" | "ingetin" | "saya" | "lagi" | "remind" | "me" | "again" | "it" | "in" | "for"
-            | "dalam" | "menit" | "minute" | "minutes" | "an" | "a" | "pengingatnya" | "pengingat" | "alarmnya" | "sebentar" | "later"
-            | "selama" | "itu" => {}
-            "satu" | "one" | "sejam" => minutes = Some(if *word == "sejam" { 60.0 } else { 1.0 }),
-            // About something else: "tunda rapat besok".
-            other => minutes = Some(other.parse::<f64>().ok().filter(|n| (1.0..=1440.0).contains(n))?),
-        }
-    }
-    asked.then(|| minutes.unwrap_or(10.0))
+    ];
+    let rest = leads.iter().find_map(|lead| words.strip_prefix(*lead))?;
+    let (minutes, rest) = crate::tools::answers::duration(rest)?;
+    // About something else: "tunda rapat besok".
+    let known =
+        ["lagi", "it", "in", "for", "dalam", "pengingatnya", "pengingat", "alarmnya", "sebentar", "later", "selama", "itu", "again"];
+    rest.iter().all(|word| known.contains(word)).then(|| minutes.unwrap_or(10.0))
 }
 
 /// Set the reminder said last once more.
@@ -452,7 +444,8 @@ pub fn due() -> Vec<(String, bool)> {
     if let Err(e) = write(&waiting) {
         log!("error: {e}");
     }
-    *LAST.lock().unwrap() = due.last().map(|r| r["text"].as_str().unwrap_or_default().to_string());
+    let texts: Vec<&str> = due.iter().filter_map(|r| r["text"].as_str()).filter(|text| !text.is_empty()).collect();
+    *LAST.lock().unwrap() = Some(texts.join(lang::pick(" and ", " dan ")));
     // Spoken in the language it was asked in.
     due.iter().map(|r| (announce(r, now), r["indonesian"] == true)).collect()
 }
@@ -522,10 +515,20 @@ mod tests {
             ("Ingatkan lagi setengah jam lagi", 30.0),
             ("Remind me again in 2 hours", 120.0),
             ("Tunda satu jam ya", 60.0),
+            ("Tunda satu setengah jam", 90.0),
+            ("Snooze 1.5 hours", 90.0),
+            ("Tunda 1 jam 30 menit", 90.0),
         ] {
             assert_eq!(snooze_wanted(said), Some(minutes), "{said}");
         }
-        for said in ["Tunda rapat besok", "Ingatkan saya 10 menit lagi", "Remind me again about the meeting", "10 menit"] {
+        for said in [
+            "Tunda rapat besok",
+            "Tunda jam 10",
+            "Ingatkan lagi jam 7",
+            "Ingatkan saya 10 menit lagi",
+            "Remind me again about the meeting",
+            "10 menit",
+        ] {
             assert_eq!(snooze_wanted(said), None, "{said}");
         }
     }
