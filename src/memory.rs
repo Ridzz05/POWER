@@ -77,7 +77,8 @@ fn home_told(said: &str) -> Option<String> {
             || before.ends_with([',', ':'])
             || ["sekarang", "power", "bahwa", "ingat", "dan", "jadi", "karena", "now", "that", "and", "remember", "because"]
                 .contains(&before.rsplit(' ').next()?);
-        own.then(|| tools::city(&sentence[start + lead.len() - 3..])).flatten()
+        // A place has a capital: "dekat kampus" and "lantai dua" are not cities.
+        own.then(|| tools::city(&sentence[start + lead.len() - 3..])).flatten().filter(|c| c.starts_with(char::is_uppercase))
     })
 }
 
@@ -186,6 +187,9 @@ mod tests {
             ("Kalau saya tinggal di Bali enak ya", None),
             ("Dulu saya tinggal di Medan", None),
             ("Saya tinggal di rumah saja hari ini", None),
+            ("saya tinggal di dekat kampus", None),
+            ("Aku tinggal di lantai dua", None),
+            ("Saya tinggal di pinggir kota", None),
             ("Adik saya tinggal di Medan", None),
             ("Ingat, sekarang saya tinggal di Bandung", Some("Bandung")),
         ] {

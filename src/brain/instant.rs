@@ -236,7 +236,9 @@ fn app_wanted(text: &str) -> Option<(&'static str, Value)> {
         return Some(("close_app", json!({"app": "browser"})));
     }
     let name = ["buka ", "open ", "launch "].iter().find_map(|verb| text.strip_prefix(verb))?;
-    (tools::is_browser(name) || name.split(' ').count() <= 5 && tools::is_app(name)).then(|| ("open", json!({"target": name})))
+    // "Buka folder", with no name, is not an app that happens to start with that word.
+    let folder = name.split(' ').any(|w| matches!(w, "folder" | "folders" | "foldernya" | "direktori" | "directory"));
+    (tools::is_browser(name) || !folder && name.split(' ').count() <= 5 && tools::is_app(name)).then(|| ("open", json!({"target": name})))
 }
 
 pub fn parse(request: &str) -> Option<(&'static str, Value)> {

@@ -9,7 +9,10 @@ use windows::{
     core::{w, PWSTR},
     Win32::UI::Shell::{AssocQueryStringW, ASSOCF_IS_PROTOCOL, ASSOCSTR, ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME},
 };
-use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+use windows_sys::Win32::{
+    System::Registry::{RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_ANY},
+    UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+};
 
 use super::{apps, folders};
 use crate::{lang, system::wide};
@@ -54,19 +57,37 @@ pub fn browser_asked(request: &str) -> Option<String> {
     Some(if lang::indonesian() { format!("Browser Tuan adalah {name}.") } else { format!("Your browser is {name}, sir.") })
 }
 
+/// Windows also opens "winword" and the like, which are registered under "App Paths" and not on PATH.
+fn is_registered(name: &str) -> bool {
+    let key = wide(&format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}.exe"));
+    [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER].iter().any(|&root| unsafe {
+        RegGetValueW(root, key.as_ptr(), null(), RRF_RT_ANY, null_mut(), null_mut(), null_mut()) == 0
+    })
+}
+
+/// A shortcut on the desktop (not from Windows' list of apps) can run any script, whatever it is called.
+fn must_ask(app: &apps::App, sure: bool) -> bool {
+    let name = app.name.to_lowercase();
+    !sure || !app.file.starts_with("shell:") || is_terminal(&name) || name.contains("uninstall")
+}
+
 /// What the owner calls `target`: its name, what opens it, and whether to ask first.
 pub fn resolve(target: &str) -> Result<(String, String, bool), String> {
+    // "cmd" alone would be taken for "Git CMD".
+    let target = if target.eq_ignore_ascii_case("cmd") { "Command Prompt" } else { target };
     if let Some((name, file)) = browser().filter(|_| is_browser(target)) {
         return Ok((name, file, false));
     }
     let known = KNOWN.contains(&target.to_lowercase().as_str());
     if !known && !target.contains(['\\', '/', ':', '.', '~']) {
         if let Some((app, sure)) = apps::find(target) {
-            let name = app.name.to_lowercase();
-            let ask = !sure || is_terminal(&name) || name.contains("uninstall");
+            let ask = must_ask(&app, sure);
             return Ok((app.name, app.file, ask));
         }
-        let on_path = || std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|dir| dir.join(format!("{target}.exe")).is_file());
+        let on_path = || {
+            std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|dir| dir.join(format!("{target}.exe")).is_file())
+                || is_registered(target)
+        };
         if let Some(folder) = folders::named(target).filter(|_| !on_path()) {
             let name = folder.file_name().unwrap_or_default().to_string_lossy();
             // Nobody said it was a folder.
@@ -181,6 +202,10 @@ mod tests {
         assert_eq!(asks("Command Prompt"), Ok(true));
         assert_eq!(asks("File Explorer"), Ok(false));
         assert_eq!(asks("shutdown"), Ok(true)); // no app, but Windows would run it
+        assert_eq!(asks("iexplore"), Ok(true)); // known to Windows by "App Paths" only
+        assert_eq!(resolve("cmd").map(|(name, ..)| name), Ok("Command Prompt".into()));
+        let app = |file: &str| apps::App { name: "Deploy".into(), file: file.into() };
+        assert!(must_ask(&app(r"C:\Users\x\Desktop\Deploy.lnk"), true) && !must_ask(&app(r"shell:AppsFolder\Deploy"), true));
         assert!(asks("no such application").is_err());
     }
 

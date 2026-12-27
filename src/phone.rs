@@ -439,10 +439,12 @@ mod tests {
 
         let mut phone = client(port, &pairing.cert, &pairing.token);
         assert_eq!(read(&mut phone).unwrap().0, OK);
-        assert_eq!(read(&mut phone).unwrap().0, TINT);
-        assert_eq!(read(&mut phone).unwrap(), (LANGUAGE, b"en".to_vec()));
+        // Tests running beside this one also say things to "the phone"; those are passed over.
+        let expect = |phone: &mut _, kind, body: &[u8]| while read(phone).unwrap() != (kind, body.to_vec()) {};
+        while read(&mut phone).unwrap().0 != TINT {}
+        expect(&mut phone, LANGUAGE, b"en");
         language(true);
-        assert_eq!(read(&mut phone).unwrap(), (LANGUAGE, b"id".to_vec()));
+        expect(&mut phone, LANGUAGE, b"id");
         phone.write_all(&frame(MIC, &[1])).unwrap();
         phone.write_all(&frame(AUDIO, &16_384i16.to_le_bytes())).unwrap();
         phone.write_all(&frame(SPEAKER, &[1])).unwrap();
@@ -457,9 +459,9 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         phone.write_all(&frame(PING, &[])).unwrap();
-        assert_eq!(read(&mut phone).unwrap().0, OK);
+        while read(&mut phone).unwrap().0 != OK {}
         said("Yes, sir?");
-        assert_eq!(read(&mut phone).unwrap(), (SAID, b"Yes, sir?".to_vec()));
+        expect(&mut phone, SAID, b"Yes, sir?");
         phone.write_all(&frame(MIC, &[0])).unwrap();
         assert!(mic.recv_timeout(Duration::from_secs(5)).is_err_and(|e| e == std::sync::mpsc::RecvTimeoutError::Disconnected));
         std::fs::remove_dir_all(folder).unwrap();

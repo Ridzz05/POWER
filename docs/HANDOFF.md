@@ -1,5 +1,14 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: review of your three commits, five fixes
+**Fixed:** a shortcut on the desktop opened without a "yes", though it can run a script; now it asks (apps in Windows'
+own list do not, and win over a desktop shortcut of the same name). "Buka folder" with no name opened some app here.
+"winword" was "not found" (now "App Paths" is looked at). "cmd" opened Git CMD. "Saya tinggal di dekat kampus" /
+"lantai dua" / "pinggir kota" were kept as the city and replaced the real one; a city now needs a capital.
+**Tests:** the phone test failed here when others ran beside it (they send to the same link). 80 pass, three runs.
+**Open, yours to judge:** a remembered "Rizki lives in Bandung" or "Home city is Bandung" is no longer read as home.
+"Buka QR" needs no "yes", so anyone near the microphone can pair a phone. **Not tested:** spoken requests.
+
 ## 2026-12-28, Ilham's agent: folders on every drive, the default browser, seven spoken requests fixed
 From a spoken test: the local model turned "Microsoft Word" into WordPad, "my browser" into Chrome, and typed "English" when
 asked to change the language. Such requests are now recognised by their words in `brain/instant.rs`, without the model.
