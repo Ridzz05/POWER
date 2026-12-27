@@ -184,6 +184,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
                 widget::heard("");
                 for (said, indonesian) in news {
                     lang::set(indonesian);
+                    brain.said(&said);
                     room.say(&said);
                 }
                 lang::set(language);

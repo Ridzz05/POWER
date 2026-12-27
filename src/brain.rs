@@ -58,11 +58,20 @@ pub struct Brain {
     address_bar: bool,
     /// The owner said to stop asking yes or no. Only their own words switch it, and a restart ends it.
     bypass: bool,
+    /// The last answer as it was spoken. The history also holds what tools reported.
+    last_said: String,
 }
 
 impl Brain {
     pub fn new(config: Config) -> Self {
-        Self { client: Client::new(config), history: Vec::new(), typed: String::new(), address_bar: false, bypass: false }
+        Self {
+            client: Client::new(config),
+            history: Vec::new(),
+            typed: String::new(),
+            address_bar: false,
+            bypass: false,
+            last_said: String::new(),
+        }
     }
 
     /// Get the model ready in the background, before it is needed.
@@ -78,6 +87,19 @@ impl Brain {
     /// One request, including any tools it needs. None when the host abandoned it before
     /// anything was done; the history is then left as it was.
     pub fn ask(&mut self, text: &str, host: &mut dyn Host) -> Result<Option<String>, String> {
+        let reply = self.answer(text, host);
+        if let Ok(Some(said)) = &reply {
+            self.last_said.clone_from(said);
+        }
+        reply
+    }
+
+    /// Something was said without being asked, such as a reminder.
+    pub fn said(&mut self, text: &str) {
+        self.last_said = text.into();
+    }
+
+    fn answer(&mut self, text: &str, host: &mut dyn Host) -> Result<Option<String>, String> {
         if let Some(on) = instant::bypass_wanted(text) {
             self.bypass = on;
             log!("  bypass mode {}", if on { "on" } else { "off" });
@@ -100,7 +122,7 @@ impl Brain {
         let known = briefing::wanted(text)
             .then(briefing::today)
             .or_else(|| reminders::snooze(text))
-            .or_else(|| said_last(text, &self.history))
+            .or_else(|| said_last(text, &self.last_said))
             .or_else(|| tools::browser_asked(text))
             .or_else(|| tools::answer(text))
             .or_else(|| Some(self.tool("weather", &tools::weather_wanted(text)?, true, host)))
@@ -449,7 +471,7 @@ fn trim_history(history: &mut Vec<Value>, limit: usize) {
 }
 
 /// "Ulangi", "what did you say?": the last answer once more, word for word.
-fn said_last(request: &str, history: &[Value]) -> Option<String> {
+fn said_last(request: &str, last: &str) -> Option<String> {
     let text = request.to_lowercase().replace(['.', ',', '!', '?'], "").replace("power", "");
     let again = [
         "ulangi", "ulangi lagi", "coba ulangi", "tolong ulangi", "ulang", "ulangi jawabannya", "ulangi yang tadi", "apa tadi", "tadi apa",
@@ -459,15 +481,11 @@ fn said_last(request: &str, history: &[Value]) -> Option<String> {
     if !again.contains(&text.trim()) {
         return None;
     }
-    let said = |m: &&Value| m["role"] == "assistant" && m["content"].as_str().is_some_and(|c| !c.is_empty());
-    Some(
-        history
-            .iter()
-            .rev()
-            .find(said)
-            .and_then(|m| m["content"].as_str())
-            .map_or_else(|| lang::pick("I have not said anything yet, sir.", "Saya belum mengatakan apa-apa, Tuan.").into(), String::from),
-    )
+    Some(if last.is_empty() {
+        lang::pick("I have not said anything yet, sir.", "Saya belum mengatakan apa-apa, Tuan.").into()
+    } else {
+        last.into()
+    })
 }
 
 #[cfg(test)]
@@ -476,14 +494,9 @@ mod tests {
 
     #[test]
     fn the_last_answer_is_repeated_word_for_word() {
-        let history = [
-            json!({"role": "assistant", "content": "At seven, sir."}),
-            json!({"role": "user", "content": "thanks"}),
-            json!({"role": "assistant", "content": ""}),
-        ];
-        assert_eq!(said_last("What did you say?", &history).as_deref(), Some("At seven, sir."));
-        assert_eq!(said_last("Ulangi lagunya", &history), None);
-        assert!(said_last("Ulangi.", &[]).is_some());
+        assert_eq!(said_last("What did you say?", "At seven, sir.").as_deref(), Some("At seven, sir."));
+        assert_eq!(said_last("Ulangi lagunya", "At seven, sir."), None);
+        assert!(said_last("Ulangi.", "").is_some_and(|said| !said.is_empty()));
     }
 
     #[test]

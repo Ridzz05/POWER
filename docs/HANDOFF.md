@@ -46,6 +46,7 @@ Kept up to date with every commit of this series.
 - "Apa berita hari ini?" reads four headlines from Antara, "what's in the news?" from BBC News: public feeds, no key.
 - "Bacakan yang saya salin", "read my clipboard": only on request, up to about 1000 characters. Like any answer it is part of the conversation the model sees; the guide says so.
 - Fixes from a review of this series: "0.125 kali 8", "Rp50.000 berapa dolar?", "20 berapa persen dari 80?" (now left to the model), "tunda satu setengah jam", "jam berapa di sini?". Reminders said together are put off together. Rates come from version 2 of the Frankfurter API; the first is deprecated. Your fix for "1,25°" is in, in a stricter form.
+- "Ulangi" also repeats a reminder, and no longer reads out what a tool reported.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README
