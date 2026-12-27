@@ -1,11 +1,13 @@
 //! What Power says without being asked: reminders and timers, kept in `reminders.json`, and a low battery.
-// shortcut: times are local clock time, so a change of time zone or to summer time shifts them; keep UTC if that matters.
+// Times are local clock time: "at seven" is seven on the clock wherever the owner is. A timer counts minutes instead, so it
+// also keeps how far the clock was from UTC, and moves with it.
 
 use serde_json::{json, Value};
 use windows_sys::Win32::{
     Foundation::{FILETIME, SYSTEMTIME},
     System::{
         Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
+        SystemInformation::GetSystemTime,
         Time::{FileTimeToSystemTime, SystemTimeToFileTime},
     },
 };
@@ -60,10 +62,35 @@ fn now() -> i64 {
     seconds(&log::now()).unwrap_or_default()
 }
 
+/// How far the clock is ahead of UTC, in seconds: whole quarters of an hour, everywhere.
+fn ahead_of_utc() -> i64 {
+    let utc = unsafe {
+        let mut t = std::mem::zeroed();
+        GetSystemTime(&mut t);
+        t
+    };
+    let ahead = now() - seconds(&utc).unwrap_or_default();
+    (ahead + 450).div_euclid(900) * 900
+}
+
+/// Timers set before the clock changed its zone, or to or from summer time, moved along with it.
+fn keep_length(all: &mut [Value], ahead: i64) {
+    for timer in all {
+        if let (Some(at), Some(was)) = (timer["at"].as_i64(), timer["ahead_of_utc"].as_i64()) {
+            timer["at"] = json!(at + ahead - was);
+            timer["ahead_of_utc"] = json!(ahead);
+        }
+    }
+}
+
 /// An error for a file that cannot be understood, so that it is not overwritten.
 fn read() -> Result<Vec<Value>, String> {
     match std::fs::read_to_string(config::root().join("reminders.json")) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("reminders.json is damaged: {e}")),
+        Ok(text) => {
+            let mut all: Vec<Value> = serde_json::from_str(&text).map_err(|e| format!("reminders.json is damaged: {e}"))?;
+            keep_length(&mut all, ahead_of_utc());
+            Ok(all)
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(format!("reminders.json cannot be read: {e}")),
     }
@@ -79,11 +106,14 @@ fn weekday(name: &str) -> Option<usize> {
     WEEKDAYS.iter().position(|d| d.0 == name || d.1.to_lowercase() == name)
 }
 
+/// A small model writes numbers as text now and then.
+fn minutes(args: &Value) -> Option<f64> {
+    args["in_minutes"].as_f64().or_else(|| args["in_minutes"].as_str()?.trim().parse().ok()).filter(|m| *m > 0.0)
+}
+
 /// When `args` ask for: `in_minutes`, or `time` with an optional `day`.
 fn when(args: &Value, now: i64) -> Result<i64, String> {
-    // A small model writes numbers as text now and then.
-    let minutes = args["in_minutes"].as_f64().or_else(|| args["in_minutes"].as_str()?.trim().parse().ok());
-    if let Some(minutes) = minutes.filter(|m| *m > 0.0) {
+    if let Some(minutes) = minutes(args) {
         return Ok(now + (minutes * 60.0).round() as i64);
     }
     let time = args["time"].as_str().unwrap_or_default().trim();
@@ -257,6 +287,9 @@ pub fn set(args: &Value) -> Result<String, String> {
     let text = if text.to_lowercase().starts_with("timer") { "" } else { text };
     let mut all = read()?;
     let mut new = json!({"at": at, "text": text, "indonesian": lang::indonesian()});
+    if minutes(args).is_some() {
+        new["ahead_of_utc"] = json!(ahead_of_utc());
+    }
     if let Some(repeat) = repeat {
         new["repeat"] = json!(repeat);
     }
@@ -401,6 +434,16 @@ pub fn low_battery(battery: Option<(u8, bool)>, warned: &mut u8) -> Option<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_timer_keeps_its_length_when_the_clock_changes() {
+        assert_eq!(ahead_of_utc() % 900, 0);
+        let mut all = [json!({"at": 1000, "ahead_of_utc": 25200}), json!({"at": 1000, "text": "at seven"})];
+        keep_length(&mut all, 28800);
+        assert_eq!((all[0]["at"].as_i64(), all[1]["at"].as_i64()), (Some(4600), Some(1000)));
+        keep_length(&mut all, 28800);
+        assert_eq!(all[0]["at"], 4600);
+    }
 
     #[test]
     fn times_are_understood() {
