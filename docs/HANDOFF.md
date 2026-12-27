@@ -32,6 +32,7 @@ Kept up to date with every commit of this series.
 - "Geser jendela ke kiri", "snap the window to the right" (`arrange`).
 - "Ambil screenshot": Windows keeps it in Pictures\Screenshots, as with its own shortcut.
 - Battery, free space and what is open ("baterai tinggal berapa?", "aplikasi apa saja yang terbuka?"), without the model.
+- "Kunci laptop", "lock the PC". Only the words were tested; the lock itself was not tried on the machine in use.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

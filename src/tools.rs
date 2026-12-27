@@ -45,6 +45,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             screen::close_app(&browser().filter(|_| is_browser(&app)).map_or(app, |(name, _)| name))
         }
         "screenshot" => screen::take_picture(),
+        "lock" => device::lock(),
         "arrange" => screen::arrange(&arg("how")),
         "switch_to" => screen::switch_to(&browser().filter(|_| is_browser(&arg("app"))).map_or(arg("app"), |(name, _)| name)),
         "close_tab" => match screen::select_tab(&arg("title")) {

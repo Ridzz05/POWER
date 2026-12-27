@@ -54,6 +54,14 @@ pub fn set_brightness(percent: Option<u32>, step: i32) -> Result<String, String>
     }
 }
 
+/// The lock screen, as the Windows key and L. Nothing is closed, and Power keeps listening.
+pub fn lock() -> Result<String, String> {
+    match unsafe { windows_sys::Win32::System::Shutdown::LockWorkStation() } {
+        0 => Err(lang::pick("Windows did not lock the screen", "Windows tidak mengunci layarnya, Tuan.").into()),
+        _ => Ok("Locked.".into()),
+    }
+}
+
 /// A question about the PC that has one exact answer: its battery, its free space, or what is open. Whole requests only.
 pub fn asked(request: &str) -> Option<String> {
     let text = request.to_lowercase().replace(['.', '?', '!', ','], " ").replace("what's", "what is");

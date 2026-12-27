@@ -78,3 +78,4 @@ Atur volume ke 30 persen | volume
 Redupkan layarnya | brightness
 Minimalkan jendela ini | arrange
 Ambil screenshot | screenshot
+Kunci laptop | lock
