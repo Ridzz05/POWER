@@ -6,8 +6,8 @@ desktop end of it (`src/phone.rs`, port 8176, `power phone pair|off`). Off until
 certificate and a token. New libraries: rustls (ring), rcgen, ring, qrcode.
 **Changed:** `ears.rs` and `voice/playback.rs` use the phone when it asks; `widget` passes captions and state on.
 **Tested:** `cargo test`; a test client over the real link (question, spoken answer, disconnect); the app
-installs and opens on an emulator. **Not tested:** the app on a real phone, the camera scan, echo with the
-phone's speaker, Tailscale.
+installs on a Poco X8 Pro, connects over Wi-Fi and runs a spoken command. **Not tested:** echo with the
+phone's speaker, Tailscale, screen-off for long periods.
 **Ilham's side:** pull and `cargo build`. Nothing to set unless you pair a phone. The APK's signing key is on
 Ridzz05's PC only, so releases of the app are built there.
 
