@@ -21,6 +21,7 @@ count too, but only when nothing follows.
 **Added:** "tutup tab X" / "close the X tab" closes the one tab of that name in the window in front (`close_tab`, not told to the model).
 "Perkecil kamu" and "ganti musik ke X" are known by their words.
 **Docs:** the README is now a shorter entry page. The details of use moved to `docs/GUIDE.md`; please add new ones there.
+"How it works" in the README has a diagram, the Windows services Power uses and its ports; keep it true when those change.
 **Merged:** your e8570dd, unchanged.
 **Tested:** 82 tests, 75 of 76 on the yardstick; Word and a named Edge tab really opened and closed by typed request.
 **Not tested:** live speech, the phone's microphone. Three short utterances in the spoken test were ignored; their text is not

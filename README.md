@@ -21,6 +21,7 @@ provider with an OpenAI-compatible API.
 - [Configuration](#configuration)
 - [Usage](#usage)
 - [Phone app](#phone-app)
+- [How it works](#how-it-works)
 - [Safety and privacy](#safety-and-privacy)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
@@ -142,6 +143,58 @@ Everything still runs on the PC.
 Anyone with the code can talk to your PC, so do not share it. The [user guide](docs/GUIDE.md#phone) covers use away from home,
 how to withdraw a code and how the link is protected.
 
+## How it works
+Power is one Windows program, `power.exe`. It starts two helper servers on this PC: whisper.cpp for speech recognition and, if
+you run the language model locally, llama.cpp.
+
+```mermaid
+flowchart TD
+    mic["Microphone or phone app"] -->|speech| whisper["whisper.cpp: speech to text"]
+    whisper -->|"wake phrase or follow-up"| rules["Rules for simple commands"]
+    rules -->|recognised| tools["Tools"]
+    rules -->|anything else| model["Language model, on this PC or at a provider"]
+    model -->|tool call| tools
+    tools -->|result| model
+    tools -->|"at once, or after your yes if risky"| windows["Windows: apps, files, screen, mouse, keyboard"]
+    model -->|answer| voice["Voice, captions and hologram"]
+```
+
+1. **Listening.** Power splits the sound into utterances and ends one after 0.6 seconds of silence. With the Smart Turn
+   model, it also judges by the voice whether you have finished.
+2. **Recognition.** whisper.cpp turns the utterance into text and tells Indonesian from English. Without a wake phrase, and
+   outside the 30 seconds after a reply, Power ignores what it heard.
+3. **Deciding.** Rules in the program recognise simple commands such as "scroll down" or "open Chrome" and run them at once.
+   Everything else goes to the language model, which may call one tool after another before it answers.
+4. **Acting.** Tools work through Windows itself. Before a risky action, Power asks and waits for a "yes".
+5. **Answering.** The reply is spoken while it is still being made, and the hologram shows it as captions. Power keeps listening
+   for "stop" and "hey Power" meanwhile.
+
+### What it uses in Windows
+
+| Task | Windows component |
+|------|-------------------|
+| Hear and speak | The default microphone and speaker, through WASAPI |
+| Find and press buttons, links and tabs | UI Automation, the accessibility tree that screen readers use |
+| Read the screen | A GDI screenshot, sent to the vision model; Power's own window is left out of it |
+| Click and type elsewhere | `SendInput`, once you have stopped using the mouse and keyboard |
+| Open apps and files | The Start menu's list of apps and the Windows shell |
+| Run commands | PowerShell, after a "yes" |
+| Show the hologram | A transparent layered window that stays on top |
+| Start at logon | The `Run` key of the current user in the registry |
+| End its servers | A job object, so that they stop with Power even after a crash |
+
+### Local ports
+
+| Port | Used for | Reachable from |
+|-----:|----------|----------------|
+| 8176 | Phone app, over TLS; only after pairing is turned on | The network |
+| 8177 | `power stop`, and keeping a second Power from starting | This PC |
+| 8178 | whisper.cpp | This PC |
+| 8179 | Settings page | This PC |
+| 8188 | Pocket TTS, if that voice is used | This PC |
+
+A local language model uses the port you set in `POWER_SERVER`.
+
 ## Safety and privacy
 Installed apps, folders and web pages open without confirmation. Power asks for a "yes" before it:
 - runs a command;
@@ -150,6 +203,8 @@ Installed apps, folders and web pages open without confirmation. Power asks for 
 - presses Enter or pastes in a terminal, or in a Claude or Tern window;
 - presses Enter anywhere else except the address bar or a search box, unless you asked for it, because it may send a message;
 - clicks something that sends, deletes or spends.
+
+Bypass mode, which you turn on and off by voice, skips these questions. It is off at every start.
 
 Screenshots and the memory go to the language model you configure. With a hosted provider, they leave your PC. The
 names of songs go to YouTube, the city to Open-Meteo, and questions for the web to Google, or to Tavily with a key.
