@@ -33,6 +33,7 @@ Power は、Rust で書かれた Windows 11 用の音声アシスタントです
 | ブラウザーと画面 | "Search for train tickets", "click Sign in", "close the YouTube tab" |
 | ウィンドウ、音量、明るさ | "Switch to Chrome", "set the volume to 50%", "dim the screen" |
 | 音楽、天気、質問 | "Play the song Bohemian Rhapsody", "will it rain tomorrow?" |
+| すぐに返る答え | "What is 15% of 240?", "how many rupiah is 100 dollars?", "what time is it in Tokyo?" |
 | リマインダー、リスト、メモ | "Remind me at 7 pm to call the bank", "add milk to the shopping list", "what's on my agenda today?" |
 | Power 自体の操作 | "Change color to blue", "open your settings", "go to sleep" |
 
@@ -46,6 +47,8 @@ Power は、Rust で書かれた Windows 11 用の音声アシスタントです
 - ツール呼び出しと画像に対応した言語モデル。この PC で動かすことも、プロバイダーのものを使うこともできます。画面の読み取りには別のモデルを指定できます。
 
 ## インストール
+
+手早い方法: セクション 3 の手順 1 を済ませてから、`cargo run --release -- setup` を実行します。確認のうえで、セクション 1 と 2 で説明しているファイルをダウンロードして検証します。
 
 ### 1. 音声認識
 
@@ -95,6 +98,7 @@ Power は `.env` から次の設定を読み込みます。
 | `POWER_MIC` | 任意: `AudioRelay` など、マイク名の一部。未設定の場合は Windows の既定のマイク |
 | `POWER_CITY` | 任意: 天気を調べる都市。未設定の場合は、お住まいの場所として Power に伝えた都市 |
 | `POWER_SEARCH_KEY` | 任意: [Tavily](https://tavily.com) のキー。ブラウザーを開かずにウェブから回答を得られます |
+| `POWER_LOG_IGNORED` | 任意: `1` にすると、Power に向けたものではない発話も `power.log` に書き込み、無視された理由を調べられます |
 
 ### 言語モデルをローカルで動かす
 
@@ -109,6 +113,7 @@ Power は `.env` から次の設定を読み込みます。
 | `power run` | マイクで聞き取りを開始する |
 | `power run --asleep` | 非表示で起動し、ウェイクワードを待つ |
 | `power stop` | 実行中のアシスタントを停止する |
+| `power setup` | 音声に必要で、まだないファイルをダウンロードする |
 | `power status` | インストール済み、実行中、不足しているものを表示する |
 | `power settings` | 設定ページを開く |
 | `power phone pair` / `off` | スマートフォンのペアリングコードを表示する、または無効にする |
@@ -156,7 +161,7 @@ Power は `.env` から次の設定を読み込みます。
 
 bypass モードは音声で切り替えられ、有効にするとこれらの確認を省略します。起動時には常に無効です。
 
-スクリーンショットとメモリの内容は、設定した言語モデルに送信されます。プロバイダーのモデルを使う場合、これらのデータは PC の外に出ます。曲名は YouTube に、都市名は Open-Meteo に、ウェブで調べる質問は Google に送信されます。キーを設定している場合、質問は Tavily に送信されます。
+スクリーンショットとメモリの内容は、設定した言語モデルに送信されます。プロバイダーのモデルを使う場合、これらのデータは PC の外に出ます。曲名は YouTube に、都市名は Open-Meteo に、ウェブで調べる質問は Google に送信されます。キーを設定している場合、質問は Tavily に送信されます。換算する通貨は Frankfurter に送信され、ニュースの見出しは Antara または BBC News から取得されます。
 
 | ファイル | 内容 |
 |---|---|
@@ -166,7 +171,7 @@ bypass モードは音声で切り替えられ、有効にするとこれらの�
 | `reminders.json` | これから通知されるリマインダーとタイマー |
 | `power.log` | 会話と操作の記録。所要時間とエラーを含みます。1 MB を超えると、新しい方の半分だけが残ります |
 
-これらはプロジェクトのフォルダーにあるプレーンテキストで、`.env` と同様に Git の対象外です。Power に向けたものではない発話は書き込まれません。
+これらはプロジェクトのフォルダーにあるプレーンテキストで、`.env` と同様に Git の対象外です。Power に向けたものではない発話は書き込まれません。例外は、`POWER_LOG_IGNORED` を設定した場合です。
 
 ## トラブルシューティング
 

@@ -33,6 +33,7 @@ La reconnaissance et la synthèse vocales s'exécutent sur votre PC. Le modèle 
 | Navigateur et écran | "Search for train tickets", "click Sign in", "close the YouTube tab" |
 | Fenêtres, volume et luminosité | "Switch to Chrome", "set the volume to 50%", "dim the screen" |
 | Musique, météo et questions | "Play the song Bohemian Rhapsody", "will it rain tomorrow?" |
+| Réponses rapides | "What is 15% of 240?", "how many rupiah is 100 dollars?", "what time is it in Tokyo?" |
 | Rappels, listes et notes | "Remind me at 7 pm to call the bank", "add milk to the shopping list", "what's on my agenda today?" |
 | Power lui-même | "Change color to blue", "open your settings", "go to sleep" |
 
@@ -46,6 +47,8 @@ Le [guide de l'utilisateur](../GUIDE.md) (en anglais) décrit chacune de ces fon
 - Un modèle de langage prenant en charge les appels d'outils et les images, sur ce PC ou chez un fournisseur. La lecture de l'écran peut être confiée à un modèle distinct.
 
 ## Installation
+
+Le plus rapide : suivez l'étape 1 de la section 3, puis exécutez `cargo run --release -- setup`. La commande demande votre accord, puis télécharge et vérifie ce que décrivent les sections 1 et 2.
 
 ### 1. Reconnaissance vocale
 
@@ -95,6 +98,7 @@ Power lit ces paramètres dans `.env` :
 | `POWER_MIC` | Facultatif : une partie du nom d'un microphone, comme `AudioRelay` ; sinon celui par défaut de Windows |
 | `POWER_CITY` | Facultatif : votre ville pour la météo ; sinon celle où vous avez dit à Power que vous habitez |
 | `POWER_SEARCH_KEY` | Facultatif : une clé [Tavily](https://tavily.com), pour obtenir des réponses du web sans ouvrir le navigateur |
+| `POWER_LOG_IGNORED` | Facultatif : `1` écrit aussi dans `power.log` les paroles qui ne s'adressaient pas à Power, pour savoir pourquoi elles ont été ignorées |
 
 ### Exécuter le modèle de langage en local
 
@@ -109,6 +113,7 @@ Les commandes ci-dessous supposent que `target\release` figure dans le `PATH`. S
 | `power run` | Écouter le microphone |
 | `power run --asleep` | Démarrer masqué et attendre la phrase d'activation |
 | `power stop` | Arrêter l'assistant en cours d'exécution |
+| `power setup` | Télécharger ce qui manque pour la parole |
 | `power status` | Indiquer ce qui est installé, en cours d'exécution ou manquant |
 | `power settings` | Ouvrir la page des paramètres |
 | `power phone pair` / `off` | Afficher le code d'association du téléphone, ou le révoquer |
@@ -156,7 +161,7 @@ Les applications installées, les dossiers et les pages web s'ouvrent sans confi
 
 Le mode bypass, que vous activez et désactivez à la voix, supprime ces questions. Il est désactivé à chaque démarrage.
 
-Les captures d'écran et la mémoire sont transmises au modèle de langage que vous configurez. Avec un fournisseur externe, elles quittent votre PC. Les titres de chansons sont envoyés à YouTube, la ville à Open-Meteo, et les questions destinées au web à Google, ou à Tavily si une clé est définie.
+Les captures d'écran et la mémoire sont transmises au modèle de langage que vous configurez. Avec un fournisseur externe, elles quittent votre PC. Les titres de chansons sont envoyés à YouTube, la ville à Open-Meteo, et les questions destinées au web à Google, ou à Tavily si une clé est définie. Les devises à convertir sont envoyées à Frankfurter, et les titres de presse proviennent d'Antara ou de BBC News.
 
 | Fichier | Contenu |
 |---|---|
@@ -166,7 +171,7 @@ Les captures d'écran et la mémoire sont transmises au modèle de langage que v
 | `reminders.json` | Rappels et minuteurs à venir |
 | `power.log` | Ce qui a été dit et fait, avec les durées et les erreurs. Au-delà de 1 Mo, seule la moitié la plus récente est conservée |
 
-Ces fichiers sont en texte brut dans le dossier du projet et exclus de Git, tout comme `.env`. Les paroles qui ne s'adressaient pas à Power n'y sont pas enregistrées.
+Ces fichiers sont en texte brut dans le dossier du projet et exclus de Git, tout comme `.env`. Les paroles qui ne s'adressaient pas à Power n'y sont pas enregistrées. L'exception est `POWER_LOG_IGNORED`, si vous l'activez.
 
 ## Dépannage
 

@@ -33,6 +33,7 @@ Pengenalan dan sintesis suara berjalan di PC Anda. Model bahasa juga dapat dijal
 | Browser dan layar | "Cari tiket kereta", "klik Masuk", "tutup tab YouTube" |
 | Jendela, volume, dan kecerahan | "Pindah ke Chrome", "atur volume ke 50 persen", "redupkan layar" |
 | Musik, cuaca, dan pertanyaan | "Putar lagu Kangen", "besok hujan tidak?" |
+| Jawaban cepat | "Berapa 15% dari 240?", "100 dolar berapa rupiah?", "jam berapa di Tokyo?" |
 | Pengingat, daftar, dan catatan | "Ingatkan saya jam 7 malam untuk menelepon bank", "tambahkan susu ke daftar belanja", "apa agenda hari ini?" |
 | Power sendiri | "Ganti warna jadi biru", "buka setelan", "tidur dulu" |
 
@@ -46,6 +47,8 @@ Pengenalan dan sintesis suara berjalan di PC Anda. Model bahasa juga dapat dijal
 - Model bahasa yang mendukung pemanggilan alat (tool call) dan gambar, di PC ini atau dari penyedia. Layar dapat dibaca oleh model yang terpisah.
 
 ## Instalasi
+
+Cara cepat: kerjakan langkah 1 di bagian 3, lalu jalankan `cargo run --release -- setup`. Perintah ini bertanya dulu, lalu mengunduh dan memeriksa berkas yang dijelaskan di bagian 1 dan 2.
 
 ### 1. Pengenalan suara
 
@@ -95,6 +98,7 @@ Power membaca setelan berikut dari `.env`:
 | `POWER_MIC` | Opsional: sebagian nama mikrofon, misalnya `AudioRelay`; bila kosong, mikrofon bawaan Windows |
 | `POWER_CITY` | Opsional: kota Anda untuk cuaca; bila kosong, kota tempat tinggal yang pernah Anda sebutkan kepada Power |
 | `POWER_SEARCH_KEY` | Opsional: kunci [Tavily](https://tavily.com), agar jawaban dari web didapat tanpa membuka browser |
+| `POWER_LOG_IGNORED` | Opsional: `1` juga mencatat ucapan yang tidak ditujukan kepada Power ke `power.log`, untuk mencari tahu mengapa ucapan itu diabaikan |
 
 ### Menjalankan model bahasa secara lokal
 
@@ -109,6 +113,7 @@ Perintah di bawah ini menganggap `target\release` sudah ada di `PATH`. Bila belu
 | `power run` | Mendengarkan lewat mikrofon |
 | `power run --asleep` | Berjalan tersembunyi dan menunggu frasa pemanggil |
 | `power stop` | Menghentikan asisten yang sedang berjalan |
+| `power setup` | Mengunduh berkas suara yang belum ada |
 | `power status` | Menampilkan apa yang terpasang, berjalan, atau belum ada |
 | `power settings` | Membuka halaman setelan |
 | `power phone pair` / `off` | Menampilkan kode untuk menyambungkan HP, atau mencabutnya |
@@ -156,7 +161,7 @@ Aplikasi terpasang, folder, dan halaman web dibuka tanpa konfirmasi. Power memin
 
 Mode bypass, yang diaktifkan dan dimatikan lewat suara, melewati semua pertanyaan ini. Mode ini selalu mati saat Power dijalankan.
 
-Tangkapan layar dan memori dikirim ke model bahasa yang Anda atur. Bila modelnya dari penyedia, data tersebut keluar dari PC Anda. Judul lagu dikirim ke YouTube, nama kota ke Open-Meteo, dan pertanyaan untuk web ke Google, atau ke Tavily bila kuncinya diisi.
+Tangkapan layar dan memori dikirim ke model bahasa yang Anda atur. Bila modelnya dari penyedia, data tersebut keluar dari PC Anda. Judul lagu dikirim ke YouTube, nama kota ke Open-Meteo, dan pertanyaan untuk web ke Google, atau ke Tavily bila kuncinya diisi. Mata uang yang dikonversi dikirim ke Frankfurter, dan judul berita diambil dari Antara atau BBC News.
 
 | File | Isi |
 |---|---|
@@ -166,7 +171,7 @@ Tangkapan layar dan memori dikirim ke model bahasa yang Anda atur. Bila modelnya
 | `reminders.json` | Pengingat dan pewaktu yang belum jatuh tempo |
 | `power.log` | Percakapan dan tindakan, lengkap dengan waktu proses dan kesalahan. Bila melebihi 1 MB, hanya separuh terbaru yang disimpan |
 
-Semuanya berupa teks biasa di folder proyek dan tidak disertakan ke Git, begitu pula `.env`. Ucapan yang tidak ditujukan kepada Power tidak dicatat di sana.
+Semuanya berupa teks biasa di folder proyek dan tidak disertakan ke Git, begitu pula `.env`. Ucapan yang tidak ditujukan kepada Power tidak dicatat di sana. Pengecualiannya adalah `POWER_LOG_IGNORED`, bila Anda mengaturnya.
 
 ## Pemecahan masalah
 

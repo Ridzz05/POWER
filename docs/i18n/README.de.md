@@ -33,6 +33,7 @@ Spracherkennung und Sprachausgabe laufen auf Ihrem PC. Auch das Sprachmodell kan
 | Browser und Bildschirm | "Search for train tickets", "click Sign in", "close the YouTube tab" |
 | Fenster, Lautstärke und Helligkeit | "Switch to Chrome", "set the volume to 50%", "dim the screen" |
 | Musik, Wetter und Fragen | "Play the song Bohemian Rhapsody", "will it rain tomorrow?" |
+| Schnelle Antworten | "What is 15% of 240?", "how many rupiah is 100 dollars?", "what time is it in Tokyo?" |
 | Erinnerungen, Listen und Notizen | "Remind me at 7 pm to call the bank", "add milk to the shopping list", "what's on my agenda today?" |
 | Power selbst | "Change color to blue", "open your settings", "go to sleep" |
 
@@ -46,6 +47,8 @@ Das [Benutzerhandbuch](../GUIDE.md) (auf Englisch) beschreibt alle Funktionen au
 - Ein Sprachmodell, das Tool-Aufrufe und Bilder unterstützt, auf diesem PC oder bei einem Anbieter. Den Bildschirm kann auch ein separates Modell lesen.
 
 ## Installation
+
+Der schnelle Weg: Führen Sie Schritt 1 aus Abschnitt 3 aus und dann `cargo run --release -- setup`. Der Befehl fragt nach, lädt dann herunter, was die Abschnitte 1 und 2 beschreiben, und prüft es.
 
 ### 1. Spracherkennung
 
@@ -95,6 +98,7 @@ Power liest diese Einstellungen aus `.env`:
 | `POWER_MIC` | Optional: ein Teil des Mikrofonnamens, etwa `AudioRelay`; sonst das Standardmikrofon von Windows |
 | `POWER_CITY` | Optional: Ihre Stadt für das Wetter; sonst der Wohnort, den Sie Power genannt haben |
 | `POWER_SEARCH_KEY` | Optional: ein Schlüssel für [Tavily](https://tavily.com), um Antworten aus dem Web ohne Browser zu erhalten |
+| `POWER_LOG_IGNORED` | Optional: `1` schreibt auch Gespräche, die nicht an Power gerichtet waren, in `power.log`, um herauszufinden, warum sie ignoriert wurden |
 
 ### Sprachmodell lokal ausführen
 
@@ -109,6 +113,7 @@ Die folgenden Befehle setzen voraus, dass `target\release` im `PATH` liegt. Ande
 | `power run` | Über das Mikrofon zuhören |
 | `power run --asleep` | Verborgen starten und auf das Aktivierungswort warten |
 | `power stop` | Den laufenden Assistenten beenden |
+| `power setup` | Herunterladen, was für die Sprache noch fehlt |
 | `power status` | Anzeigen, was installiert ist, läuft oder fehlt |
 | `power settings` | Die Einstellungsseite öffnen |
 | `power phone pair` / `off` | Den Kopplungscode für das Smartphone anzeigen oder widerrufen |
@@ -156,7 +161,7 @@ Installierte Apps, Ordner und Webseiten werden ohne Rückfrage geöffnet. Power 
 
 Der Bypass-Modus, den Sie per Sprache ein- und ausschalten, überspringt diese Rückfragen. Er ist bei jedem Start ausgeschaltet.
 
-Bildschirmfotos und das Gedächtnis gehen an das von Ihnen konfigurierte Sprachmodell. Bei einem externen Anbieter verlassen sie Ihren PC. Songtitel gehen an YouTube, der Ort an Open-Meteo und Fragen an das Web an Google oder, mit Schlüssel, an Tavily.
+Bildschirmfotos und das Gedächtnis gehen an das von Ihnen konfigurierte Sprachmodell. Bei einem externen Anbieter verlassen sie Ihren PC. Songtitel gehen an YouTube, der Ort an Open-Meteo und Fragen an das Web an Google oder, mit Schlüssel, an Tavily. Umzurechnende Währungen gehen an Frankfurter, und Schlagzeilen werden von Antara oder BBC News gelesen.
 
 | Datei | Inhalt |
 |---|---|
@@ -166,7 +171,7 @@ Bildschirmfotos und das Gedächtnis gehen an das von Ihnen konfigurierte Sprachm
 | `reminders.json` | Ausstehende Erinnerungen und Timer |
 | `power.log` | Was gesagt und getan wurde, mit Laufzeiten und Fehlern. Über 1 MB bleibt nur die neuere Hälfte erhalten |
 
-Diese Dateien liegen als Klartext im Projektordner und sind wie `.env` von Git ausgeschlossen. Gespräche, die nicht an Power gerichtet waren, werden darin nicht festgehalten.
+Diese Dateien liegen als Klartext im Projektordner und sind wie `.env` von Git ausgeschlossen. Gespräche, die nicht an Power gerichtet waren, werden darin nicht festgehalten. Die Ausnahme ist `POWER_LOG_IGNORED`, falls Sie es setzen.
 
 ## Fehlerbehebung
 

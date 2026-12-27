@@ -33,6 +33,7 @@ Power는 Rust로 작성된 Windows 11용 음성 비서입니다. "hey Power"라�
 | 브라우저와 화면 | "Search for train tickets", "click Sign in", "close the YouTube tab" |
 | 창, 음량, 밝기 | "Switch to Chrome", "set the volume to 50%", "dim the screen" |
 | 음악, 날씨, 질문 | "Play the song Bohemian Rhapsody", "will it rain tomorrow?" |
+| 빠른 답변 | "What is 15% of 240?", "how many rupiah is 100 dollars?", "what time is it in Tokyo?" |
 | 미리 알림, 목록, 메모 | "Remind me at 7 pm to call the bank", "add milk to the shopping list", "what's on my agenda today?" |
 | Power 자체 | "Change color to blue", "open your settings", "go to sleep" |
 
@@ -46,6 +47,8 @@ Power는 Rust로 작성된 Windows 11용 음성 비서입니다. "hey Power"라�
 - 도구 호출과 이미지를 지원하는 언어 모델. 이 PC에서 실행하거나 서비스 제공업체의 모델을 사용할 수 있습니다. 화면 읽기에는 별도의 모델을 지정할 수 있습니다.
 
 ## 설치
+
+빠른 방법: 섹션 3의 1단계를 마친 다음 `cargo run --release -- setup`을 실행하세요. 먼저 동의를 구한 뒤 섹션 1과 2에서 설명하는 파일을 다운로드하고 검증합니다.
 
 ### 1. 음성 인식
 
@@ -95,6 +98,7 @@ Power는 `.env`에서 다음 설정을 읽습니다.
 | `POWER_MIC` | 선택 사항: `AudioRelay` 등 마이크 이름의 일부. 지정하지 않으면 Windows 기본 마이크 |
 | `POWER_CITY` | 선택 사항: 날씨를 확인할 도시. 지정하지 않으면 Power에게 거주지로 알려 준 도시 |
 | `POWER_SEARCH_KEY` | 선택 사항: [Tavily](https://tavily.com) 키. 브라우저를 열지 않고 웹에서 답을 가져옵니다 |
+| `POWER_LOG_IGNORED` | 선택 사항: `1`로 설정하면 Power에게 한 말이 아닌 대화도 `power.log`에 기록하여 무시된 이유를 확인할 수 있습니다 |
 
 ### 언어 모델을 로컬에서 실행하기
 
@@ -109,6 +113,7 @@ Power는 `.env`에서 다음 설정을 읽습니다.
 | `power run` | 마이크로 듣기 시작 |
 | `power run --asleep` | 숨겨진 상태로 시작하여 호출어 대기 |
 | `power stop` | 실행 중인 비서 중지 |
+| `power setup` | 음성 기능에 필요하지만 아직 없는 파일 다운로드 |
 | `power status` | 설치된 항목, 실행 중인 항목, 누락된 항목 표시 |
 | `power settings` | 설정 페이지 열기 |
 | `power phone pair` / `off` | 휴대전화 연결 코드 표시 또는 취소 |
@@ -156,7 +161,7 @@ Power는 `.env`에서 다음 설정을 읽습니다.
 
 bypass 모드는 음성으로 켜고 끌 수 있으며, 켜면 이러한 질문을 건너뜁니다. 시작할 때는 항상 꺼져 있습니다.
 
-스크린샷과 메모리 내용은 사용자가 설정한 언어 모델로 전송됩니다. 외부 서비스의 모델을 사용하면 이 데이터가 PC 밖으로 나갑니다. 노래 제목은 YouTube로, 도시 이름은 Open-Meteo로, 웹에서 찾을 질문은 Google로 전송되며, 키가 설정되어 있으면 Tavily로 전송됩니다.
+스크린샷과 메모리 내용은 사용자가 설정한 언어 모델로 전송됩니다. 외부 서비스의 모델을 사용하면 이 데이터가 PC 밖으로 나갑니다. 노래 제목은 YouTube로, 도시 이름은 Open-Meteo로, 웹에서 찾을 질문은 Google로 전송되며, 키가 설정되어 있으면 Tavily로 전송됩니다. 환산할 통화는 Frankfurter로 전송되며, 뉴스 제목은 Antara 또는 BBC News에서 가져옵니다.
 
 | 파일 | 내용 |
 |---|---|
@@ -166,7 +171,7 @@ bypass 모드는 음성으로 켜고 끌 수 있으며, 켜면 이러한 질문�
 | `reminders.json` | 아직 시간이 되지 않은 미리 알림과 타이머 |
 | `power.log` | 대화와 작업 기록, 소요 시간 및 오류. 1 MB를 넘으면 최신 절반만 유지됩니다 |
 
-이 파일들은 프로젝트 폴더에 있는 일반 텍스트이며, `.env`와 마찬가지로 Git에서 제외됩니다. Power에게 한 말이 아닌 대화는 이 파일에 기록되지 않습니다.
+이 파일들은 프로젝트 폴더에 있는 일반 텍스트이며, `.env`와 마찬가지로 Git에서 제외됩니다. Power에게 한 말이 아닌 대화는 이 파일에 기록되지 않습니다. `POWER_LOG_IGNORED`를 설정한 경우는 예외입니다.
 
 ## 문제 해결
 

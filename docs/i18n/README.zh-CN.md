@@ -33,6 +33,7 @@ Power 是一款用 Rust 编写的 Windows 11 语音助手。说一声“hey Powe
 | 浏览器和屏幕 | “搜索火车票”、“点击登录”、“关闭 YouTube 标签页” |
 | 窗口、音量和亮度 | "Switch to Chrome", "set the volume to 50%", "dim the screen" |
 | 音乐、天气和提问 | “播放《波西米亚狂想曲》”、“明天会下雨吗？” |
+| 快速回答 | "240 的 15% 是多少？", "100 美元是多少人民币？", "东京现在几点？" |
 | 提醒、清单和笔记 | “晚上 7 点提醒我给银行打电话”、“add milk to the shopping list”、“what's on my agenda today?” |
 | Power 本身 | “把颜色改成蓝色”、“打开设置”、“再见” |
 
@@ -46,6 +47,8 @@ Power 是一款用 Rust 编写的 Windows 11 语音助手。说一声“hey Powe
 - 支持工具调用和图像的语言模型，可在本机运行，也可由服务商提供。读取屏幕可以使用单独的模型。
 
 ## 安装
+
+快捷方式：先完成第 3 节的第 1 步，然后运行 `cargo run --release -- setup`。该命令会先征求同意，再下载并校验第 1 节和第 2 节所述的文件。
 
 ### 1. 语音识别
 
@@ -95,6 +98,7 @@ Power 从 `.env` 读取以下配置项：
 | `POWER_MIC` | 可选：麦克风名称的一部分，例如 `AudioRelay`；默认使用 Windows 的默认麦克风 |
 | `POWER_CITY` | 可选：用于查询天气的城市；默认使用您告诉过 Power 的居住城市 |
 | `POWER_SEARCH_KEY` | 可选：[Tavily](https://tavily.com) 密钥，无需打开浏览器即可获取网上的答案 |
+| `POWER_LOG_IGNORED` | 可选：设为 `1` 时，并非对 Power 说的话也会写入 `power.log`，以便查明其被忽略的原因 |
 
 ### 在本机运行语言模型
 
@@ -109,6 +113,7 @@ Power 从 `.env` 读取以下配置项：
 | `power run` | 通过麦克风聆听 |
 | `power run --asleep` | 隐藏启动，等待唤醒词 |
 | `power stop` | 停止正在运行的助手 |
+| `power setup` | 下载语音功能所缺的文件 |
 | `power status` | 显示哪些组件已安装、正在运行或缺失 |
 | `power settings` | 打开设置页面 |
 | `power phone pair` / `off` | 显示手机配对码，或将其撤销 |
@@ -156,7 +161,7 @@ Power 从 `.env` 读取以下配置项：
 
 bypass 模式可用语音开启和关闭，开启后会跳过上述询问。每次启动时该模式均为关闭状态。
 
-屏幕截图和记忆内容会发送给您所配置的语言模型。如果使用服务商托管的模型，这些数据会离开您的电脑。歌曲名称会发送给 YouTube，城市名称会发送给 Open-Meteo，需要联网查询的问题会发送给 Google；如果设置了密钥，则发送给 Tavily。
+屏幕截图和记忆内容会发送给您所配置的语言模型。如果使用服务商托管的模型，这些数据会离开您的电脑。歌曲名称会发送给 YouTube，城市名称会发送给 Open-Meteo，需要联网查询的问题会发送给 Google；如果设置了密钥，则发送给 Tavily。需要换算的货币会发送给 Frankfurter，新闻标题取自 Antara 或 BBC News。
 
 | 文件 | 内容 |
 |---|---|
@@ -166,7 +171,7 @@ bypass 模式可用语音开启和关闭，开启后会跳过上述询问。每�
 | `reminders.json` | 尚未到时间的提醒和计时器 |
 | `power.log` | 对话和操作记录，附带耗时和错误信息。超过 1 MB 时，仅保留较新的一半 |
 
-这些文件都是项目文件夹中的纯文本，与 `.env` 一样不会纳入 Git。并非对 Power 说的话不会写入这些文件。
+这些文件都是项目文件夹中的纯文本，与 `.env` 一样不会纳入 Git。并非对 Power 说的话不会写入这些文件。如果您设置了 `POWER_LOG_IGNORED`，则属例外。
 
 ## 故障排除
 

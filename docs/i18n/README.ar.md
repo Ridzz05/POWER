@@ -35,6 +35,7 @@
 | المتصفح والشاشة | <span dir="ltr">"Search for train tickets", "click Sign in", "close the YouTube tab"</span> |
 | النوافذ ومستوى الصوت والسطوع | <span dir="ltr">"Switch to Chrome", "set the volume to 50%", "dim the screen"</span> |
 | الموسيقى والطقس والأسئلة | <span dir="ltr">"Play the song Bohemian Rhapsody", "will it rain tomorrow?"</span> |
+| إجابات سريعة | <span dir="ltr">"What is 15% of 240?", "how many rupiah is 100 dollars?", "what time is it in Tokyo?"</span> |
 | التذكيرات والقوائم والملاحظات | <span dir="ltr">"Remind me at 7 pm to call the bank", "add milk to the shopping list", "what's on my agenda today?"</span> |
 | ‏Power نفسه | <span dir="ltr">"Change color to blue", "open your settings", "go to sleep"</span> |
 
@@ -48,6 +49,8 @@
 - نموذج لغوي يدعم استدعاء الأدوات والصور، على هذا الحاسوب أو لدى مزوّد. ويمكن تخصيص نموذج منفصل لقراءة الشاشة.
 
 ## التثبيت
+
+الطريقة السريعة: نفّذ الخطوة 1 من القسم 3، ثم شغّل <code dir="ltr">cargo run --release -- setup</code>. يسألك الأمر أولًا، ثم ينزّل ما يصفه القسمان 1 و2 ويتحقق منه.
 
 ### 1. التعرّف على الكلام
 
@@ -97,6 +100,7 @@
 | <code dir="ltr">POWER_MIC</code> | اختياري: جزء من اسم الميكروفون، مثل <code dir="ltr">AudioRelay</code>؛ وإلا فميكروفون Windows الافتراضي |
 | <code dir="ltr">POWER_CITY</code> | اختياري: مدينتك لمعرفة الطقس؛ وإلا فالمدينة التي أخبرت Power أنك تسكنها |
 | <code dir="ltr">POWER_SEARCH_KEY</code> | اختياري: مفتاح [Tavily](https://tavily.com)، للحصول على إجابات من الويب دون فتح المتصفح |
+| <code dir="ltr">POWER_LOG_IGNORED</code> | اختياري: القيمة <code dir="ltr">1</code> تكتب أيضًا الكلام غير الموجّه إلى Power في <code dir="ltr">power.log</code>، لمعرفة سبب تجاهله |
 
 ### تشغيل النموذج اللغوي محليًا
 
@@ -111,6 +115,7 @@
 | <code dir="ltr">power run</code> | الاستماع عبر الميكروفون |
 | <code dir="ltr">power run --asleep</code> | البدء مخفيًا وانتظار عبارة التنبيه |
 | <code dir="ltr">power stop</code> | إيقاف المساعد قيد التشغيل |
+| <code dir="ltr">power setup</code> | تنزيل ما ينقص للتعامل مع الكلام |
 | <code dir="ltr">power status</code> | عرض ما هو مثبّت أو قيد التشغيل أو مفقود |
 | <code dir="ltr">power settings</code> | فتح صفحة الإعدادات |
 | <code dir="ltr">power phone pair</code> / <code dir="ltr">off</code> | عرض رمز إقران الهاتف أو إلغاؤه |
@@ -158,7 +163,7 @@
 
 يتخطى وضع bypass، الذي تفعّله وتوقفه بصوتك، هذه الأسئلة. ويكون متوقفًا عند كل بدء تشغيل.
 
-تُرسل لقطات الشاشة ومحتوى الذاكرة إلى النموذج اللغوي الذي تحدده. وإذا كان النموذج لدى مزوّد خارجي، فإنها تغادر حاسوبك. وتُرسل أسماء الأغاني إلى YouTube، والمدينة إلى Open-Meteo، والأسئلة الموجّهة إلى الويب إلى Google، أو إلى Tavily عند ضبط مفتاح.
+تُرسل لقطات الشاشة ومحتوى الذاكرة إلى النموذج اللغوي الذي تحدده. وإذا كان النموذج لدى مزوّد خارجي، فإنها تغادر حاسوبك. وتُرسل أسماء الأغاني إلى YouTube، والمدينة إلى Open-Meteo، والأسئلة الموجّهة إلى الويب إلى Google، أو إلى Tavily عند ضبط مفتاح. وتُرسل العملات المراد تحويلها إلى Frankfurter، وتُقرأ عناوين الأخبار من Antara أو BBC News.
 
 | الملف | المحتوى |
 |---|---|
@@ -168,7 +173,7 @@
 | <code dir="ltr">reminders.json</code> | التذكيرات والمؤقتات القادمة |
 | <code dir="ltr">power.log</code> | ما قيل وما نُفّذ، مع المدد الزمنية والأخطاء. عند تجاوز <span dir="ltr">1 MB</span> يُحتفظ بالنصف الأحدث فقط |
 
-هذه الملفات نصوص عادية في مجلد المشروع، وهي مستثناة من Git، وكذلك <code dir="ltr">.env</code>. ولا يُكتب فيها الكلام غير الموجّه إلى Power.
+هذه الملفات نصوص عادية في مجلد المشروع، وهي مستثناة من Git، وكذلك <code dir="ltr">.env</code>. ولا يُكتب فيها الكلام غير الموجّه إلى Power. والاستثناء هو <code dir="ltr">POWER_LOG_IGNORED</code> إذا ضبطته.
 
 ## استكشاف الأخطاء وإصلاحها
 

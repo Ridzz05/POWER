@@ -33,6 +33,7 @@ El reconocimiento y la síntesis de voz se ejecutan en su PC. El modelo de lengu
 | Navegador y pantalla | "Search for train tickets", "click Sign in", "close the YouTube tab" |
 | Ventanas, volumen y brillo | "Switch to Chrome", "set the volume to 50%", "dim the screen" |
 | Música, tiempo y preguntas | "Play the song Bohemian Rhapsody", "will it rain tomorrow?" |
+| Respuestas rápidas | "What is 15% of 240?", "how many rupiah is 100 dollars?", "what time is it in Tokyo?" |
 | Recordatorios, listas y notas | "Remind me at 7 pm to call the bank", "add milk to the shopping list", "what's on my agenda today?" |
 | El propio Power | "Change color to blue", "open your settings", "go to sleep" |
 
@@ -46,6 +47,8 @@ La [guía del usuario](../GUIDE.md) (en inglés) describe todo esto en detalle.
 - Un modelo de lenguaje que admita llamadas a herramientas e imágenes, en este PC o de un proveedor. La pantalla puede leerla un modelo distinto.
 
 ## Instalación
+
+La vía rápida: siga el paso 1 de la sección 3 y ejecute `cargo run --release -- setup`. Pregunta primero y luego descarga y comprueba lo que describen las secciones 1 y 2.
 
 ### 1. Reconocimiento de voz
 
@@ -95,6 +98,7 @@ Power lee estos parámetros de `.env`:
 | `POWER_MIC` | Opcional: parte del nombre de un micrófono, como `AudioRelay`; si no, el predeterminado de Windows |
 | `POWER_CITY` | Opcional: su ciudad para el tiempo; si no, aquella en la que le haya dicho a Power que vive |
 | `POWER_SEARCH_KEY` | Opcional: una clave de [Tavily](https://tavily.com), para obtener respuestas de la web sin abrir el navegador |
+| `POWER_LOG_IGNORED` | Opcional: `1` también escribe en `power.log` lo que no iba dirigido a Power, para averiguar por qué se ignoró |
 
 ### Ejecutar el modelo de lenguaje en local
 
@@ -109,6 +113,7 @@ Los comandos siguientes suponen que `target\release` está en el `PATH`. De lo c
 | `power run` | Escuchar por el micrófono |
 | `power run --asleep` | Iniciar oculto y esperar la frase de activación |
 | `power stop` | Detener el asistente en ejecución |
+| `power setup` | Descargar lo que falta para la voz |
 | `power status` | Indicar qué está instalado, en ejecución o ausente |
 | `power settings` | Abrir la página de configuración |
 | `power phone pair` / `off` | Mostrar el código de emparejamiento del teléfono o revocarlo |
@@ -156,7 +161,7 @@ Las aplicaciones instaladas, las carpetas y las páginas web se abren sin confir
 
 El modo bypass, que se activa y desactiva con la voz, omite estas preguntas. Siempre está desactivado al iniciar.
 
-Las capturas de pantalla y la memoria se envían al modelo de lenguaje que usted configure. Con un proveedor externo, salen de su PC. Los títulos de canciones se envían a YouTube, la ciudad a Open-Meteo y las preguntas para la web a Google, o a Tavily si hay una clave.
+Las capturas de pantalla y la memoria se envían al modelo de lenguaje que usted configure. Con un proveedor externo, salen de su PC. Los títulos de canciones se envían a YouTube, la ciudad a Open-Meteo y las preguntas para la web a Google, o a Tavily si hay una clave. Las monedas que se convierten se envían a Frankfurter, y los titulares se leen de Antara o BBC News.
 
 | Archivo | Contenido |
 |---|---|
@@ -166,7 +171,7 @@ Las capturas de pantalla y la memoria se envían al modelo de lenguaje que usted
 | `reminders.json` | Recordatorios y temporizadores pendientes |
 | `power.log` | Lo que se dijo y se hizo, con tiempos y errores. Si supera 1 MB, solo se conserva la mitad más reciente |
 
-Estos archivos son texto sin formato en la carpeta del proyecto y están excluidos de Git, al igual que `.env`. Lo que no iba dirigido a Power no se guarda en ellos.
+Estos archivos son texto sin formato en la carpeta del proyecto y están excluidos de Git, al igual que `.env`. Lo que no iba dirigido a Power no se guarda en ellos. La excepción es `POWER_LOG_IGNORED`, si usted lo activa.
 
 ## Solución de problemas
 
