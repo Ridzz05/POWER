@@ -10,6 +10,7 @@ Kept up to date with every commit of this series.
 - `cargo clippy --all-targets -- -D warnings` is clean.
 - The whole of `src` went through `cargo fmt` once, in a commit of its own with no other change. If you have unfinished work: commit it, run `cargo fmt`, then merge.
 - GitHub now runs `cargo fmt --check`, clippy with warnings as errors, and the tests on every push to `main` and every pull request (`.github/workflows/check.yml`).
+- The phone app is built, linted and tested there as well, with JDK 25.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README
