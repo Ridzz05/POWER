@@ -17,6 +17,8 @@ strip = true
 base64 = "0.23.1"
 cpal = "0.18.2"
 dotenvy = "0.15.7"
+# Runs on the onnxruntime.dll that comes with sherpa-onnx (1.28).
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-17", "load-dynamic", "std"] }
 png = "0.18.1"
 qrcode = { version = "0.15.0", default-features = false }
 rcgen = { version = "0.14.12", default-features = false, features = ["ring", "crypto"] }

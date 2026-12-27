@@ -18,6 +18,8 @@ any provider with an OpenAI-compatible API.
 - Windows 11 and Rust 1.95 or later.
 - whisper.cpp, release `b5907` for CUDA 12.4, unpacked to `%LOCALAPPDATA%\power-whisper\bin`.
 - `ggml-large-v3-turbo-q5_0.bin` in `%LOCALAPPDATA%\power-whisper\models`.
+- Optional, in the same folder: [`smart-turn-v3.2-cpu.onnx`](https://huggingface.co/pipecat-ai/smart-turn-v3) (8 MB,
+  BSD 2-clause). With it Power hears whether a sentence was finished, and waits when you pause to think.
 - A language model that supports tool calls and images. A separate model can read the screen.
 
 Power uses the first voice it finds (with `POWER_VOICE` set, English stays with that Pocket TTS voice and
@@ -68,7 +70,8 @@ The commands below assume `target\release` is on your `PATH`. Otherwise, replace
 | `power hear <file.wav>` | Treat a recording as the microphone (16-bit PCM) |
 | `power say <text>` | Speak a sentence, to check the voice |
 
-Follow-ups need no wake phrase for 30 seconds. If you carry on talking before Power has acted, it treats both
+Follow-ups need no wake phrase for 30 seconds. A sentence that stops at "and" or a comma, or that sounds unfinished
+(with the Smart Turn model), is given two more seconds. If you carry on talking before Power has acted, it treats both
 parts as one request. To interrupt a reply, say "stop" or "hey Power". Simple commands such as "scroll down",
 "open Chrome" and "search for ..." run at once, without the language model.
 
@@ -165,7 +168,9 @@ To build the app: JDK 17 to 25 and the Android SDK, then `./gradlew assembleRele
 
 ## Safety
 Installed apps, folders and web pages open without confirmation. "Open the projects folder", "buka folder skripsi di drive D"
-or "buka folder src di folder project" finds a folder by name on every fixed drive; "browser" means the default browser. Power asks for a "yes" before it:
+or "buka folder src di folder project" finds a folder by name on every fixed drive; "browser" means the default browser.
+"Buka PDF skripsi bab 2", "open the file budget 2026" or "buka file foto wisuda di folder keluarga" finds a document,
+picture, video or archive by name, in your own folders first; of several that fit, the newest. Power asks for a "yes" before it:
 - runs a command;
 - opens a terminal or a file that can run;
 - types in a terminal;
@@ -197,7 +202,7 @@ A module with parts of its own keeps them in a folder of the same name, for exam
 |---|---|
 | `main.rs`, `config.rs`, `log.rs`, `system.rs` | Command line, `.env`, log file, processes and autostart |
 | `session.rs` | The hands-free loop: wake phrase, pauses, interruptions, sleep |
-| `ears/` | Microphone, splitting speech into utterances, whisper.cpp, wake and stop phrases |
+| `ears/` | Microphone, splitting speech into utterances, the end of a sentence, whisper.cpp, wake and stop phrases |
 | `brain/` | The conversation, model calls, instructions, instant commands, finding things on the screen |
 | `tools/`, `screen.rs` | What the model can do: open, search, click, type, run commands |
 | `voice/` | Supertonic, Pocket TTS, playback |

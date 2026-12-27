@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use crate::{
     brain::{Brain, Host},
-    ears::{self, Ears, Whisper},
+    ears::{self, Ears, Turn, Whisper},
     lang, log, reminders, tools,
     voice::Voice,
     widget::{self, State},
@@ -16,7 +16,7 @@ fn follow_up() -> Duration {
     let seconds = std::env::var("POWER_FOLLOW_UP").ok().and_then(|v| v.trim().parse().ok());
     Duration::from_secs(seconds.unwrap_or(30))
 }
-/// How long to wait for the rest of a sentence that stops at "and", "to", a comma…
+/// How long to wait for the rest of a sentence that stops at "and", "to", a comma, or sounds unfinished.
 const CONTINUATION: Duration = Duration::from_secs(2);
 /// "Hey Power" alone: the request often follows a breath later, so "Yes, sir?" must not talk over it.
 const AFTER_WAKE: Duration = Duration::from_millis(1500);
@@ -28,6 +28,7 @@ const MAX_JOINS: usize = 2;
 struct Room {
     ears: Ears,
     whisper: Whisper,
+    turn: Option<Turn>,
     voice: Voice,
     /// What Power was saying when it was cut off.
     interrupted: Option<String>,
@@ -147,7 +148,7 @@ fn greeting() -> String {
 
 /// `asleep`: stay hidden until the wake phrase.
 pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
-    let mut room = Room { ears, whisper: Whisper::start()?, voice: Voice::new(), interrupted: None, may_join: true, checked: 0, stop: false, indonesian: false };
+    let mut room = Room { ears, whisper: Whisper::start()?, turn: Turn::load(), voice: Voice::new(), interrupted: None, may_join: true, checked: 0, stop: false, indonesian: false };
     widget::show();
     widget::awake(!asleep);
     if asleep {
@@ -196,7 +197,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
         // Judged by when the sentence began, not when it was done.
         let length = audio.as_ref().map_or(0.0, |a| a.len() as f32 / ears::RATE as f32);
         let began = Instant::now() - Duration::from_secs_f32(length);
-        let heard = audio.and_then(|a| room.hear(&a, true));
+        let heard = audio.as_ref().and_then(|a| room.hear(a, true));
         if !widget::is_awake() {
             // Asleep, nothing but the wake phrase counts, and nothing else is written down.
             if heard.as_deref().and_then(ears::strip_wake).is_none() {
@@ -233,13 +234,23 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
             }
         };
 
-        let wait = if request.is_empty() { Some(AFTER_WAKE) } else { ears::is_unfinished(&request).then_some(CONTINUATION) };
-        if let Some(wait) = wait {
+        let mut latest = audio;
+        for _ in 0..=MAX_JOINS {
+            let sounds_unfinished = |a: &Vec<f32>| room.turn.as_mut().is_some_and(|turn| turn.is_unfinished(a));
+            let wait = if request.is_empty() {
+                AFTER_WAKE
+            } else if ears::is_unfinished(&request) || latest.as_ref().is_some_and(sounds_unfinished) {
+                CONTINUATION
+            } else {
+                break;
+            };
             widget::set(State::Listening);
-            if let Some(rest) = room.ears.next(Some(Instant::now() + wait)).and_then(|a| room.hear(&a, true)) {
-                request = format!("{request} {rest}").trim().to_string();
-            }
+            latest = room.ears.next(Some(Instant::now() + wait));
+            let rest = latest.as_ref().and_then(|a| room.hear(a, true));
             widget::set(State::Idle);
+            let Some(rest) = rest else { break };
+            log!("  (waited for the rest)");
+            request = format!("{request} {rest}").trim().to_string();
         }
         // "Stop" said when there is nothing left to stop.
         if ears::is_only_stop(&request) {

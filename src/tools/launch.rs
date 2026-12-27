@@ -107,7 +107,7 @@ pub fn resolve(target: &str) -> Result<(String, String, bool), String> {
 
 /// Opening a web page or a document is harmless; a terminal or anything that could execute
 /// code is not.
-fn needs_confirmation(target: &str) -> bool {
+pub fn needs_confirmation(target: &str) -> bool {
     let t = target.trim().to_lowercase();
     if t.starts_with("https://") || t.starts_with("http://") {
         return false;

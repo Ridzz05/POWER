@@ -177,12 +177,28 @@ fn language_wanted(text: &str) -> Option<&'static str> {
     }
 }
 
-/// "Buka folder skripsi di drive D", "open my downloads folder", "buka drive C": where to look and for what.
-fn folder_wanted(text: &str) -> Option<Value> {
+/// "Buka folder skripsi di drive D", "open my downloads folder", "buka drive C", "buka PDF skripsi bab 2": where to look
+/// and for what.
+fn folder_wanted(text: &str) -> Option<(&'static str, Value)> {
     let verbs = ["buka ", "bukain ", "open ", "tampilkan ", "tunjukkan ", "show me ", "show ", "masuk ke ", "go to "];
     let mut words: Vec<&str> = verbs.iter().find_map(|verb| text.strip_prefix(verb))?.split_whitespace().collect();
     let is_folder = |w: &&str| matches!(*w, "folder" | "folders" | "foldernya" | "direktori" | "directory");
     let is_place = |w: &str| matches!(w, "di" | "in" | "on" | "dari" | "from" | "ke");
+    // The kind comes first, and "file foto" may narrow it; "foto" alone may be one on the web.
+    let kinds = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "word", "excel", "powerpoint", "foto", "gambar", "photo", "picture", "image", "video"];
+    words.drain(..words.iter().take_while(|w| matches!(**w, "the" | "my")).count());
+    let mut kind = match words.first() {
+        Some(&("file" | "filenya" | "berkas" | "dokumen" | "document")) => "file",
+        Some(&first) if kinds[..7].contains(&first) => first,
+        _ => "",
+    };
+    if !kind.is_empty() {
+        words.remove(0);
+        if let Some(at) = words.first().and_then(|w| kinds.iter().position(|k| k == w)).filter(|_| kind == "file") {
+            kind = kinds[at];
+            words.remove(0);
+        }
+    }
     let mut drive = String::new();
     // As the letters are heard: "drive D", "drive de", "di D".
     if let Some(mut at) = words.iter().position(|w| matches!(*w, "drive" | "disk" | "disc" | "partisi" | "hardisk" | "harddisk")) {
@@ -199,7 +215,7 @@ fn folder_wanted(text: &str) -> Option<Value> {
             at -= 1;
             words.remove(at);
         }
-    } else if !words.iter().any(is_folder) {
+    } else if kind.is_empty() && !words.iter().any(is_folder) {
         return None;
     } else if let [.., place, letter] = words[..] {
         let letter = letter.trim_end_matches(':');
@@ -213,6 +229,10 @@ fn folder_wanted(text: &str) -> Option<Value> {
         return None;
     }
     words.retain(|w| !is_folder(w) && !matches!(*w, "yang" | "bernama" | "namanya" | "named" | "called" | "the" | "dalam" | "inside"));
+    // Which app to open it with, or which is the newest, is for the model.
+    if !kind.is_empty() && words.iter().any(|w| matches!(*w, "dengan" | "pakai" | "with" | "using" | "terbaru" | "terakhir" | "latest" | "last" | "manager")) {
+        return None;
+    }
     // Where it is said to be, unless that is only this PC.
     let mut inside = "";
     let text = words.join(" ");
@@ -225,7 +245,15 @@ fn folder_wanted(text: &str) -> Option<Value> {
     }
     let name = name.trim_start_matches("my ").trim_end_matches(" saya").trim();
     let name = if matches!(name, "saya" | "my" | "di" | "in") { "" } else { name };
-    (!name.is_empty() || !drive.is_empty()).then(|| json!({"name": name, "inside": inside, "drive": drive}))
+    if kind.is_empty() {
+        return (!name.is_empty() || !drive.is_empty()).then(|| ("open_folder", json!({"name": name, "inside": inside, "drive": drive})));
+    }
+    // "skripsi.pdf", "skripsi titik pdf": the ending says more than "file".
+    let name = name.replace(" titik ", ".").replace(" dot ", ".");
+    let is_ending = |e: &str| (2..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()) && !e.chars().all(|c| c.is_ascii_digit());
+    let (name, kind) = name.rsplit_once('.').filter(|(_, e)| is_ending(e)).unwrap_or((&name, kind));
+    let app = matches!(inside, "word" | "microsoft word" | "excel" | "powerpoint" | "notepad" | "chrome" | "browser" | "vs code" | "whatsapp");
+    (!name.is_empty() && !app).then(|| ("open_file", json!({"name": name, "inside": inside, "drive": drive, "kind": kind})))
 }
 
 /// "Buka Word", "open Steam": an app that is certainly installed, or the browser. The model at times makes a website or
@@ -236,8 +264,9 @@ fn app_wanted(text: &str) -> Option<(&'static str, Value)> {
         return Some(("close_app", json!({"app": "browser"})));
     }
     let name = ["buka ", "open ", "launch "].iter().find_map(|verb| text.strip_prefix(verb))?;
-    // "Buka folder", with no name, is not an app that happens to start with that word.
-    let folder = name.split(' ').any(|w| matches!(w, "folder" | "folders" | "foldernya" | "direktori" | "directory"));
+    // "Buka folder" or "buka file", with no name, is not an app that happens to start with that word.
+    let folder = name.split(' ').any(|w| matches!(w, "folder" | "folders" | "foldernya" | "direktori" | "directory"))
+        || ["file", "berkas", "dokumen", "document", "pdf"].contains(&name.split(' ').next()?) && !name.starts_with("file explorer");
     (tools::is_browser(name) || !folder && name.split(' ').count() <= 5 && tools::is_app(name)).then(|| ("open", json!({"target": name})))
 }
 
@@ -360,8 +389,8 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         | "tutup settings" | "tutup settingnya" | "tutup setelan" | "tutup setelannya" | "tutup setelanmu" | "tutup pengaturan"
         | "tutup pengaturannya" | "tutup pengaturanmu" | "tutup halaman pengaturan" | "tutup halaman setelan" => Some(("close_settings", json!({}))),
         _ => {
-            if let Some(folder) = folder_wanted(&text) {
-                return Some(("open_folder", folder));
+            if let Some(found) = folder_wanted(&text) {
+                return Some(found);
             }
             // The words after the command keep their original capitals.
             let rest = |prefix: &str| {
@@ -476,6 +505,23 @@ mod tests {
             ("buka folder yang bernama tugas akhir", "tugas akhir", "", ""),
         ] {
             assert_eq!(parse(said), Some(("open_folder", json!({"name": name, "inside": inside, "drive": drive}))), "{said}");
+        }
+        for (said, name, inside, drive, kind) in [
+            ("Buka file skripsi bab 2", "skripsi bab 2", "", "", "file"),
+            ("Tolong bukakan saya PDF skripsi bab 2 dong", "skripsi bab 2", "", "", "pdf"),
+            ("Buka file Laporan.xlsx di drive D", "laporan", "", "d", "xlsx"),
+            ("buka file skripsi titik pdf", "skripsi", "", "", "pdf"),
+            ("Buka dokumen CV saya", "cv", "", "", "file"),
+            ("buka file foto wisuda di folder keluarga", "wisuda", "keluarga", "", "foto"),
+            ("Open the file budget 2026 in my documents", "budget 2026", "my documents", "", "file"),
+            ("buka file bab 1.2", "bab 1.2", "", "", "file"),
+        ] {
+            let args = json!({"name": name, "inside": inside, "drive": drive, "kind": kind});
+            assert_eq!(parse(said), Some(("open_file", args)), "{said}");
+        }
+        for said in ["Buka file ini", "buka file", "buka foto kucing", "buka file skripsi dengan Word", "buka file skripsi di Word", "Buka PDF terbaru", "buka video kucing lucu",
+            "buka file skripsi di google drive", "buka file skripsi dan kirim ke dosen"] {
+            assert!(parse(said).is_none(), "{said}");
         }
         for said in ["Buka folder ini", "buatkan folder baru di D", "Buka folder skripsi dan hapus isinya", "Buka folder yang di layar", "buka folder"] {
             assert!(parse(said).is_none(), "{said}");

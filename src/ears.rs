@@ -2,6 +2,7 @@
 
 mod phrases;
 mod segmenter;
+mod turn;
 mod wav;
 mod whisper;
 
@@ -22,6 +23,7 @@ use cpal::{
 use self::segmenter::{resample, Segmenter};
 pub use self::{
     phrases::{after_wake, cut_in, is_farewell, is_noise, is_only_stop, is_stop_order, is_unfinished, strip_echo, strip_wake, Cut},
+    turn::Turn,
     whisper::Whisper,
 };
 use crate::widget;

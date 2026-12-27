@@ -39,7 +39,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
                 open(&file).map(|_| format!("Opened {name}."))
             })
         }
-        "open_folder" => folders::open(args, confirm),
+        "open_folder" | "open_file" => folders::open(args, confirm),
         "close_app" => {
             let app = arg("app");
             screen::close_app(&browser().filter(|_| is_browser(&app)).map_or(app, |(name, _)| name))
