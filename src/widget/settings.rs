@@ -1,4 +1,4 @@
-//! How the owner likes the hologram: colour, sizes and captions, kept in `settings.json`.
+//! How the owner likes the hologram: colour, sizes, captions and the language of what is written, kept in `settings.json`.
 
 use std::{
     sync::{Condvar, Mutex},
@@ -24,11 +24,13 @@ pub struct Look {
     pub open: u32,
     pub text: u32,
     pub captions: bool,
+    /// Labels and the phone app in Indonesian; None follows POWER_LANGUAGE. What is spoken follows the owner.
+    pub indonesian: Option<bool>,
     /// Where the resting orb was dragged to.
     pub at: Option<(i32, i32)>,
 }
 
-const DEFAULT: Look = Look { tint: 0, idle: 100, open: 100, text: 100, captions: true, at: None };
+const DEFAULT: Look = Look { tint: 0, idle: 100, open: 100, text: 100, captions: true, indonesian: None, at: None };
 
 static LOOK: Mutex<Look> = Mutex::new(DEFAULT);
 
@@ -73,14 +75,22 @@ impl Look {
         self.open = percent("open", ORB_RANGE).or_else(|| percent("zoom", ORB_RANGE)).unwrap_or(self.open);
         self.text = percent("text", TEXT_RANGE).unwrap_or(self.text);
         self.captions = change["captions"].as_bool().unwrap_or(self.captions);
+        self.indonesian = change["language"].as_str().map(|l| l == "id").or(self.indonesian);
         let pixel = |key: &str| change[key].as_i64().map(|v| v as i32);
         self.at = pixel("x").zip(pixel("y")).or(self.at);
         self
     }
 
+    pub fn indonesian(&self) -> bool {
+        self.indonesian.unwrap_or_else(lang::indonesian_enabled)
+    }
+
     pub fn json(&self) -> Value {
         let mut json =
             json!({"colour": TINTS[self.tint].0, "idle": self.idle, "open": self.open, "text": self.text, "captions": self.captions});
+        if let Some(indonesian) = self.indonesian {
+            json["language"] = if indonesian { "id" } else { "en" }.into();
+        }
         if let Some((x, y)) = self.at {
             (json["x"], json["y"]) = (x.into(), y.into());
         }
@@ -101,6 +111,7 @@ fn keep(look: Look) {
         CHANGED.notify_all();
     }
     crate::phone::tint(super::orb_colour());
+    crate::phone::language(look.indonesian());
     if let Err(e) = std::fs::write(config::root().join("settings.json"), format!("{:#}\n", look.json())) {
         log!("error: settings not saved: {e}");
     }
@@ -145,6 +156,8 @@ mod tests {
         assert_eq!(DEFAULT.with(&json!({"zoom": 80})), Look { idle: 80, open: 80, ..DEFAULT });
         let small = spoken(spoken(DEFAULT, "smaller").unwrap(), "blue").unwrap();
         assert_eq!((TINTS[small.tint].0, small.idle, small.open), ("blue", 80, 80));
+        let indonesian = DEFAULT.with(&json!({"language": "id"}));
+        assert!(indonesian.indonesian() && DEFAULT.with(&indonesian.json()) == indonesian && !indonesian.with(&json!({"language": "en"})).indonesian());
         assert!(spoken(DEFAULT, "sideways").is_err());
         assert_eq!(TINTS[spoken(DEFAULT, "ungu").unwrap().tint].0, "purple");
     }

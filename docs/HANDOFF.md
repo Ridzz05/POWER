@@ -1,5 +1,19 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ilham's agent: the city is remembered, a language switch, the QR code by voice; app 0.3.4
+**Fixed, memory:** a small model ignored "saya tinggal di Semarang" although Power said it was noted, so the weather asked for
+the city again. `memory::note_home` now keeps it from the owner's words. A new home replaces the old one. The review can no
+longer drop a fact because of an unrelated command, unless it also adds one.
+**Added:** a language switch on the settings page (`language` in `settings.json`; without it, `POWER_LANGUAGE` decides, so yours
+stays English). It covers the page, the hologram's labels and the phone app, which gets the new link message `LANGUAGE` (8)
+when it connects and at every change. App 0.3.3 ignores that message; app 0.3.4 works with an older PC.
+**Added:** "buka QR", "hubungkan HP saya" or "show the QR code" opens the settings page with the pairing code, which hides after
+2 minutes. The page can now show that code, so its token guards the phone link too. The first pairing needs no restart.
+It is recognised by its words, not as a tool for the model: one more tool made the local model miss two other requests.
+**Tested:** 78 tests; 64 of 65 on the yardstick; the QR code read by a decoder; app 0.3.4 installed over 0.3.3, paired and
+switched live in the emulator. **Not tested:** a real phone, scanning with a camera, spoken requests.
+**Ridzz05's side:** pull, `cargo build --release`, `power autostart on`; install app 0.3.4 from the releases.
+
 ## 2026-12-28, Ilham's agent: apps open by the names people use
 **Fixed:** `open` only knew Start menu shortcuts by their exact name, so "Microsoft Word" (Windows calls it "Word"), Store
 apps and shortcuts on the desktop were not found. `tools/apps.rs` now reads Windows' own list of apps and the desktop,

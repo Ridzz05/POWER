@@ -1,9 +1,10 @@
 //! The settings page, on this PC only: http://127.0.0.1 with a token made at every start.
-//! Nothing on it can read or change anything but how the hologram looks.
+//! Nothing on it can read or change anything but how Power looks, its language and the phone's pairing code.
 
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
+    sync::{Arc, Mutex},
     thread,
     time::Duration,
 };
@@ -14,7 +15,7 @@ use windows_sys::Win32::Security::Cryptography::{
     BCryptGenRandom, BCryptHash, BCRYPT_SHA1_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
 };
 
-use crate::{lang, log, widget};
+use crate::{lang, log, phone, widget};
 
 const PORT: u16 = 8179;
 const HOST: &str = "127.0.0.1:8179";
@@ -60,15 +61,15 @@ fn missing() -> String {
     lang::pick("I have no settings page; is Power running?", "Halaman pengaturannya tidak ada, Tuan. Apakah Power sedang berjalan?").into()
 }
 
-/// Open the page of the running Power in the browser.
-pub fn open() -> Result<(), String> {
+/// Open the page of the running Power in the browser, with the phone's pairing code when `pair`.
+pub fn open(pair: bool) -> Result<(), String> {
     let token = token_file().and_then(|f| std::fs::read_to_string(f).map_err(|e| e.to_string()));
     let token = token.map_err(|_| missing())?;
     if TcpStream::connect(("127.0.0.1", PORT)).is_err() {
         return Err(missing());
     }
     // After "#", so the token is never sent in a request line or a referrer.
-    let target = format!("http://127.0.0.1:{PORT}/#{}", token.trim());
+    let target = format!("http://127.0.0.1:{PORT}/#{}{}", token.trim(), if pair { "-pair" } else { "" });
     let opened = crate::tools::run("open", &json!({ "target": target }), &mut |_| false);
     match opened.strip_prefix("Failed: ") {
         Some(why) => Err(why.to_string()),
@@ -107,13 +108,36 @@ fn read(stream: &mut TcpStream) -> Option<Request> {
     Some(Request { path, host, origin, key })
 }
 
+fn language(look: widget::Look) -> &'static str {
+    if look.indonesian() {
+        "id"
+    } else {
+        "en"
+    }
+}
+
+/// The pairing code as rows of dark (1) and light (0) squares. Power starts listening for the phone, if it did not yet.
+fn pairing() -> Value {
+    match phone::code() {
+        Ok((_, picture)) => {
+            phone::serve();
+            let dark: Vec<u8> = picture.to_colors().iter().map(|c| c.select(b'1', b'0')).collect();
+            json!({"pair": dark.chunks(picture.width()).map(String::from_utf8_lossy).collect::<Vec<_>>()})
+        }
+        Err(e) => {
+            log!("error: no pairing code: {e}");
+            json!({"pair": []})
+        }
+    }
+}
+
 /// Status, content type and body for a request.
 fn answer(request: &Request) -> (&'static str, &'static str, String) {
     // Another name pointing at this PC (DNS rebinding) is turned away.
     if request.host != HOST {
         ("403 Forbidden", "text/plain", "Forbidden".into())
     } else if request.path == "/" {
-        ("200 OK", "text/html; charset=utf-8", PAGE.replace("@SHADER@", SHADER))
+        ("200 OK", "text/html; charset=utf-8", PAGE.replace("@SHADER@", SHADER).replace("@LANG@", language(widget::look())))
     } else {
         ("404 Not Found", "text/plain", "Not found".into())
     }
@@ -182,7 +206,8 @@ fn talk(mut stream: TcpStream, token: &str) -> Option<()> {
     }
     stream.set_read_timeout(None).ok()?;
     let _ = stream.set_nodelay(true);
-    let mut page = stream.try_clone().ok()?;
+    let page = Arc::new(Mutex::new(stream.try_clone().ok()?));
+    let news = page.clone();
     thread::spawn(move || {
         let mut seen = None;
         loop {
@@ -192,14 +217,19 @@ fn talk(mut stream: TcpStream, token: &str) -> Option<()> {
             let mut body = look.json();
             body["limits"] =
                 json!({"orb": [widget::ORB_RANGE.0, widget::ORB_RANGE.1], "text": [widget::TEXT_RANGE.0, widget::TEXT_RANGE.1]});
+            body["language"] = language(look).into();
             body["colours"] = widget::TINTS.iter().map(|t| t.0).collect();
-            if page.write_all(&frame(0x81, body.to_string().as_bytes())).is_err() {
+            if news.lock().unwrap().write_all(&frame(0x81, body.to_string().as_bytes())).is_err() {
                 return;
             }
         }
     });
     while let Some(message) = receive(&mut stream) {
         let change: Value = serde_json::from_slice(&message).unwrap_or_default();
+        if change.get("pair").is_some() {
+            page.lock().unwrap().write_all(&frame(0x81, pairing().to_string().as_bytes())).ok()?;
+            continue;
+        }
         widget::apply(&change);
         if ["open", "text", "captions", "preview"].iter().any(|key| change.get(key).is_some()) {
             widget::preview();
@@ -244,7 +274,7 @@ mod tests {
             key: "dGhlIHNhbXBsZSBub25jZQ==".into(),
         };
         let page = answer(&request("/", HOST, ""));
-        assert!(page.0 == "200 OK" && page.2.contains("//@ colour.frag") && !page.2.contains("@SHADER@"));
+        assert!(page.0 == "200 OK" && page.2.contains("//@ colour.frag") && !page.2.contains("@SHADER@") && !page.2.contains("@LANG@"));
         assert_eq!(answer(&request("/", "evil.example:8179", "")).0, "403 Forbidden");
         // The example from RFC 6455.
         assert_eq!(upgrade(&request("/link", HOST, "http://127.0.0.1:8179")).unwrap(), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");

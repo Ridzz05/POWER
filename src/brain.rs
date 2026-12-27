@@ -90,6 +90,7 @@ impl Brain {
             }
             .into()));
         }
+        crate::memory::note_home(text);
         // Said as the tool puts it, without the model: at once, and with the right numbers.
         if let Some(args) = tools::weather_wanted(text) {
             let said = self.tool("weather", &args, true, host);

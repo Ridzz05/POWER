@@ -62,7 +62,7 @@ fn which_city() -> String {
 }
 
 /// "di Bandung", "in New York", "cuaca Medan": the city named in `text`.
-fn city(text: &str) -> Option<String> {
+pub fn city(text: &str) -> Option<String> {
     const NOT: &[&str] = &[
         "luar", "sini", "sana", "situ", "rumah", "kantor", "hari", "ini", "itu", "besok", "lusa", "nanti", "sekarang", "malam", "pagi",
         "siang", "sore", "minggu", "depan", "akan", "apakah", "apa", "bagaimana", "gimana", "hujan", "cerah", "panas", "dingin", "nggak",
@@ -71,6 +71,8 @@ fn city(text: &str) -> Option<String> {
         "will", "going", "rain", "and", "dan", "kota", "city", "of", "bawa", "perlu", "berapa", "for", "at", "in", "di", "ke", "untuk",
         "pada", "forecast", "sir", "senin", "selasa", "rabu", "kamis", "jumat", "sabtu", "monday", "tuesday", "wednesday", "thursday",
         "friday", "saturday", "sunday", "seperti", "turun", "sih", "kah", "lagi", "sedang", "ada", "payung", "suhu", "cuaca", "weather",
+        "mana", "where", "sama", "dengan", "with", "bersama", "sejak", "since", "karena", "because", "tapi", "but", "yang", "saya", "i", "an",
+        "kos", "kosan", "asrama", "hotel", "apartemen", "apartment", "house", "room",
     ];
     let words: Vec<&str> = text.split_whitespace().collect();
     let bare = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
@@ -95,9 +97,7 @@ fn city(text: &str) -> Option<String> {
 
 /// Where the owner lives, as they once said, or `POWER_CITY`.
 fn home() -> Option<String> {
-    let remembered = memory::read();
-    let lives = remembered.lines().find(|l| ["tinggal", "lives", "living"].iter().any(|w| l.to_lowercase().contains(w)));
-    lives.and_then(city).or_else(|| std::env::var("POWER_CITY").ok().filter(|c| !c.trim().is_empty()))
+    memory::home().or_else(|| std::env::var("POWER_CITY").ok().filter(|c| !c.trim().is_empty()))
 }
 
 /// A plain question about the weather: the arguments of the tool. A small model makes the answer up instead of asking.

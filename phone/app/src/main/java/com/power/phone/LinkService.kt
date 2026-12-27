@@ -20,16 +20,25 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
 import kotlin.math.min
 import kotlin.math.sqrt
 
+/** Something the app says, in the language set in Power on the PC. */
+class Words(private val english: String, private val indonesian: String) {
+    override fun toString() = if (Screen.indonesian) indonesian else english
+}
+
 /** What the screen shows; only ever changed on the main thread. The hologram reads it from its own. */
 object Screen {
     @Volatile var running = false
     @Volatile var connected = false
-    var status = "Not connected"
+    val off = Words("Not connected", "Belum tersambung")
+    var status = off
+    /** The phone's own language until a PC has sent Power's. */
+    @Volatile var indonesian = Locale.getDefault().language in listOf("in", "id")
     @Volatile var state = 0 // idle, listening, thinking, speaking
     @Volatile var heard = ""
     var said = ""
@@ -66,9 +75,10 @@ class LinkService : Service() {
         }
         if (!wanted) {
             wanted = true
+            Screen.indonesian = Prefs.indonesian(this)
             foreground()
             hold()
-            Screen.update { running = true; status = "Connecting…" }
+            Screen.update { running = true; status = Words("Connecting…", "Menyambungkan…") }
             worker = thread { keepConnected(pairing) }
         }
         return START_NOT_STICKY
@@ -80,23 +90,27 @@ class LinkService : Service() {
         worker?.interrupt()
         wake?.takeIf { it.isHeld }?.release()
         wifi?.takeIf { it.isHeld }?.release()
-        Screen.update { running = false; connected = false; status = "Not connected"; state = 0; level = 0f }
+        Screen.update { running = false; connected = false; status = off; state = 0; level = 0f }
     }
 
-    private fun foreground() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW))
+    private fun foreground() = startForeground(
+        1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+    )
+
+    private fun notification(): Notification {
+        val connection = Words("Connection", "Sambungan").toString()
+        getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CHANNEL, connection, NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, LinkService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        val notification = Notification.Builder(this, CHANNEL)
+        return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Power is linked")
-            .setContentText("Your phone is its microphone and speaker.")
+            .setContentTitle("${Words("Power is linked", "Power tersambung")}")
+            .setContentText("${Words("Your phone is its microphone and speaker.", "HP ini menjadi mikrofon dan speakernya.")}")
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Disconnect", stop).build())
+            .addAction(Notification.Action.Builder(null, "${Words("Disconnect", "Putuskan")}", stop).build())
             .setOngoing(true)
             .build()
-        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
     }
 
     @Suppress("DEPRECATION") // WIFI_MODE_FULL_HIGH_PERF still keeps the radio awake with the screen off
@@ -115,10 +129,10 @@ class LinkService : Service() {
                     link.close()
                     return
                 }
-                Screen.update { connected = true; status = "Connected" }
+                Screen.update { connected = true; status = Words("Connected", "Tersambung") }
                 run(link)
             } catch (e: Exception) {
-                if (wanted) Screen.update { connected = false; state = 0; status = "Retrying: ${e.message ?: "lost the PC"}" }
+                if (wanted) Screen.update { connected = false; state = 0; status = retrying(e.message ?: "lost the PC") }
             }
             link?.close()
             link = null
@@ -129,6 +143,15 @@ class LinkService : Service() {
             }
         }
     }
+
+    private fun retrying(why: String) = Words(
+        "Retrying: $why",
+        "Mencoba lagi: " + when {
+            "refused this phone" in why -> "PC menolak HP ini, pasangkan ulang"
+            "not the paired PC" in why -> "ini bukan PC yang dipasangkan"
+            else -> "PC tidak terjangkau"
+        },
+    )
 
     private fun tell(link: Link) {
         link.switch(Link.MIC, Prefs.mic(this))
@@ -153,6 +176,14 @@ class LinkService : Service() {
                         val colour = android.graphics.Color.rgb(r, g, b)
                         Prefs.tint(this, colour)
                         Screen.update { tint = colour }
+                    }
+                    Link.LANGUAGE -> {
+                        val indonesian = String(frame.body) == "id"
+                        Prefs.indonesian(this, indonesian)
+                        Screen.update {
+                            this.indonesian = indonesian
+                            if (wanted) getSystemService(NotificationManager::class.java).notify(1, notification())
+                        }
                     }
                     Link.STATE -> frame.body.firstOrNull()?.toInt()?.let { new -> Screen.update { state = new } }
                 }
@@ -206,7 +237,7 @@ class LinkService : Service() {
         } catch (_: InterruptedException) {
         } catch (e: Exception) {
             link.close() // the reader notices and connects again
-            Screen.update { status = "Microphone: ${e.message}" }
+            if (wanted) Screen.update { status = Words("Microphone: ${e.message}", "Mikrofon: ${e.message}") }
         } finally {
             close()
         }
@@ -313,5 +344,7 @@ object Prefs {
     val GOLD = android.graphics.Color.rgb(255, 188, 71)
     fun tint(context: Context) = all(context).getInt("tint", GOLD)
     fun tint(context: Context, colour: Int) = all(context).edit().putInt("tint", colour).apply()
+    fun indonesian(context: Context) = all(context).getBoolean("indonesian", Screen.indonesian)
+    fun indonesian(context: Context, on: Boolean) = set(context, "indonesian", on)
     fun set(context: Context, name: String, on: Boolean) = all(context).edit().putBoolean(name, on).apply()
 }

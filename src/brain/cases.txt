@@ -61,3 +61,5 @@ Skor Persib tadi malam berapa? | look_up
 Tolong tidurkan laptop saya | run_command
 Ingat ya, saya tinggal di Bandung | 
 Terjemahkan selamat pagi ke bahasa Jepang | 
+tampilkan kode untuk menyambungkan ponsel saya | pair_phone
+I want to link my phone to you | pair_phone

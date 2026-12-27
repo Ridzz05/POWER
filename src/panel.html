@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="@LANG@">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Power: settings</title>
+<title data-id="Power: pengaturan">Power: settings</title>
 <style>
   :root { --accent: rgb(255 188 71); --ink: #ebeff5; --dim: #929aa5; --line: #2b3037; --back: #040506; --out: cubic-bezier(.16, 1, .3, 1); }
   * { box-sizing: border-box; }
@@ -15,8 +15,10 @@
   main { position: relative; min-height: 100vh; max-width: 1280px; margin: 0 auto; padding: 28px 40px 40px; display: grid; grid-template: auto 1fr / minmax(0, 1fr) 340px; gap: 0 56px; }
   header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
   h1 { font-size: 18px; font-weight: 400; letter-spacing: .12em; margin: 0; }
-  #state { color: var(--dim); font-size: 14px; }
+  #state { color: var(--dim); font-size: 14px; margin-left: auto; }
   #state.bad { color: #ff9a8c; }
+  #language { border: 0; padding: 0; margin: -10px -12px -10px 20px; min-width: 44px; color: var(--dim); font-size: 14px; }
+  #language:hover { color: var(--ink); }
 
   #stage { position: relative; min-height: 640px; cursor: grab; touch-action: pan-y; user-select: none; }
   #stage:active { cursor: grabbing; }
@@ -67,6 +69,9 @@
   button { font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); min-height: 44px; padding: 0 18px; cursor: pointer; transition: border-color .2s, background-color .2s, color .2s; }
   button:hover { border-color: var(--accent); }
   button:active { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  h2 + .actions { margin-top: 0; }
+  #code svg { display: block; width: 100%; max-width: 300px; margin-top: 16px; }
+  #code p { margin: 12px 0 0; max-width: 300px; color: var(--dim); font-size: 14px; }
   #reset { border-color: transparent; color: var(--dim); }
   #reset:hover { color: var(--ink); }
   .pick:focus-visible + .ring { border-radius: 50%; }
@@ -83,23 +88,26 @@
 <body>
 <canvas id="light" aria-hidden="true"></canvas>
 <main>
-  <header><h1>POWER</h1><span id="state" role="status">Connecting…</span></header>
+  <header><h1>POWER</h1><span id="state" role="status">Connecting…</span><button type="button" id="language"></button></header>
 
   <div id="stage" aria-hidden="true">
-    <div id="captions"><p id="status">SPEAKING</p><p>What time is it?</p><p>It is almost three, sir.</p></div>
-    <p id="real">Shown at the size it has on your desktop. Drag to turn it.</p>
+    <div id="captions"><p id="status" data-id="BERBICARA">SPEAKING</p><p data-id="Jam berapa sekarang?">What time is it?</p><p data-id="Hampir jam tiga, Tuan.">It is almost three, sir.</p></div>
+    <p id="real" data-id="Tampil seukuran aslinya di desktop. Seret untuk memutarnya.">Shown at the size it has on your desktop. Drag to turn it.</p>
   </div>
 
   <form id="form">
     <fieldset id="controls" disabled>
-      <h2>Size</h2>
-      <label class="size"><span>Resting</span><output id="idle-out"></output><input type="range" name="idle" step="5"></label>
-      <label class="size"><span>Open</span><output id="open-out"></output><input type="range" name="open" step="5"></label>
-      <label class="size"><span>Caption text</span><output id="text-out"></output><input type="range" name="text" step="5"></label>
-      <h2 id="colour-name">Colour</h2>
+      <h2 data-id="Ukuran">Size</h2>
+      <label class="size"><span data-id="Saat diam">Resting</span><output id="idle-out"></output><input type="range" name="idle" step="5"></label>
+      <label class="size"><span data-id="Saat terbuka">Open</span><output id="open-out"></output><input type="range" name="open" step="5"></label>
+      <label class="size"><span data-id="Teks percakapan">Caption text</span><output id="text-out"></output><input type="range" name="text" step="5"></label>
+      <h2 id="colour-name" data-id="Warna">Colour</h2>
       <div class="colours" id="colours" role="radiogroup" aria-labelledby="colour-name"></div>
-      <label class="switch"><input class="pick" type="checkbox" name="captions"><span class="ring" style="--glow: var(--accent)"><svg viewBox="0 0 44 44"><circle class="arc" cx="22" cy="22" r="14" pathLength="100"/><circle class="core" cx="22" cy="22" r="5"/></svg></span>Show what was said</label>
-      <div class="actions"><button type="button" id="preview">Show on the desktop</button><button type="button" id="reset">Reset sizes</button></div>
+      <label class="switch"><input class="pick" type="checkbox" name="captions"><span class="ring" style="--glow: var(--accent)"><svg viewBox="0 0 44 44"><circle class="arc" cx="22" cy="22" r="14" pathLength="100"/><circle class="core" cx="22" cy="22" r="5"/></svg></span><span data-id="Tampilkan teks percakapan">Show what was said</span></label>
+      <div class="actions"><button type="button" id="preview" data-id="Tampilkan di desktop">Show on the desktop</button><button type="button" id="reset" data-id="Reset ukuran">Reset sizes</button></div>
+      <h2 data-id="HP">Phone</h2>
+      <div class="actions"><button type="button" id="pair" aria-expanded="false" aria-controls="code" data-id="Tampilkan kode QR">Show the QR code</button></div>
+      <div id="code" role="status" hidden></div>
     </fieldset>
   </form>
 </main>
@@ -241,7 +249,8 @@ function hologram(canvas) {
 // ---- The page
 
 const $ = id => document.getElementById(id);
-const token = location.hash.slice(1) || sessionStorage.getItem("token") || "";
+const [key, wanted] = location.hash.slice(1).split("-"); // "-pair": the QR code was asked for by voice
+const token = key || sessionStorage.getItem("token") || "";
 if (token) sessionStorage.setItem("token", token);
 history.replaceState(null, "", "/");
 
@@ -251,22 +260,50 @@ let look = null, online = false;
 let resting = 0; // until when the stage shows the resting size
 let tint = TINTS.gold, before = TINTS.gold, wave = 9;
 
+// ---- English and Indonesian
+
+const page = document.documentElement;
+const pick = (english, indonesian) => page.lang === "id" ? indonesian : english;
+const COLOURS = { gold: "emas", blue: "biru", red: "merah", green: "hijau", purple: "ungu", white: "putih" };
+let state = ["Connecting…", "Menyambungkan…"];
+function speak(language) {
+  page.lang = language;
+  for (const part of document.querySelectorAll("[data-id]")) {
+    part.dataset.en ??= part.textContent;
+    part.textContent = part.dataset[language];
+  }
+  $("state").textContent = pick(...state);
+  $("language").textContent = pick("ID", "EN");
+  $("language").lang = pick("id", "en");
+  $("language").ariaLabel = pick("Bahasa Indonesia", "English");
+}
+$("language").onclick = () => send({ language: pick("id", "en") });
+
 // One connection both ways: what is set here is there at once, and so is what is changed by voice.
 let link;
 function connect() {
   link = new WebSocket("ws://" + location.host + "/link");
-  link.onopen = () => link.send(token);
-  link.onmessage = event => { show(JSON.parse(event.data)); say("Saved on this PC", true); };
+  link.onopen = () => {
+    link.send(token);
+    if (wanted && $("code").hidden) send({ pair: true });
+  };
+  link.onmessage = event => {
+    const news = JSON.parse(event.data);
+    if (news.pair) return showCode(news.pair);
+    show(news);
+    say(["Saved on this PC", "Tersimpan di PC ini"], true);
+  };
   link.onclose = event => {
-    if (event.code === 1008) return say("This page has expired. Say “open your settings” again.", false);
-    say("Power is not running. Start it, then open this page again.", false);
+    if (event.code === 1008) return say(["This page has expired. Say “open your settings” again.", "Halaman ini sudah kedaluwarsa. Ucapkan “buka pengaturan” lagi."], false);
+    say(["Power is not running. Start it, then open this page again.", "Power tidak berjalan. Jalankan dulu, lalu buka lagi halaman ini."], false);
     setTimeout(connect, 3000);
   };
 }
 const send = change => { if (link.readyState === WebSocket.OPEN) link.send(JSON.stringify(change)); };
 
 function say(text, good) {
-  if ($("state").textContent !== text) $("state").textContent = text;
+  state = text;
+  if ($("state").textContent !== pick(...text)) $("state").textContent = pick(...text);
   $("state").classList.toggle("bad", !good);
   $("controls").disabled = !good;
   online = good;
@@ -284,7 +321,30 @@ function wear(name) {
   document.documentElement.style.setProperty("--accent", accent(name in TINTS ? name : "white"));
 }
 
+/// Whoever scans it can talk to this PC, so it does not stay on the screen.
+let hiding;
+function showCode(rows) {
+  clearTimeout(hiding);
+  const open = rows !== null, size = rows?.length;
+  $("pair").dataset.en = open ? "Hide the QR code" : "Show the QR code";
+  $("pair").dataset.id = open ? "Sembunyikan kode QR" : "Tampilkan kode QR";
+  $("pair").ariaExpanded = open;
+  $("code").hidden = !open;
+  // Four light squares around it, as scanners expect.
+  const squares = (rows ?? []).flatMap((row, y) => [...row].map((dark, x) => dark === "1" ? `M${x + 4} ${y + 4}h1v1h-1z` : "")).join("");
+  $("code").innerHTML = !open ? "" : size
+    ? `<svg viewBox="0 0 ${size + 8} ${size + 8}" shape-rendering="crispEdges" role="img" aria-label="QR"><path fill="#fff" d="M0 0h${size + 8}v${size + 8}H0z"/><path d="${squares}"/></svg>
+       <p data-id="Buka aplikasi Power di HP, ketuk “Pasangkan HP ini”, lalu pindai. Siapa pun yang memindainya bisa berbicara dengan PC Tuan, jadi jangan dibagikan. Kode ini hilang sendiri setelah 2 menit.">Open the Power app on your phone, tap “Pair this phone” and scan. Anyone who scans it can talk to your PC, so do not share it. It hides itself after 2 minutes.</p>`
+    : `<p data-id="PC ini belum terhubung ke jaringan.">This PC is not on a network.</p>`;
+  speak(page.lang);
+  if (open) {
+    $("code").scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
+    hiding = setTimeout(showCode, 120000, null);
+  }
+}
+
 function show(next) {
+  if (next.language !== page.lang) speak(next.language);
   if (!look) {
     build(next);
     wear(next.colour);
@@ -321,7 +381,7 @@ function build(first) {
     input.style.setProperty("--mid", (100 - low) / (high - low));
   }
   $("colours").innerHTML = first.colours.map(c =>
-    `<label><input class="pick" type="radio" name="colour" value="${c}"><span class="ring" style="--glow:${accent(c in TINTS ? c : "white")}"><svg viewBox="0 0 44 44"><circle class="arc" cx="22" cy="22" r="14" pathLength="100"/><circle class="core" cx="22" cy="22" r="5"/></svg></span>${c}</label>`).join("");
+    `<label><input class="pick" type="radio" name="colour" value="${c}"><span class="ring" style="--glow:${accent(c in TINTS ? c : "white")}"><svg viewBox="0 0 44 44"><circle class="arc" cx="22" cy="22" r="14" pathLength="100"/><circle class="core" cx="22" cy="22" r="5"/></svg></span><span data-en="${c}" data-id="${COLOURS[c] ?? c}">${pick(c, COLOURS[c] ?? c)}</span></label>`).join("");
 }
 
 form.addEventListener("input", event => {
@@ -334,8 +394,10 @@ form.addEventListener("input", event => {
 });
 form.addEventListener("submit", event => event.preventDefault());
 $("preview").onclick = () => { wave = 0; before = tint; send({ preview: true }); };
+$("pair").onclick = () => $("code").hidden ? send({ pair: true }) : showCode(null);
 $("reset").onclick = () => { document.activeElement.blur(); send({ idle: 100, open: 100, text: 100 }); };
 
+speak(page.lang);
 connect();
 
 // ---- Motion

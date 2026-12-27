@@ -83,7 +83,9 @@ or in Indonesian "ganti warna ke biru" (emas, biru, merah, hijau, ungu, putih) o
 The choice is kept in `settings.json`.
 
 Say "open your settings", or run `power settings`, for a page with sliders for the resting orb, the open orb
-and the caption text, the colours, and captions on or off. It listens on `127.0.0.1:8179` only, so no other
+and the caption text, the colours, captions on or off, the QR code for the phone, and a switch between English and
+Indonesian. The switch also changes the hologram's labels and the phone app, at once; it starts as `POWER_LANGUAGE` says,
+and the conversation still follows the language you speak. The page listens on `127.0.0.1:8179` only, so no other
 machine can reach it, and needs a token made at each start.
 
 "Peter" also calls it, with or without "hey": "Peter, open YouTube".
@@ -147,11 +149,12 @@ The Android app in `phone/` (Android 10 or later) makes your phone Power's micro
 speaker. Everything still runs on the PC.
 
 1. Install the APK from the latest [release](../../releases).
-2. On the PC, run `power phone pair`, then `power stop` and `power run`. Allow Power in the Windows firewall.
+2. On the PC, say "show the QR code" ("buka QR"), or press the button on the settings page. `power phone pair` shows it in
+   a terminal. Allow Power in the Windows firewall.
 3. In the app, scan the code, then talk: "hey Power", as at the desk.
 
 The phone and the PC must reach each other: the same Wi-Fi, or a VPN such as [Tailscale](https://tailscale.com)
-on both when you are away. With Tailscale running, run `power phone pair` again and rescan. Do not forward
+on both when you are away. With Tailscale running, open the QR code again and rescan. Do not forward
 port 8176 on your router.
 
 While the phone's microphone is on, the PC's is not heard. The link is TLS to a certificate the pairing code

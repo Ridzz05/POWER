@@ -40,6 +40,7 @@ const HEARD: u8 = 4;
 const SAID: u8 = 5;
 const STATE: u8 = 6;
 const TINT: u8 = 7; // [red, green, blue]
+const LANGUAGE: u8 = 8; // "id" or "en", for what the app writes
 
 const LONGEST: usize = 64 * 1024;
 /// A phone that says nothing for this long is gone; it pings every 3 s.
@@ -57,6 +58,7 @@ static SPEAKING_THERE: AtomicBool = AtomicBool::new(false);
 /// The newest connection; older ones end.
 static NEWEST: AtomicUsize = AtomicUsize::new(0);
 static PENDING: AtomicUsize = AtomicUsize::new(0);
+static LISTENING: AtomicBool = AtomicBool::new(false);
 
 struct Pairing {
     cert: Vec<u8>,
@@ -118,8 +120,8 @@ fn addresses() -> Vec<String> {
     found
 }
 
-/// `power phone pair`: show the code the phone scans, making one the first time.
-pub fn pair() -> Result<(), String> {
+/// The code the phone scans, made the first time, also as a picture.
+pub fn code() -> Result<(String, qrcode::QrCode), String> {
     let folder = folder()?;
     let pairing = match load(&folder) {
         Some(pairing) => pairing,
@@ -133,6 +135,12 @@ pub fn pair() -> Result<(), String> {
     let code =
         format!("power://pair?h={}&p={PORT}&f={}&t={}", hosts.join(","), hex(fingerprint.as_ref()), hex(&pairing.token));
     let picture = qrcode::QrCode::new(&code).map_err(|e| e.to_string())?;
+    Ok((code, picture))
+}
+
+/// `power phone pair`: show the code in the terminal.
+pub fn pair() -> Result<(), String> {
+    let (code, picture) = code()?;
     use qrcode::render::unicode::Dense1x2;
     println!("{}", picture.render::<Dense1x2>().dark_color(Dense1x2::Light).light_color(Dense1x2::Dark).build());
     println!("Scan this with the Power app, or paste:\n{code}\n");
@@ -158,12 +166,18 @@ pub fn serve() {
     if load(&folder).is_none() {
         return;
     }
+    if LISTENING.swap(true, Ordering::SeqCst) {
+        return;
+    }
     match TcpListener::bind(("0.0.0.0", PORT)) {
         Ok(listener) => {
             log!("waiting for the phone on port {PORT}");
             thread::spawn(move || listen(listener, folder));
         }
-        Err(e) => log!("error: no phone link: {e}"),
+        Err(e) => {
+            LISTENING.store(false, Ordering::SeqCst);
+            log!("error: no phone link: {e}");
+        }
     }
 }
 
@@ -225,6 +239,7 @@ fn talk(mut stream: Stream) {
     SPEAKING_THERE.store(false, Ordering::Relaxed);
     log!("phone connected");
     tint(crate::widget::orb_colour()); // the app wears the same colour
+    language(crate::widget::look().indonesian());
     let why = exchange(&mut stream, &out, me);
     // A newer phone has taken over the globals; leave them to it.
     if NEWEST.load(Ordering::SeqCst) == me {
@@ -373,6 +388,10 @@ pub fn tint(colour: [u8; 3]) {
     send(TINT, &colour);
 }
 
+pub fn language(indonesian: bool) {
+    send(LANGUAGE, if indonesian { b"id" } else { b"en" });
+}
+
 pub fn state(state: u8) {
     send(STATE, &[state]);
 }
@@ -421,6 +440,9 @@ mod tests {
         let mut phone = client(port, &pairing.cert, &pairing.token);
         assert_eq!(read(&mut phone).unwrap().0, OK);
         assert_eq!(read(&mut phone).unwrap().0, TINT);
+        assert_eq!(read(&mut phone).unwrap(), (LANGUAGE, b"en".to_vec()));
+        language(true);
+        assert_eq!(read(&mut phone).unwrap(), (LANGUAGE, b"id".to_vec()));
         phone.write_all(&frame(MIC, &[1])).unwrap();
         phone.write_all(&frame(AUDIO, &16_384i16.to_le_bytes())).unwrap();
         phone.write_all(&frame(SPEAKER, &[1])).unwrap();

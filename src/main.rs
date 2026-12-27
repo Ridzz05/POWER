@@ -35,7 +35,7 @@ fn run() -> Result<(), String> {
     let command = args.first().map(String::as_str);
     match command {
         Some("stop") => return system::stop(),
-        Some("settings") => return panel::open(),
+        Some("settings") => return panel::open(false),
         Some("phone") => {
             return match args.get(1).map(String::as_str) {
                 Some("pair") => phone::pair(),

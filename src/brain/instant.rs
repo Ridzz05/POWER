@@ -137,6 +137,24 @@ fn song(text: &str, rest: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     Some(what.trim_end_matches(',').to_string()).filter(|w| !w.is_empty())
 }
 
+/// "Buka QR", "hubungkan HP saya", "pair my phone": the code the phone scans.
+fn pairing_wanted(text: &str) -> bool {
+    let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let phone = has(&["hp", "hpku", "ponsel", "handphone", "phone", "android", "smartphone"]);
+    let show = has(&["buka", "tampilkan", "munculkan", "tunjukkan", "perlihatkan", "kasih", "lihat", "show", "open", "display", "scan"]);
+    let join = has(&[
+        "hubungkan", "sambungkan", "sambungin", "hubungin", "penyambungan", "penghubungan", "pasangkan", "pairing", "pair", "connect", "link",
+        "menghubungkan", "menyambungkan",
+    ]);
+    // Someone else's code, or a question for the model.
+    let other = has(&[
+        "whatsapp", "wa", "bluetooth", "wifi", "youtube", "kabel", "usb", "cari", "search", "buat", "bikin", "create", "make", "jangan",
+        "matikan", "putuskan", "kenapa", "mengapa", "why", "apa", "what", "speaker", "headset", "earphone",
+    ]);
+    words.len() <= 10 && !other && (has(&["qr", "barcode"]) && (show || join || phone) || join && phone || show && has(&["pairing"]))
+}
+
 pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     let original = request.trim().trim_end_matches(['.', '!', '?', ',']);
     let mut text = original.to_lowercase().replace(',', "");
@@ -185,9 +203,13 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     if let Some(action) = volume_wanted(&text) {
         return media(action);
     }
+    if pairing_wanted(&text) {
+        return Some(("pair_phone", json!({})));
+    }
     match text.as_str() {
         "open settings" | "open your settings" | "open power settings" | "buka pengaturan" | "buka pengaturanmu"
-        | "buka pengaturannya" | "buka pengaturan power" | "buka setelan" | "buka setelanmu" => {
+        | "buka pengaturannya" | "buka pengaturan power" | "buka setelan" | "buka setelanmu"
+        | "buka setting" | "buka settings" => {
             Some(("open_settings", json!({})))
         }
         "scroll down"
@@ -325,6 +347,12 @@ mod tests {
     fn simple_commands_skip_the_model() {
         assert_eq!(parse("No, just scroll down again.").unwrap().1["direction"], "down");
         assert_eq!(parse("Open your settings.").unwrap().0, "open_settings");
+        for said in ["Buka QR dong", "Buka penyambungan ke HP Power.", "Tolong hubungkan HP saya", "Tampilkan kode QR", "pair my phone", "Kalau scan QR ke HP-nya,"] {
+            assert_eq!(parse(said).unwrap().0, "pair_phone", "{said}");
+        }
+        for said in ["hubungkan HP saya ke speaker bluetooth", "buka QR WhatsApp web", "bikin QR untuk toko saya", "HP saya rusak", "apa itu pairing HP"] {
+            assert!(parse(said).is_none_or(|p| p.0 != "pair_phone"), "{said}");
+        }
         assert!(parse("open windows settings").is_none());
         assert_eq!(parse("Change color to blue.").unwrap().1["change"], "blue");
         assert_eq!(parse("Make the orb smaller").unwrap().1["change"], "smaller");

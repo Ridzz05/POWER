@@ -24,6 +24,11 @@ pub fn both() -> bool {
     EXTRA.load(Relaxed) != 0
 }
 
+/// Whether Indonesian is the second language, spoken now or not.
+pub fn indonesian_enabled() -> bool {
+    EXTRA.load(Relaxed) == ID
+}
+
 pub fn chinese_enabled() -> bool {
     EXTRA.load(Relaxed) == ZH
 }

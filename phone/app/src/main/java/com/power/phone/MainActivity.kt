@@ -34,7 +34,13 @@ import com.google.zxing.integration.android.IntentIntegrator
 import kotlin.math.min
 
 class MainActivity : Activity() {
-    private val states = listOf("READY", "LISTENING", "THINKING", "SPEAKING")
+    private val states = listOf(
+        Words("READY", "SIAP"), Words("LISTENING", "MENDENGARKAN"), Words("THINKING", "BERPIKIR"), Words("SPEAKING", "BERBICARA"),
+    )
+    private val how = Words("On your PC, say \u201cshow the QR code\u201d, or run: power phone pair", "Di PC, ucapkan \u201cbuka QR\u201d, atau jalankan: power phone pair")
+    private val wrongCode = Words("That is not a Power pairing code.", "Itu bukan kode QR Power.")
+    private val pairThis = Words("Pair this phone", "Pasangkan HP ini")
+    private val pairingCode = Words("Pairing code", "Kode penyambungan")
     private val pale = Color.rgb(235, 239, 245)
     private val dim = RingButton.DIM
 
@@ -50,6 +56,8 @@ class MainActivity : Activity() {
     private var panel: Panel? = null
     /** The buttons as they are painted now. */
     private var painted = 0
+    /** Puts the names under the buttons in the language of the moment. */
+    private val names = mutableListOf<() -> Unit>()
     /** What is being written out under the hologram. */
     private var telling = ""
     private var teller: ValueAnimator? = null
@@ -66,12 +74,13 @@ class MainActivity : Activity() {
     }
 
     /** A button with its name under it. */
-    private fun named(button: RingButton, size: Int) = LinearLayout(this).apply {
+    private fun named(button: RingButton, name: Words, size: Int) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         addView(button, dp(size), dp(size))
         addView(text(13f, dim, 2).apply {
-            text = button.contentDescription
+            text = "$name"
+            button.contentDescription = text
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setPadding(0, dp(8), 0, 0)
         })
@@ -80,8 +89,9 @@ class MainActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         Screen.tint = Prefs.tint(this)
+        Screen.indonesian = Prefs.indonesian(this)
         val waking = saved == null && ValueAnimator.areAnimatorsEnabled()
-        orb = OrbView(this, waking).apply { contentDescription = "Power's hologram" }
+        orb = OrbView(this, waking)
 
         status = text(14f, dim).apply { gravity = Gravity.END }
         word = text(13f, dim)
@@ -90,11 +100,11 @@ class MainActivity : Activity() {
             setPadding(0, dp(6), 0, 0)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        mic = RingButton(this, R.drawable.ic_mic, "Microphone", dp(20)) { toggle("mic", !Prefs.mic(this)) }
-        link = RingButton(this, R.drawable.ic_link, "Link", dp(27)) {
+        mic = RingButton(this, R.drawable.ic_mic, dp(20)) { toggle("mic", !Prefs.mic(this)) }
+        link = RingButton(this, R.drawable.ic_link, dp(27)) {
             if (Screen.running) LinkService.send(this, LinkService.STOP) else start()
         }
-        speaker = RingButton(this, R.drawable.ic_speaker, "Speaker", dp(20)) { toggle("speaker", !Prefs.speaker(this)) }
+        speaker = RingButton(this, R.drawable.ic_speaker, dp(20)) { toggle("speaker", !Prefs.speaker(this)) }
         pairing = text(15f, dim).apply {
             minHeight = dp(48)
             isClickable = true
@@ -123,8 +133,12 @@ class MainActivity : Activity() {
         val buttons = LinearLayout(this).apply {
             gravity = Gravity.BOTTOM
             setPadding(dp(16), 0, dp(16), 0)
-            for ((button, size) in listOf(mic to 60, link to 80, speaker to 60)) {
-                addView(named(button, size), LinearLayout.LayoutParams(0, fit, 1f))
+            for ((button, name, size) in listOf(
+                Triple(mic, Words("Microphone", "Mikrofon"), 60), Triple(link, Words("Link", "Sambungan"), 80), Triple(speaker, Words("Speaker", "Speaker"), 60),
+            )) {
+                val whole = named(button, name, size)
+                addView(whole, LinearLayout.LayoutParams(0, fit, 1f))
+                names += { button.contentDescription = "$name"; (whole.getChildAt(1) as TextView).text = "$name" }
             }
         }
         // The room left for the hologram, which is drawn behind everything.
@@ -220,9 +234,11 @@ class MainActivity : Activity() {
     private fun show() {
         val tint = Screen.tint
         // The buttons are only repainted when something about them changed, not for every word heard.
-        val look = tint * 31 + (if (Screen.running) 1 else 0) + (if (Screen.connected) 2 else 0)
+        val look = tint * 31 + (if (Screen.running) 1 else 0) + (if (Screen.connected) 2 else 0) + (if (Screen.indonesian) 4 else 0)
         if (look != painted) {
             painted = look
+            names.forEach { it() }
+            orb.contentDescription = "${Words("Power's hologram", "Hologram Power")}"
             said.setTextColor(tint)
             word.setTextColor(RingButton.blend(Color.BLACK, tint, 0.75f))
             mic.paint(tint, Prefs.mic(this))
@@ -230,11 +246,11 @@ class MainActivity : Activity() {
             speaker.paint(tint, Prefs.speaker(this))
         }
         val paired = Prefs.code(this).isNotEmpty()
-        status.text = if (Screen.running) Screen.status else "Not connected"
-        pairing.text = if (paired) "Pair again" else "Pair this phone"
+        status.text = "${if (Screen.running) Screen.status else Screen.off}"
+        pairing.text = "${if (paired) Words("Pair again", "Pasangkan ulang") else pairThis}"
         pairing.setTextColor(if (paired) dim else tint)
         pairing.visibility = if (Screen.connected) View.INVISIBLE else View.VISIBLE
-        word.text = if (Screen.connected) states.getOrElse(Screen.state) { "READY" } else ""
+        word.text = if (Screen.connected) "${states.getOrElse(Screen.state) { states[0] }}" else ""
         // Lying down, an empty line would take the room of a full one.
         if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             word.visibility = if (word.text.isEmpty()) View.GONE else View.VISIBLE
@@ -247,10 +263,10 @@ class MainActivity : Activity() {
         }
         when {
             Screen.said.isNotEmpty() -> tell(Screen.said, spoken = true)
-            Screen.connected -> tell(if (Screen.heard.isEmpty()) "Say \u201chey Power\u201d" else "")
+            Screen.connected -> tell(if (Screen.heard.isEmpty()) "${Words("Say \u201chey Power\u201d", "Ucapkan \u201chalo Power\u201d")}" else "")
             // What went wrong is worth more room than the corner has.
-            !Screen.running && Screen.status != "Not connected" -> tell(Screen.status)
-            !paired -> tell("On your PC, run: power phone pair")
+            !Screen.running && Screen.status != Screen.off -> tell("${Screen.status}")
+            !paired -> tell("$how")
             else -> tell("")
         }
     }
@@ -320,25 +336,25 @@ class MainActivity : Activity() {
         val ways = LinearLayout(this).apply {
             setPadding(0, dp(24), 0, dp(4))
             for ((icon, name, action) in listOf(
-                Triple(R.drawable.ic_scan, "Scan the code", ::scan),
-                Triple(R.drawable.ic_paste, "Paste the code", ::paste),
+                Triple(R.drawable.ic_scan, Words("Scan the code", "Pindai kode"), ::scan),
+                Triple(R.drawable.ic_paste, Words("Paste the code", "Tempel kode"), ::paste),
             )) {
-                val button = RingButton(context, icon, name, dp(22)) { panel?.dismiss(); action() }
+                val button = RingButton(context, icon, dp(22)) { panel?.dismiss(); action() }
                 button.paint(Screen.tint, false)
-                addView(named(button, 72), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(named(button, name, 72), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }
         }
-        val how = text(15f, dim, 3).apply {
-            text = "On your PC, run: power phone pair"
+        val steps = text(15f, dim, 4).apply {
+            text = "$how"
             gravity = Gravity.START
             setPadding(0, dp(6), 0, 0)
         }
-        open(page("Pair this phone", how, ways))
+        open(page("$pairThis", steps, ways))
     }
 
     private fun scan() {
         IntentIntegrator(this).setOrientationLocked(false).setBeepEnabled(false)
-            .setPrompt("Scan the code from: power phone pair").initiateScan()
+            .setPrompt("$how").initiateScan()
     }
 
     private fun paste() {
@@ -349,7 +365,7 @@ class MainActivity : Activity() {
         }
         val field = EditText(this).apply {
             hint = "power://pair?…"
-            contentDescription = "Pairing code"
+            contentDescription = "$pairingCode"
             textSize = 16f
             typeface = resources.getFont(R.font.barlow)
             setTextColor(pale)
@@ -365,7 +381,7 @@ class MainActivity : Activity() {
         }
         val done = {
             if (Pairing.parse(field.text.toString()) == null) {
-                wrong.text = "That is not a Power pairing code."
+                wrong.text = "$wrongCode"
             } else {
                 panel?.dismiss()
                 pair(field.text.toString())
@@ -374,11 +390,11 @@ class MainActivity : Activity() {
         val buttons = LinearLayout(this).apply {
             gravity = Gravity.END
             setPadding(0, dp(8), 0, 0)
-            addView(worded("Cancel", false) { panel?.dismiss() })
-            addView(worded("Pair", true) { done() })
+            addView(worded("${Words("Cancel", "Batal")}", false) { panel?.dismiss() })
+            addView(worded("${Words("Pair", "Pasangkan")}", true) { done() })
         }
         field.setOnEditorActionListener { _, _, _ -> done(); true }
-        val content = page("Pairing code", field, wrong, buttons)
+        val content = page("$pairingCode", field, wrong, buttons)
         // Android's line under a field starts 4 dp in; the title does not.
         (field.layoutParams as LinearLayout.LayoutParams).setMargins(-dp(4), dp(10), -dp(4), 0)
         val panel = open(content)
@@ -395,7 +411,7 @@ class MainActivity : Activity() {
 
     private fun pair(code: String) {
         if (Pairing.parse(code) == null) {
-            Screen.update { status = "That is not a Power pairing code." }
+            Screen.update { status = wrongCode }
             return
         }
         if (Screen.running) stopService(Intent(this, LinkService::class.java))
@@ -424,7 +440,7 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             start()
         } else {
-            Screen.update { status = "Power needs the microphone permission." }
+            Screen.update { status = Words("Power needs the microphone permission.", "Power memerlukan izin mikrofon.") }
         }
     }
 

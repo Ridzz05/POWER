@@ -175,6 +175,15 @@ fn appearance(state: u8, listening: bool) -> (&'static str, Mood) {
     }
 }
 
+fn in_indonesian(name: &str) -> &str {
+    match name {
+        "THINKING" => "BERPIKIR",
+        "SPEAKING" => "BERBICARA",
+        "LISTENING" => "MENDENGARKAN",
+        other => other,
+    }
+}
+
 unsafe fn window() {
     let class = wide("PowerHologram");
     unsafe {
@@ -265,6 +274,7 @@ unsafe fn window() {
                 OPEN_UNTIL.store(now + LINGER.as_millis() as u64, Ordering::Relaxed);
             }
             let (name, target) = appearance(state, now < LISTEN_UNTIL.load(Ordering::Relaxed));
+            let name = if look().indonesian() { in_indonesian(name) } else { name };
             mood.ease(target, (seconds * 5.0).min(1.0));
             let loud = f32::from_bits(LEVEL.swap(0, Ordering::Relaxed)) * if state == 0 { 0.3 } else { 1.0 };
             level += (loud - level) * (seconds * if loud > level { 25.0 } else { 7.0 }).min(1.0);

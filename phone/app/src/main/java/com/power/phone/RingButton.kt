@@ -13,7 +13,7 @@ import android.widget.ImageView
 
 /** An icon in the hologram's broken ring, which closes when it is on and turns while it is trying. */
 @SuppressLint("ViewConstructor", "AppCompatCustomView") // there is no AppCompat here
-class RingButton(context: Context, icon: Int, name: String, inset: Int, action: () -> Unit) : ImageView(context) {
+class RingButton(context: Context, icon: Int, inset: Int, action: () -> Unit) : ImageView(context) {
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -37,7 +37,6 @@ class RingButton(context: Context, icon: Int, name: String, inset: Int, action: 
         isClickable = true
         isFocusable = true
         defaultFocusHighlightEnabled = false // a grey square; the ring lights up itself
-        contentDescription = name
         setOnClickListener { action() }
     }
 

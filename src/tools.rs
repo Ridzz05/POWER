@@ -21,7 +21,7 @@ use self::{
 pub use self::{
     launch::encode,
     specs::specs,
-    web::{search, weather_wanted},
+    web::{city, search, weather_wanted},
 };
 use crate::{lang, log, reminders, screen};
 
@@ -44,7 +44,8 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "play" => web::play(&arg("what")),
         "weather" => web::weather(&arg("place"), &arg("day")),
         "scroll" => scroll(&arg("direction")),
-        "open_settings" => crate::panel::open().map(|()| "Opened my settings.".into()),
+        "open_settings" => crate::panel::open(false).map(|()| "Opened my settings.".into()),
+        "pair_phone" => crate::panel::open(true).map(|()| "The QR code is on the PC's screen, to be scanned with the Power app.".into()),
         "appearance" => crate::widget::adjust(&arg("change")).map(|()| "Changed.".into()),
         "type_text" => {
             let text = arg("text");

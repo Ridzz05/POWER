@@ -76,6 +76,7 @@ class Link private constructor(private val socket: Socket, private val input: Da
         const val SAID = 5
         const val STATE = 6
         const val TINT = 7
+        const val LANGUAGE = 8
 
         /** Several pings unanswered, in milliseconds: the PC went to sleep or left the network without a word. */
         private const val QUIET = 15_000
