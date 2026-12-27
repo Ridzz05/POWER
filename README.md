@@ -37,7 +37,7 @@ provider with an OpenAI-compatible API.
 | Apps, folders and files | "Open Microsoft Word", "buka folder skripsi di drive D", "open the file budget 2026" |
 | Browser and screen | "Search for train tickets", "click Sign in", "tutup tab YouTube" |
 | Music, weather and questions | "Play the song Bohemian Rhapsody", "cuaca hari ini gimana?" |
-| Reminders and timers | "Remind me at 7 pm to call the bank" |
+| Reminders, lists and notes | "Remind me at 7 pm to call the bank", "tambahkan susu ke daftar belanja" |
 | Power itself | "Change color to blue", "buka setting", "go to sleep" |
 
 The [user guide](docs/GUIDE.md) describes each of these in full.
@@ -215,6 +215,7 @@ names of songs go to YouTube, the city to Open-Meteo, and questions for the web 
 |------|----------|
 | `memory.md` | Lasting facts about you, one per line, at most 2500 characters. Edit or delete lines freely. The previous version is `memory.md.bak`. |
 | `conversations/<date>.md` | What was said and done each day |
+| `lists.md` | Your lists and notes; edit them freely |
 | `reminders.json` | Reminders and timers that are still to come |
 | `power.log` | The same, with timings and errors. Past 1 MB, only the newest half is kept |
 
@@ -254,7 +255,7 @@ A module with parts of its own keeps them in a folder of the same name, for exam
 | `tools/`, `screen.rs` | What the model can do: open, search, click, type, run commands |
 | `voice/` | Supertonic, Pocket TTS, playback |
 | `widget/` | The hologram window, its drawing and its captions |
-| `memory.rs`, `reminders.rs`, `lang.rs` | Long-term memory, reminders and battery, English and Indonesian |
+| `memory.rs`, `reminders.rs`, `lists.rs`, `lang.rs` | Long-term memory, reminders and battery, lists and notes, English and Indonesian |
 
 To build the phone app, use JDK 17 to 25 and the Android SDK, and run `./gradlew assembleRelease` in `phone/`.
 

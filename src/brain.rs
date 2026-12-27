@@ -17,7 +17,7 @@ use self::{
     checks::{asks_about_screen, asks_for_reminder, claims_close, claims_look, has_more, needed, promises_reminder},
     client::Client,
 };
-use crate::{config::Config, lang, log, reminders, screen, tools};
+use crate::{config::Config, lang, lists, log, reminders, screen, tools};
 
 const HISTORY_LIMIT: usize = 30;
 /// Work inside an app takes a look, a click and a look again for every small thing.
@@ -97,7 +97,12 @@ impl Brain {
         }
         crate::memory::note_home(text);
         // Said as the tool puts it, without the model: at once, and with the right numbers.
-        let known = tools::browser_asked(text).or_else(|| Some(self.tool("weather", &tools::weather_wanted(text)?, true, host)));
+        let known =
+            tools::browser_asked(text).or_else(|| Some(self.tool("weather", &tools::weather_wanted(text)?, true, host))).or_else(|| {
+                let wish = lists::wanted(text)?;
+                log!("  [list {wish:?}]");
+                Some(lists::carry_out(&wish, &mut |question| host.confirm(question)).unwrap_or_else(|why| why))
+            });
         if let Some(said) = known {
             let said = said.strip_prefix("Failed: ").unwrap_or(&said).to_string();
             self.history.push(json!({"role": "user", "content": text}));

@@ -4,6 +4,7 @@ mod brain;
 mod config;
 mod ears;
 mod lang;
+mod lists;
 mod log;
 mod memory;
 mod panel;

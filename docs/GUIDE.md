@@ -8,6 +8,7 @@ How to talk to Power and what it does with each kind of request. For installatio
 - [Songs, weather and questions](#songs-weather-and-questions)
 - [Volume and screen](#volume-and-screen)
 - [Reminders and battery](#reminders-and-battery)
+- [Lists and notes](#lists-and-notes)
 - [Clicking, typing and closing](#clicking-typing-and-closing)
 - [The hologram and the settings page](#the-hologram-and-the-settings-page)
 - [Sleep and autostart](#sleep-and-autostart)
@@ -66,6 +67,11 @@ Reminders repeat every day, every workday or every week: "remind me every Monday
 saya minum obat setiap hari jam 7 pagi". Other rhythms, such as every 30 minutes, are refused.
 
 On battery power, it warns you at 20% and again at 10%.
+
+## Lists and notes
+"Tambahkan susu ke daftar belanja", "add milk to the shopping list", "hapus susu dari daftar belanja" and "what's on my to-do list?"
+work with any list you name. "Catat nomor antrean 27" or "take a note: call the bank" goes to your notes, and "bacakan
+catatan saya" reads them. "Kosongkan daftar belanja" asks for a "yes" first. All of it is in `lists.md`, which you can edit.
 
 ## Clicking, typing and closing
 - A click on something with its own label ("click Sign in") uses Windows' accessibility tree and needs no vision
