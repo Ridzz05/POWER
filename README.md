@@ -214,7 +214,7 @@ names of songs go to YouTube, the city to Open-Meteo, and questions for the web 
 | `memory.md` | Lasting facts about you, one per line, at most 2500 characters. Edit or delete lines freely. The previous version is `memory.md.bak`. |
 | `conversations/<date>.md` | What was said and done each day |
 | `reminders.json` | Reminders and timers that are still to come |
-| `power.log` | The same, with timings and errors |
+| `power.log` | The same, with timings and errors. Past 1 MB, only the newest half is kept |
 
 These files are plain text in the project folder and are excluded from Git, as is `.env`. Speech that was not meant for
 Power is not written to them.

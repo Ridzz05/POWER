@@ -4,7 +4,7 @@ conversations/
 memory.md
 memory.md.bak
 dude.log
-power.log
+power.log*
 reminders.json
 settings.json
 app-notes.md

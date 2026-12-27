@@ -54,6 +54,7 @@ fn run() -> Result<(), String> {
         // Before the model server starts: a second one would take the memory of the first.
         Some("run") => {
             system::only_one()?;
+            log::trim();
             panel::serve();
             phone::serve();
         }
