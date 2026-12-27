@@ -20,7 +20,8 @@ any provider with an OpenAI-compatible API.
 - `ggml-large-v3-turbo-q5_0.bin` in `%LOCALAPPDATA%\power-whisper\models`.
 - A language model that supports tool calls and images. A separate model can read the screen.
 
-Power uses the first voice it finds:
+Power uses the first voice it finds (with `POWER_VOICE` set, English stays with that Pocket TTS voice and
+Supertonic speaks only Indonesian):
 1. Supertonic 3, the only one of the three set up for Indonesian. Unpack
    `sherpa-onnx-supertonic-3-tts-int8-2026-05-11` (sherpa-onnx release `tts-models`) to `%LOCALAPPDATA%\power-voice`.
 2. [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (`alba`). Unpack the Windows release (v4.0.1) to a

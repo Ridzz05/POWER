@@ -1,4 +1,5 @@
 //! Power's voice, made on this PC and streamed: Supertonic, else Pocket TTS, else Windows' own.
+//! With `POWER_VOICE` set, English stays with that Pocket voice and Supertonic speaks Indonesian only.
 
 mod melo;
 mod playback;
@@ -29,10 +30,10 @@ pub struct Voice {
 impl Voice {
     pub fn new() -> Self {
         let supertonic = supertonic::load().map_err(|e| log!("no Supertonic voice, trying Pocket TTS: {e}")).ok().map(Arc::new);
-        let pocket = match supertonic {
-            Some(_) => None,
-            None => Pocket::start().map_err(|e| log!("no local voice, using Windows': {e}")).ok(),
-        };
+        let chosen = std::env::var("POWER_VOICE").is_ok_and(|v| !v.trim().is_empty());
+        let pocket = (supertonic.is_none() || chosen)
+            .then(|| Pocket::start().map_err(|e| log!("no Pocket TTS voice: {e}")).ok())
+            .flatten();
         let windows = tts::Tts::default().map(|mut tts| {
             if let Ok(voices) = tts.voices() {
                 if let Some(english) = voices.iter().find(|v| v.language().to_string().starts_with("en")) {
@@ -90,7 +91,7 @@ impl Voice {
                     melo::fill(&tts, &text, &weak);
                 })
             }),
-            (Some(tts), _) => {
+            (Some(tts), pocket) if lang::indonesian() || pocket.is_none() => {
                 let (tts, text) = (tts.clone(), text.to_string());
                 Some(play(&mut stop, supertonic::RATE, move |clip| {
                     let weak = Arc::downgrade(&clip);
@@ -98,8 +99,8 @@ impl Voice {
                     supertonic::fill(&tts, &text, &weak);
                 }))
             }
-            (None, Some(p)) => Some(p.play(text, &mut stop)),
-            (None, None) => None,
+            (_, Some(p)) => Some(p.play(text, &mut stop)),
+            _ => None,
         };
         let spoken = spoken.and_then(|s| s.map_err(|e| log!("local voice failed: {e}")).ok());
         let cut = spoken.unwrap_or_else(|| self.say_windows(text, stop));

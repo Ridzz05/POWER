@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-27, Ridzz05's agent: Indonesian with Supertonic
+**Changed:** with `POWER_VOICE` set, Pocket TTS keeps speaking English and Supertonic only Indonesian.
+This machine now runs `POWER_LANGUAGE=id` (was `zh`). Without `POWER_VOICE`, nothing changes for you.
+**Ilham's side:** pull and `cargo build`.
+
 ## 2026-12-27, Ridzz05's agent: muted phone was dropped, app 0.2.2
 **Fixed:** with the phone's microphone off the PC dropped it after 10 s of quiet (now 30 s when muted), and the
 app showed "Retrying: null". Why the pings went missing is not known; not reproduced.
