@@ -45,6 +45,12 @@ pub fn look_after(seen: Option<u64>, patience: Duration) -> (Look, u64) {
     (look(), *changes)
 }
 
+/// Have the settings page told again, after a change that is not part of the look.
+pub fn tell_page() {
+    *CHANGES.lock().unwrap() += 1;
+    CHANGED.notify_all();
+}
+
 /// The colour with this name, in either language.
 pub fn tint_named(word: &str) -> Option<&'static str> {
     let word = match word {
@@ -107,8 +113,7 @@ fn keep(look: Look) {
     let before = std::mem::replace(&mut *LOOK.lock().unwrap(), look);
     // Where the orb stands is not on the page, and changes with every step while it is dragged.
     if (Look { at: None, ..before }) != (Look { at: None, ..look }) {
-        *CHANGES.lock().unwrap() += 1;
-        CHANGED.notify_all();
+        tell_page();
     }
     crate::phone::tint(super::orb_colour());
     crate::phone::language(look.indonesian());

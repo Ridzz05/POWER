@@ -1,5 +1,6 @@
 //! The settings page, on this PC only: http://127.0.0.1 with a token made at every start.
-//! Nothing on it can read or change anything but how Power looks, its language and the phone's pairing code.
+//! Nothing on it can read or change anything but how Power looks, its language, whether it starts at logon and the
+//! phone's pairing code.
 
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -15,7 +16,7 @@ use windows_sys::Win32::Security::Cryptography::{
     BCryptGenRandom, BCryptHash, BCRYPT_SHA1_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
 };
 
-use crate::{lang, log, phone, widget};
+use crate::{lang, log, phone, system, widget};
 
 const PORT: u16 = 8179;
 const HOST: &str = "127.0.0.1:8179";
@@ -229,6 +230,7 @@ fn talk(mut stream: TcpStream, token: &str) -> Option<()> {
             body["limits"] =
                 json!({"orb": [widget::ORB_RANGE.0, widget::ORB_RANGE.1], "text": [widget::TEXT_RANGE.0, widget::TEXT_RANGE.1]});
             body["language"] = language(look).into();
+            body["autostart"] = system::starts_at_logon().into();
             body["colours"] = widget::TINTS.iter().map(|t| t.0).collect();
             if news.lock().unwrap().write_all(&frame(0x81, body.to_string().as_bytes())).is_err() {
                 return;
@@ -245,6 +247,13 @@ fn answer_page(stream: &mut TcpStream, page: &Mutex<TcpStream>) -> Option<()> {
         let change: Value = serde_json::from_slice(&message).unwrap_or_default();
         if change.get("pair").is_some() {
             page.lock().unwrap().write_all(&frame(0x81, pairing().to_string().as_bytes())).ok()?;
+            continue;
+        }
+        if let Some(on) = change["autostart"].as_bool() {
+            if let Err(e) = system::autostart(on) {
+                log!("error: autostart: {e}");
+            }
+            widget::tell_page(); // how it is now, also when that failed
             continue;
         }
         widget::apply(&change);

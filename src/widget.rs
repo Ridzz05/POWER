@@ -27,7 +27,7 @@ use self::{
 };
 pub use self::{
     hologram::TINTS,
-    settings::{adjust, apply, look, look_after, restore, tint_named, Look, ORB_RANGE, TEXT_RANGE},
+    settings::{adjust, apply, look, look_after, restore, tell_page, tint_named, Look, ORB_RANGE, TEXT_RANGE},
     words::{heard, progress, said, saying, sounding},
 };
 use crate::{log, system::wide};

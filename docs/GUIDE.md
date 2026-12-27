@@ -86,7 +86,7 @@ The choice is kept in `settings.json`.
 
 Say "open your settings", or run `power settings`, for a page with sliders for the resting orb, the open orb
 and the caption text, the colours, captions on or off, the QR code for the phone, and a switch between English and
-Indonesian. The switch also changes the hologram's labels and the phone app, at once; it starts as `POWER_LANGUAGE` says,
+Indonesian. Another switch has Power start when you sign in to Windows. The language switch also changes the hologram's labels and the phone app, at once; it starts as `POWER_LANGUAGE` says,
 and the conversation still follows the language you speak. The page listens on `127.0.0.1:8179` only, so no other
 machine can reach it, and needs a token made at each start.
 

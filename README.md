@@ -129,8 +129,8 @@ phrase. To interrupt a reply, say "stop" or "hey Power". "Go to sleep" hides Pow
 
 With `POWER_LANGUAGE=id`, Power also understands Indonesian ("Hai Power, buka YouTube") and answers in the language you used.
 
-Say "open your settings", or run `power settings`, to change the size, the colours, the captions and the language of the
-labels. See the [user guide](docs/GUIDE.md) for everything else.
+Say "open your settings", or run `power settings`, to change the size, the colours, the captions, the language of the
+labels and whether Power starts at logon. See the [user guide](docs/GUIDE.md) for everything else.
 
 ## Phone app
 The Android app in `phone/` (Android 10 or later) makes your phone Power's microphone and, if you like, its speaker.
