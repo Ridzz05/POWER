@@ -52,7 +52,7 @@ fn inside(x: f32, y: f32) -> bool {
 /// Premultiplied BGRA: a white-edged arrow and, while `ripple` is under 1, a ring growing from its tip.
 fn draw(pixels: &mut [u8], colour: [u8; 3], ripple: f32) {
     let side = (REACH * 2) as usize;
-    for (i, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+    for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = ((i % side) as f32 - REACH as f32 + 0.5, (i / side) as f32 - REACH as f32 + 0.5);
         let (rgb, alpha) = if inside(x, y) {
             let edge = [(-1.5, 0.0), (1.5, 0.0), (0.0, -1.5), (0.0, 1.5)].iter().any(|(dx, dy)| !inside(x + dx, y + dy));
@@ -158,6 +158,6 @@ mod tests {
         let mut pixels = vec![0u8; (REACH * REACH * 16) as usize];
         draw(&mut pixels, [255, 30, 20], 1.0);
         assert_eq!(pixels[..4], [0, 0, 0, 0]);
-        assert!(pixels.chunks_exact(4).all(|p| p[3] >= p[0].max(p[1]).max(p[2])));
+        assert!(pixels.as_chunks::<4>().0.iter().all(|p| p[3] >= p[0].max(p[1]).max(p[2])));
     }
 }

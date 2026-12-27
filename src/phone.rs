@@ -276,7 +276,7 @@ fn exchange(stream: &mut Stream, out: &Receiver<Vec<u8>>, me: usize) -> String {
                 Ok(Some((kind, body))) => match kind {
                     AUDIO => {
                         if let Some(mic) = &mic {
-                            let samples = body.chunks_exact(2).map(|p| i16::from_le_bytes([p[0], p[1]]) as f32 / 32768.0);
+                            let samples = body.as_chunks::<2>().0.iter().map(|p| i16::from_le_bytes(*p) as f32 / 32768.0);
                             let _ = mic.send(samples.collect());
                         }
                     }
