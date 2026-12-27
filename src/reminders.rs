@@ -2,6 +2,8 @@
 // Times are local clock time: "at seven" is seven on the clock wherever the owner is. A timer counts minutes instead, so it
 // also keeps how far the clock was from UTC, and moves with it.
 
+use std::sync::Mutex;
+
 use serde_json::{json, Value};
 use windows_sys::Win32::{
     Foundation::{FILETIME, SYSTEMTIME},
@@ -389,6 +391,48 @@ pub fn cancel(which: &str) -> Result<String, String> {
     Ok(if lang::indonesian() { format!("Sudah saya batalkan, Tuan: {gone}.") } else { format!("Cancelled, sir: {gone}.") })
 }
 
+/// The text of the reminder said last, for "remind me again in ten minutes".
+static LAST: Mutex<Option<String>> = Mutex::new(None);
+
+/// "Tunda 10 menit", "snooze", "remind me again in 5 minutes": how many minutes, ten when that is not said.
+fn snooze_wanted(request: &str) -> Option<f64> {
+    let text = request.to_lowercase().replace(['.', ',', '!', '?'], " ");
+    let words: Vec<&str> =
+        text.split_whitespace().filter(|w| !matches!(*w, "power" | "tolong" | "please" | "dong" | "ya" | "dulu")).collect();
+    let (mut minutes, mut asked) = (None, words.join(" ").starts_with("nanti ingatkan lagi"));
+    for lead in [
+        &["tunda"][..],
+        &["snooze"],
+        &["ingatkan", "lagi"],
+        &["ingatkan", "saya", "lagi"],
+        &["remind", "me", "again"],
+        &["ingetin", "lagi"],
+    ] {
+        asked |= words.starts_with(lead);
+    }
+    for word in &words {
+        match *word {
+            "setengah" | "half" => minutes = Some(30.0),
+            "jam" | "hour" | "hours" => minutes = Some(minutes.map_or(60.0, |n| if n == 30.0 { 30.0 } else { n * 60.0 })),
+            "tunda" | "snooze" | "nanti" | "ingatkan" | "ingetin" | "saya" | "lagi" | "remind" | "me" | "again" | "it" | "in" | "for"
+            | "dalam" | "menit" | "minute" | "minutes" | "an" | "a" | "pengingatnya" | "pengingat" | "alarmnya" | "sebentar" | "later"
+            | "selama" | "itu" => {}
+            "satu" | "one" | "sejam" => minutes = Some(if *word == "sejam" { 60.0 } else { 1.0 }),
+            // About something else: "tunda rapat besok".
+            other => minutes = Some(other.parse::<f64>().ok().filter(|n| (1.0..=1440.0).contains(n))?),
+        }
+    }
+    asked.then(|| minutes.unwrap_or(10.0))
+}
+
+/// Set the reminder said last once more.
+pub fn snooze(request: &str) -> Option<String> {
+    let minutes = snooze_wanted(request)?;
+    // Without one, "ingatkan lagi" is the model's to understand.
+    let text = LAST.lock().unwrap().clone()?;
+    Some(set(&json!({"in_minutes": minutes, "text": text})).unwrap_or_else(|why| why))
+}
+
 /// What to say for the reminders whose time has come, and whether in Indonesian; they are then forgotten.
 pub fn due() -> Vec<(String, bool)> {
     let now = now();
@@ -408,6 +452,7 @@ pub fn due() -> Vec<(String, bool)> {
     if let Err(e) = write(&waiting) {
         log!("error: {e}");
     }
+    *LAST.lock().unwrap() = due.last().map(|r| r["text"].as_str().unwrap_or_default().to_string());
     // Spoken in the language it was asked in.
     due.iter().map(|r| (announce(r, now), r["indonesian"] == true)).collect()
 }
@@ -467,6 +512,22 @@ mod tests {
         assert_eq!((all[0]["at"].as_i64(), all[1]["at"].as_i64()), (Some(4600), Some(1000)));
         keep_length(&mut all, 28800);
         assert_eq!(all[0]["at"], 4600);
+    }
+
+    #[test]
+    fn a_reminder_can_be_put_off() {
+        for (said, minutes) in [
+            ("Tunda 15 menit", 15.0),
+            ("Snooze.", 10.0),
+            ("Ingatkan lagi setengah jam lagi", 30.0),
+            ("Remind me again in 2 hours", 120.0),
+            ("Tunda satu jam ya", 60.0),
+        ] {
+            assert_eq!(snooze_wanted(said), Some(minutes), "{said}");
+        }
+        for said in ["Tunda rapat besok", "Ingatkan saya 10 menit lagi", "Remind me again about the meeting", "10 menit"] {
+            assert_eq!(snooze_wanted(said), None, "{said}");
+        }
     }
 
     #[test]

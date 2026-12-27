@@ -99,6 +99,7 @@ impl Brain {
         // Said as the tool puts it, without the model: at once, and with the right numbers.
         let known = briefing::wanted(text)
             .then(briefing::today)
+            .or_else(|| reminders::snooze(text))
             .or_else(|| tools::browser_asked(text))
             .or_else(|| tools::answer(text))
             .or_else(|| Some(self.tool("weather", &tools::weather_wanted(text)?, true, host)))
