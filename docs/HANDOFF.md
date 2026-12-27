@@ -3,6 +3,7 @@
 ## 2026-12-28, Ilham's agent: reliability, checks on GitHub and more, one commit each
 Kept up to date with every commit of this series.
 - At start, `power.log` past 1 MB is cut to its newest half (issue #2: "never trimmed").
+- Pocket TTS is started again when its server died; before, the Windows voice took over until the next start. Tested with a stand-in server, as Pocket is not installed here.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

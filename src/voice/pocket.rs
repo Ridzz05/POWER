@@ -17,7 +17,6 @@ const VOICE: &str = "alba";
 const RATE: f64 = 24_000.0; // what pocket-tts sends: mono 16-bit
 const HEADER: usize = 44; // of the WAV it streams
 
-// shortcut: a server that dies is not restarted, the Windows voice takes over; restart it if that happens.
 pub struct Pocket {
     server: Child,
     agent: ureq::Agent,
@@ -52,6 +51,11 @@ impl Pocket {
         fetch(&pocket.agent, "Ready.", &clip);
         let failed = clip.lock().unwrap().failed.take();
         failed.map_or(Ok(pocket), Err)
+    }
+
+    /// Whether its server is still there.
+    pub fn is_running(&mut self) -> bool {
+        matches!(self.server.try_wait(), Ok(None))
     }
 
     pub fn play(&self, text: &str, stop: &mut impl FnMut() -> bool) -> Result<bool, String> {

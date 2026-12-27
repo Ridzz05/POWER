@@ -80,6 +80,12 @@ impl Voice {
         widget::saying(text);
         self.wake();
         self.ready();
+        // Its server may have died since the last reply. When it does not come back, the Windows voice takes over.
+        if self.pocket.as_mut().is_some_and(|p| !p.is_running()) {
+            log!("Pocket TTS stopped; starting it again");
+            self.pocket = None; // frees its port
+            self.pocket = Pocket::start().map_err(|e| log!("no Pocket TTS voice: {e}")).ok();
+        }
         let before = widget::set(State::Speaking);
         let mandarin = self.mandarin.as_ref().filter(|_| lang::has_han(text));
         let spoken = match (&self.supertonic, &self.pocket) {
