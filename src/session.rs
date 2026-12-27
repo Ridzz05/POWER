@@ -237,8 +237,13 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
                     // While the hologram is up, sending it away needs no wake phrase.
                     None if ears::is_farewell(&text) => text,
                     None => {
-                        // On screen only: other people's talk does not belong in the log file.
-                        println!("ignored (no \"hey Power\"): {text}");
+                        // On screen only: other people's talk does not belong in the log file, unless the owner wants it there.
+                        let ignored = format!("ignored (no \"hey Power\"): {text}");
+                        if keeps_ignored(std::env::var("POWER_LOG_IGNORED").ok().as_deref()) {
+                            log!("{ignored}");
+                        } else {
+                            println!("{ignored}");
+                        }
                         continue;
                     }
                 }
@@ -328,5 +333,21 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
         joins = 0;
         follow_until = Some(Instant::now() + follow_up());
         widget::listen_for(follow_up());
+    }
+}
+
+/// Only a plain yes in `.env` keeps what was said to others.
+fn keeps_ignored(setting: Option<&str>) -> bool {
+    matches!(setting.map(str::trim), Some("1" | "on" | "yes" | "true"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn talk_to_others_is_kept_only_when_asked_for() {
+        assert!(keeps_ignored(Some("1")) && keeps_ignored(Some("on")));
+        assert!(!keeps_ignored(None) && !keeps_ignored(Some("")) && !keeps_ignored(Some("0")) && !keeps_ignored(Some("off")));
     }
 }

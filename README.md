@@ -107,6 +107,7 @@ Power reads these settings from `.env`:
 | `POWER_MIC` | Optional: part of a microphone's name, such as `AudioRelay`; else the Windows default |
 | `POWER_CITY` | Optional: your city for the weather; else the one you told Power you live in |
 | `POWER_SEARCH_KEY` | Optional: a [Tavily](https://tavily.com) key, for answers from the web without opening the browser |
+| `POWER_LOG_IGNORED` | Optional: `1` also writes speech that was not meant for Power to `power.log`, to find out why it was ignored |
 
 ### Running the language model locally
 Set `POWER_SERVER` to a `llama-server` command, as shown in `.env.example`, and point `POWER_API_BASE` at its port. Power
@@ -214,8 +215,8 @@ Installed apps, folders and web pages open without confirmation. Power asks for 
 Bypass mode, which you turn on and off by voice, skips these questions. It is off at every start.
 
 Screenshots and the memory go to the language model you configure. With a hosted provider, they leave your PC. The
-names of songs go to YouTube, the city to Open-Meteo, the currencies to
-convert to Frankfurter, and questions for the web to Google, or to Tavily with a key.
+names of songs go to YouTube, the city to Open-Meteo, the currencies to convert to Frankfurter, and questions for the web to
+Google, or to Tavily with a key. Headlines are read from Antara or BBC News.
 
 | File | Contents |
 |------|----------|
@@ -226,7 +227,7 @@ convert to Frankfurter, and questions for the web to Google, or to Tavily with a
 | `power.log` | What was said and done, with timings and errors. Past 1 MB, only the newest half is kept |
 
 These files are plain text in the project folder and are excluded from Git, as is `.env`. Speech that was not meant for
-Power is not written to them.
+Power is not written to them, unless you set `POWER_LOG_IGNORED`. Tell the people around you if you do.
 
 ## Troubleshooting
 
