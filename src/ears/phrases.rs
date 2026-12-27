@@ -114,19 +114,22 @@ pub fn is_farewell(request: &str) -> bool {
             !matches!(
                 *w,
                 "yourself" | "self" | "you" | "can" | "could" | "just" | "please" | "now" | "ok" | "okay" | "hey" | "sir" | "then" | "dong"
-                    | "ya" | "saja" | "aja" | "sekarang"
+                    | "ya" | "saja" | "aja" | "sekarang" | "yeah" | "yes" | "your"
             )
         })
         .collect::<Vec<_>>()
         .join(" ");
-    // A bare "off" is room talk; with the name it is meant for Power, and "of" is how it is often heard.
-    (meant && matches!(rest.as_str(), "off" | "of" | "turn it off" | "shut up and sleep" | "mati" | "matikan" | "shutdown"))
+    // "Off" said in any way with nothing else named: "off", "turn it off", "just off turn off". The owner wants all
+    // of these to work. Something named, as in "turn off the lights", is not meant for Power.
+    let off = rest.split(' ').any(|w| w == "off") && rest.split(' ').all(|w| matches!(w, "off" | "turn" | "switch" | "shut" | "down" | "it" | "go" | "power"));
+    // "of" is how "off" is often heard, but alone it is nothing: it needs the name.
+    off || (meant && matches!(rest.as_str(), "of" | "shut up and sleep" | "mati" | "matikan" | "shutdown"))
         || matches!(
             rest.as_str(),
             "再见" | "拜拜" | "晚安" | "睡觉" | "去睡觉" | "睡觉吧"
                 | "goodbye" | "good bye" | "bye" | "bye bye"
                 | "go to sleep" | "sleep" | "go away"
-                | "turn off" | "turn it off yourself" | "switch off" | "shut down" | "shut down off" | "power off" | "go off"
+                | "shut down"
                 | "selamat tinggal" | "sampai jumpa" | "sampai nanti" | "dadah"
                 | "tidur" | "tidurlah" | "tidur dulu" | "istirahat" | "istirahatlah" | "istirahat dulu"
                 | "matikan dirimu" | "matikan diri" | "nonaktif"
@@ -210,10 +213,14 @@ mod tests {
 
     #[test]
     fn off_in_any_form_sends_it_to_sleep_but_not_the_lights() {
-        for said in ["Just turn off yourself, Peter.", "Peter, off.", "Hey Peter of", "turn off", "you can switch off now", "Power off."] {
+        // The last five were said to it, and it stayed awake.
+        for said in [
+            "Just turn off yourself, Peter.", "Peter, off.", "Hey Peter of", "turn off", "you can switch off now", "Power off.",
+            "Yeah, just turn yourself off, Peter.", "off.", "turn it off.", "just off turn off yourself", "yourself off",
+        ] {
             assert!(is_farewell(said), "{said}");
         }
-        for said in ["turn off the lights", "turn off the volume", "off", "shut down the computer", "Peter, turn off the music"] {
+        for said in ["turn off the lights", "turn off the volume", "of", "shut down the computer", "Peter, turn off the music", "how can I turn you off"] {
             assert!(!is_farewell(said), "{said}");
         }
     }
