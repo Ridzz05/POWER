@@ -121,7 +121,8 @@ impl Whisper {
 
     fn request(&self, samples: &[f32], language: &str, groq: Option<&str>) -> Result<(String, bool), String> {
         const B: &str = "power-audio-boundary";
-        let words = if language == "id" || language == "auto" && lang::indonesian() { KATA } else { WORDS };
+        // Groq writes an English sentence in Indonesian when given Indonesian words while it still has to tell which it is.
+        let words = if language == "id" || language == "auto" && groq.is_none() && lang::indonesian() { KATA } else { WORDS };
         let mut body = String::new();
         let mut field = |name: &str, value: &str| {
             body += &format!("--{B}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n");
