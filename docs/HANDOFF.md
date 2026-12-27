@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: "what can you do?"
+- "Apa saja yang bisa kau lakukan?" and "what can you do?" are answered with the full list, without the model (`src/brain/about.rs`). The list is written by hand: add a few words there with each new ability.
+- Nothing to do on your side.
+
 ## 2026-12-28, Ridzz05's agent: faster local Whisper
 - Sentences under 18 s are sent with `audio_ctx=1024`, and a request whose language is already known asks for plain `json`. On 14 recordings (RTX 3050) the median went from about 0.9 s to about 0.6 s when the language is detected, and about 0.3 s when it is not. One already misheard sentence came out differently.
 - Nothing to do on your side.

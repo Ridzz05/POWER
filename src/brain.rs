@@ -1,5 +1,6 @@
 //! Power's mind: one conversation with the model, and the tools it uses to answer.
 
+mod about;
 mod checks;
 mod client;
 mod instant;
@@ -123,6 +124,7 @@ impl Brain {
             .then(briefing::today)
             .or_else(|| reminders::snooze(text))
             .or_else(|| said_last(text, &self.last_said))
+            .or_else(|| about::abilities(text))
             .or_else(|| tools::browser_asked(text))
             .or_else(|| tools::answer(text))
             .or_else(|| Some(self.tool("weather", &tools::weather_wanted(text)?, true, host)))
