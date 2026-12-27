@@ -30,7 +30,8 @@ pub fn browser() -> Option<(String, String)> {
     let ask = |what: ASSOCSTR| {
         let mut text = [0u16; 512];
         let mut length = text.len() as u32;
-        let done = unsafe { AssocQueryStringW(ASSOCF_IS_PROTOCOL, what, w!("https"), w!("open"), Some(PWSTR(text.as_mut_ptr())), &mut length) };
+        let done =
+            unsafe { AssocQueryStringW(ASSOCF_IS_PROTOCOL, what, w!("https"), w!("open"), Some(PWSTR(text.as_mut_ptr())), &mut length) };
         done.is_ok().then(|| String::from_utf16_lossy(&text[..(length as usize).saturating_sub(1)])).filter(|t| !t.is_empty())
     };
     Some((ask(ASSOCSTR_FRIENDLYAPPNAME)?, ask(ASSOCSTR_EXECUTABLE)?))
@@ -60,9 +61,9 @@ pub fn browser_asked(request: &str) -> Option<String> {
 /// Windows also opens "winword" and the like, which are registered under "App Paths" and not on PATH.
 fn is_registered(name: &str) -> bool {
     let key = wide(&format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}.exe"));
-    [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER].iter().any(|&root| unsafe {
-        RegGetValueW(root, key.as_ptr(), null(), RRF_RT_ANY, null_mut(), null_mut(), null_mut()) == 0
-    })
+    [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER]
+        .iter()
+        .any(|&root| unsafe { RegGetValueW(root, key.as_ptr(), null(), RRF_RT_ANY, null_mut(), null_mut(), null_mut()) == 0 })
 }
 
 /// A shortcut on the desktop (not from Windows' list of apps) can run any script, whatever it is called.

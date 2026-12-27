@@ -30,15 +30,13 @@ use crate::{lang, log, reminders, screen};
 pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> String {
     let arg = |key: &str| args[key].as_str().unwrap_or_default().trim().to_string();
     let result = match name {
-        "open" => {
-            resolve(&web_address(&arg("target"))).and_then(|(name, file, ask)| {
-                let question = if lang::indonesian() { format!("Boleh saya buka {name}?") } else { format!("Should I open {name}?") };
-                if ask && !confirm(&question) {
-                    return Err(refused());
-                }
-                open(&file).map(|_| format!("Opened {name}."))
-            })
-        }
+        "open" => resolve(&web_address(&arg("target"))).and_then(|(name, file, ask)| {
+            let question = if lang::indonesian() { format!("Boleh saya buka {name}?") } else { format!("Should I open {name}?") };
+            if ask && !confirm(&question) {
+                return Err(refused());
+            }
+            open(&file).map(|_| format!("Opened {name}."))
+        }),
         "open_folder" | "open_file" => folders::open(args, confirm),
         "close_app" => {
             let app = arg("app");

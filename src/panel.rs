@@ -12,9 +12,7 @@ use std::{
 
 use base64::Engine;
 use serde_json::{json, Value};
-use windows_sys::Win32::Security::Cryptography::{
-    BCryptGenRandom, BCryptHash, BCRYPT_SHA1_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
-};
+use windows_sys::Win32::Security::Cryptography::{BCryptGenRandom, BCryptHash, BCRYPT_SHA1_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
 
 use crate::{lang, log, phone, system, widget};
 

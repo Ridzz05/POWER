@@ -34,7 +34,11 @@ pub fn look(client: &Client, question: &str) -> Result<String, String> {
 pub fn click(client: &Client, target: &str, twice: bool, ask: bool, host: &mut dyn Host) -> Result<String, String> {
     let verb = if twice { ("double-click", "klik dua kali") } else { ("click", "klik") };
     if (ask || screen::is_risky(target))
-        && !host.confirm(&if lang::indonesian() { format!("Boleh saya {} {target}?", verb.1) } else { format!("Should I {} {target}?", verb.0) })
+        && !host.confirm(&if lang::indonesian() {
+            format!("Boleh saya {} {target}?", verb.1)
+        } else {
+            format!("Should I {} {target}?", verb.0)
+        })
     {
         return Err(tools::refused());
     }

@@ -148,7 +148,17 @@ fn greeting() -> String {
 
 /// `asleep`: stay hidden until the wake phrase.
 pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
-    let mut room = Room { ears, whisper: Whisper::start()?, turn: Turn::load(), voice: Voice::new(), interrupted: None, may_join: true, checked: 0, stop: false, indonesian: false };
+    let mut room = Room {
+        ears,
+        whisper: Whisper::start()?,
+        turn: Turn::load(),
+        voice: Voice::new(),
+        interrupted: None,
+        may_join: true,
+        checked: 0,
+        stop: false,
+        indonesian: false,
+    };
     widget::show();
     widget::awake(!asleep);
     if asleep {

@@ -49,7 +49,12 @@ pub fn is_stop_order(text: &str) -> bool {
     let said: Vec<String> = words(text)
         .into_iter()
         .filter(|w| !is_name(w))
-        .filter(|w| !matches!(w.as_str(), "please" | "tolong" | "dong" | "ya" | "hey" | "hai" | "halo" | "ok" | "oke" | "now" | "sekarang" | "it" | "dulu"))
+        .filter(|w| {
+            !matches!(
+                w.as_str(),
+                "please" | "tolong" | "dong" | "ya" | "hey" | "hai" | "halo" | "ok" | "oke" | "now" | "sekarang" | "it" | "dulu"
+            )
+        })
         .collect();
     !said.is_empty() && said.iter().all(|w| is_stop(w))
 }
@@ -147,27 +152,79 @@ pub fn is_farewell(request: &str) -> bool {
         .filter(|w| {
             !matches!(
                 *w,
-                "yourself" | "self" | "you" | "can" | "could" | "just" | "please" | "now" | "ok" | "okay" | "hey" | "sir" | "then" | "dong"
-                    | "ya" | "saja" | "aja" | "sekarang" | "tolong" | "coba" | "bisa" | "kamu" | "oke" | "deh" | "tuan" | "yeah" | "yes" | "your" | "bitte" | "bit"
+                "yourself"
+                    | "self"
+                    | "you"
+                    | "can"
+                    | "could"
+                    | "just"
+                    | "please"
+                    | "now"
+                    | "ok"
+                    | "okay"
+                    | "hey"
+                    | "sir"
+                    | "then"
+                    | "dong"
+                    | "ya"
+                    | "saja"
+                    | "aja"
+                    | "sekarang"
+                    | "tolong"
+                    | "coba"
+                    | "bisa"
+                    | "kamu"
+                    | "oke"
+                    | "deh"
+                    | "tuan"
+                    | "yeah"
+                    | "yes"
+                    | "your"
+                    | "bitte"
+                    | "bit"
             )
         })
         .collect::<Vec<_>>()
         .join(" ");
     // "Sudah. Selamat tinggal", "terima kasih, sampai jumpa".
-    let last = ["sudah", "udah", "cukup", "terima kasih", "makasih", "thanks", "thank"].iter().fold(rest.as_str(), |left, w| left.trim_start_matches(w).trim_start());
+    let last = ["sudah", "udah", "cukup", "terima kasih", "makasih", "thanks", "thank"]
+        .iter()
+        .fold(rest.as_str(), |left, w| left.trim_start_matches(w).trim_start());
     let bye = matches!(last, "goodbye" | "good bye" | "bye" | "bye bye" | "selamat tinggal" | "sampai jumpa" | "sampai nanti" | "dadah");
     // "Off" said in any way with nothing else named: "off", "turn it off", "just off turn off". The owner wants all
     // of these to work. Something named, as in "turn off the lights", is not meant for Power.
-    let off = rest.split(' ').any(|w| w == "off") && rest.split(' ').all(|w| matches!(w, "off" | "turn" | "switch" | "shut" | "down" | "it" | "go" | "power"));
+    let off = rest.split(' ').any(|w| w == "off")
+        && rest.split(' ').all(|w| matches!(w, "off" | "turn" | "switch" | "shut" | "down" | "it" | "go" | "power"));
     // "of" is how "off" is often heard, but alone it is nothing: it needs the name.
-    bye || off || (meant && matches!(rest.as_str(), "of" | "shut up and sleep" | "mati" | "matikan" | "shutdown"))
+    bye || off
+        || (meant && matches!(rest.as_str(), "of" | "shut up and sleep" | "mati" | "matikan" | "shutdown"))
         || matches!(
             rest.as_str(),
-            "再见" | "拜拜" | "晚安" | "睡觉" | "去睡觉" | "睡觉吧"
-                | "go to sleep" | "sleep" | "go away"
+            "再见"
+                | "拜拜"
+                | "晚安"
+                | "睡觉"
+                | "去睡觉"
+                | "睡觉吧"
+                | "go to sleep"
+                | "sleep"
+                | "go away"
                 | "shut down"
-                | "tidur" | "tidurlah" | "tidur dulu" | "istirahat" | "istirahatlah" | "istirahat dulu"
-                | "matikan" | "matikan dirimu" | "matikan diri" | "nonaktif" | "nonaktifkan dirimu" | "tidur sana" | "pergi" | "pergi sana" | "sembunyi"
+                | "tidur"
+                | "tidurlah"
+                | "tidur dulu"
+                | "istirahat"
+                | "istirahatlah"
+                | "istirahat dulu"
+                | "matikan"
+                | "matikan dirimu"
+                | "matikan diri"
+                | "nonaktif"
+                | "nonaktifkan dirimu"
+                | "tidur sana"
+                | "pergi"
+                | "pergi sana"
+                | "sembunyi"
         )
 }
 
@@ -266,12 +323,26 @@ mod tests {
     fn off_in_any_form_sends_it_to_sleep_but_not_the_lights() {
         // The last five were said to it, and it stayed awake.
         for said in [
-            "Just turn off yourself, Peter.", "Peter, off.", "Hey Peter of", "turn off", "you can switch off now", "Power off.",
-            "Yeah, just turn yourself off, Peter.", "Turn off, bitte.", "turn off, bit.", "off.", "turn it off.", "just off turn off yourself", "yourself off",
+            "Just turn off yourself, Peter.",
+            "Peter, off.",
+            "Hey Peter of",
+            "turn off",
+            "you can switch off now",
+            "Power off.",
+            "Yeah, just turn yourself off, Peter.",
+            "Turn off, bitte.",
+            "turn off, bit.",
+            "off.",
+            "turn it off.",
+            "just off turn off yourself",
+            "yourself off",
         ] {
             assert!(is_farewell(said), "{said}");
         }
-        for said in ["turn off the lights", "turn off the volume", "of", "shut down the computer", "Peter, turn off the music", "how can I turn you off"] {
+        for said in [
+            "turn off the lights", "turn off the volume", "of", "shut down the computer", "Peter, turn off the music",
+            "how can I turn you off",
+        ] {
             assert!(!is_farewell(said), "{said}");
         }
     }
@@ -331,12 +402,25 @@ mod tests {
     #[test]
     fn farewells_are_whole_sentences() {
         for text in [
-            "Goodbye, Power.", "Bye, Power.", "Go to sleep", "Power, shut down.", "Sampai nanti, Power.", "Sudah. Selamat tinggal, Power.", "Terima kasih, sampai jumpa.", "Thank you, bye.", "Tolong matikan dirimu.",
-            "Matikan saja.", "Tidur dulu, Power.", "Oke, kamu bisa istirahat sekarang.",
+            "Goodbye, Power.",
+            "Bye, Power.",
+            "Go to sleep",
+            "Power, shut down.",
+            "Sampai nanti, Power.",
+            "Sudah. Selamat tinggal, Power.",
+            "Terima kasih, sampai jumpa.",
+            "Thank you, bye.",
+            "Tolong matikan dirimu.",
+            "Matikan saja.",
+            "Tidur dulu, Power.",
+            "Oke, kamu bisa istirahat sekarang.",
         ] {
             assert!(is_farewell(text), "{text}");
         }
-        for text in ["shut down the computer", "say goodbye to him", "Sudah.", "Terima kasih, Power.", "sudah pergi", "matikan komputer", "matikan suaranya", "bisa tolong", "pergi ke YouTube"] {
+        for text in [
+            "shut down the computer", "say goodbye to him", "Sudah.", "Terima kasih, Power.", "sudah pergi", "matikan komputer",
+            "matikan suaranya", "bisa tolong", "pergi ke YouTube",
+        ] {
             assert!(!is_farewell(text), "{text}");
         }
     }

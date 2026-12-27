@@ -262,11 +262,10 @@ pub fn close_app(name: &str) -> Result<String, String> {
         }
     }
     match (closed, kept) {
-        (0, true) => Err(lang::pick(
-            "that one runs commands, so I will not close it",
-            "Yang itu menjalankan perintah, Tuan, jadi tidak saya tutup.",
-        )
-        .into()),
+        (0, true) => {
+            Err(lang::pick("that one runs commands, so I will not close it", "Yang itu menjalankan perintah, Tuan, jadi tidak saya tutup.")
+                .into())
+        }
         (0, false) if lang::indonesian() => Err(format!("Tidak ada jendela {name} yang terbuka, Tuan.")),
         (0, false) => Err(format!("no window of {name} is open")),
         _ => Ok(format!("Closed {name}.")),
@@ -418,7 +417,10 @@ mod tests {
     #[test]
     fn an_app_is_known_by_its_program_or_title() {
         let chrome = r"C:\x\chrome.exe";
-        assert!(is_app("Microsoft Edge", "Cars - Microsoft\u{200b} Edge", r"C:\x\msedge.exe") && is_app("Brave", "Cars - Brave", r"C:\x\brave.exe"));
+        assert!(
+            is_app("Microsoft Edge", "Cars - Microsoft\u{200b} Edge", r"C:\x\msedge.exe")
+                && is_app("Brave", "Cars - Brave", r"C:\x\brave.exe")
+        );
         assert!(is_app("Google Chrome", "Cars - YouTube - Google Chrome", chrome) && is_app("chrome", "New Tab", chrome));
         let word = r"C:\x\WINWORD.EXE";
         assert!(

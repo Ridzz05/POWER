@@ -45,7 +45,8 @@ fn change(new: impl Fn(&str) -> Option<String>) {
 /// The city in a fact about where the owner lives, not where someone else does.
 fn lives_in(fact: &str) -> Option<String> {
     let fact = fact.trim_start_matches("- ").to_lowercase();
-    let mut words = fact.split_whitespace().skip_while(|w| ["the", "owner", "user", "now", "currently", "sekarang", "saya", "i"].contains(w));
+    let mut words =
+        fact.split_whitespace().skip_while(|w| ["the", "owner", "user", "now", "currently", "sekarang", "saya", "i"].contains(w));
     let lives = matches!((words.next()?, words.next()?), ("lives" | "live" | "living", "in") | ("tinggal", "di"));
     lives.then(|| tools::city(&fact)).flatten()
 }
@@ -67,10 +68,14 @@ fn home_told(said: &str) -> Option<String> {
         let lower = sentence.to_ascii_lowercase(); // as long as the sentence, so places in it are the same
         let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).collect();
         // Not a wish, a question or the past.
-        if ["kalau", "jika", "if", "dulu", "pernah", "used", "waktu", "ketika", "when", "apakah", "kapan", "ingin", "mau"].iter().any(|w| words.contains(w)) {
+        if ["kalau", "jika", "if", "dulu", "pernah", "used", "waktu", "ketika", "when", "apakah", "kapan", "ingin", "mau"]
+            .iter()
+            .any(|w| words.contains(w))
+        {
             return None;
         }
-        let (start, lead) = ["saya tinggal di ", "aku tinggal di ", "rumah saya di ", "i live in "].iter().find_map(|p| Some((lower.find(p)?, p)))?;
+        let (start, lead) =
+            ["saya tinggal di ", "aku tinggal di ", "rumah saya di ", "i live in "].iter().find_map(|p| Some((lower.find(p)?, p)))?;
         // "Adik saya tinggal di Medan" is about someone else.
         let before = lower[..start].trim_end();
         let own = before.is_empty()
@@ -195,7 +200,8 @@ mod tests {
         ] {
             assert_eq!(home_told(said).as_deref(), city, "{said}");
         }
-        let moved = apply("- Tinggal di Semarang\n- Has a brother who lives in Medan\n", "{\"add\":[\"Now lives in Jakarta\"]}", "").unwrap();
+        let moved =
+            apply("- Tinggal di Semarang\n- Has a brother who lives in Medan\n", "{\"add\":[\"Now lives in Jakarta\"]}", "").unwrap();
         assert_eq!(moved, "- Has a brother who lives in Medan\n- Now lives in Jakarta\n");
     }
 

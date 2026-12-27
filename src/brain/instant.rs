@@ -15,11 +15,10 @@ fn look_wanted(text: &str) -> Option<&'static str> {
     const COLOUR: &[&str] = &["color", "colour", "warna", "warnanya", "warnamu"];
     // "Orang" and "orp" are what whisper makes of "orb" in an Indonesian sentence.
     const ORB: &[&str] = &[
-        "orb", "orbs", "orbnya", "orbmu", "orp", "orpnya", "orang", "orangnya", "hologram", "hologramnya", "hologrammu", "yourself", "dirimu",
+        "orb", "orbs", "orbnya", "orbmu", "orp", "orpnya", "orang", "orangnya", "hologram", "hologramnya", "hologrammu", "yourself",
+        "dirimu",
     ];
-    const LINKS: &[&str] = &[
-        "to", "the", "your", "into", "a", "ke", "jadi", "menjadi", "dengan", "lebih", "itu", "ini", "power", "kamu",
-    ];
+    const LINKS: &[&str] = &["to", "the", "your", "into", "a", "ke", "jadi", "menjadi", "dengan", "lebih", "itu", "ini", "power", "kamu"];
     const BIGGER: &[&str] = &["bigger", "larger", "besar", "besarkan", "perbesar", "besarin", "gede", "gedein"];
     const SMALLER: &[&str] = &["smaller", "kecil", "kecilkan", "perkecil", "kecilin"];
     let text = text.replace("kewarna", "ke warna");
@@ -66,9 +65,8 @@ fn volume_wanted(text: &str) -> Option<&'static str> {
         return None;
     }
     match verb {
-        "besarkan" | "keraskan" | "naikkan" | "tambah" | "tambahkan" | "tinggikan" | "perbesar" | "naikin" | "kerasin" | "gedein" | "besarin" => {
-            Some("volume_up")
-        }
+        "besarkan" | "keraskan" | "naikkan" | "tambah" | "tambahkan" | "tinggikan" | "perbesar" | "naikin" | "kerasin" | "gedein"
+        | "besarin" => Some("volume_up"),
         "kecilkan" | "pelankan" | "turunkan" | "kurangi" | "rendahkan" | "perkecil" | "turunin" | "kecilin" | "pelanin" | "kurangin" => {
             Some("volume_down")
         }
@@ -89,16 +87,41 @@ pub fn bypass_wanted(request: &str) -> Option<bool> {
         .filter(|w| {
             !matches!(
                 *w,
-                "power" | "peter" | "bung" | "tuan" | "sir" | "hey" | "halo" | "oke" | "ok" | "okay" | "please" | "tolong"
-                    | "coba" | "mohon" | "dong" | "ya" | "deh" | "aja" | "saja" | "lah" | "sekarang" | "now" | "bisa"
-                    | "bisakah" | "kamu" | "can" | "could" | "you"
+                "power"
+                    | "peter"
+                    | "bung"
+                    | "tuan"
+                    | "sir"
+                    | "hey"
+                    | "halo"
+                    | "oke"
+                    | "ok"
+                    | "okay"
+                    | "please"
+                    | "tolong"
+                    | "coba"
+                    | "mohon"
+                    | "dong"
+                    | "ya"
+                    | "deh"
+                    | "aja"
+                    | "saja"
+                    | "lah"
+                    | "sekarang"
+                    | "now"
+                    | "bisa"
+                    | "bisakah"
+                    | "kamu"
+                    | "can"
+                    | "could"
+                    | "you"
             )
         })
         .collect();
     let said = words.join(" ");
     let asks = [
-        "aktifkan", "aktifin", "aktif", "nyalakan", "nyalain", "hidupkan", "masuk", "pakai", "pake", "ganti", "enable",
-        "activate", "switch", "turn", "on",
+        "aktifkan", "aktifin", "aktif", "nyalakan", "nyalain", "hidupkan", "masuk", "pakai", "pake", "ganti", "enable", "activate",
+        "switch", "turn", "on",
     ];
     let only = |w: &&str| asks.contains(w) || matches!(*w, "bypass" | "mode" | "the" | "to" | "ke");
     let named = words.contains(&"bypass") && (words.contains(&"mode") || words.iter().any(|w| asks.contains(w)));
@@ -116,16 +139,20 @@ pub fn bypass_wanted(request: &str) -> Option<bool> {
 /// "Putar lagu Smile", "ganti lagunya ke Kangen", "play cat videos on YouTube": what to play.
 fn song(text: &str, rest: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     // "Putar lagu yang di layar", "play the next song": not a title.
-    let pointed = ["layar", "screen", "ini", "itu", "tadi", "berikutnya", "selanjutnya", "sebelumnya", "this", "that", "next", "previous", "kedua"];
+    let pointed =
+        ["layar", "screen", "ini", "itu", "tadi", "berikutnya", "selanjutnya", "sebelumnya", "this", "that", "next", "previous", "kedua"];
     if text.split(' ').any(|w| pointed.contains(&w)) {
         return None;
     }
     let songs = [
-        "putar lagu ", "putarkan lagu ", "putarkan saya lagu ", "putarin lagu ", "mainkan lagu ", "setel lagu ", "setelkan lagu ", "setelin lagu ",
-        "buka lagu ", "ganti lagunya ke ", "ganti lagunya jadi ", "ganti lagu ke ", "ganti musik ke ", "ganti musiknya ke ", "play the song ", "play song ", "play a song called ", "play music named ", "play music called ", "play music by ",
+        "putar lagu ", "putarkan lagu ", "putarkan saya lagu ", "putarin lagu ", "mainkan lagu ", "setel lagu ", "setelkan lagu ",
+        "setelin lagu ", "buka lagu ", "ganti lagunya ke ", "ganti lagunya jadi ", "ganti lagu ke ", "ganti musik ke ",
+        "ganti musiknya ke ", "play the song ", "play song ", "play a song called ", "play music named ", "play music called ",
+        "play music by ",
     ];
     // "Musik santai" keeps its first word: it is a kind of music, not a title.
-    let kind = ["putar musik ", "putarkan musik ", "putarin musik ", "setel musik ", "mainkan musik "].iter().any(|lead| text.starts_with(lead));
+    let kind =
+        ["putar musik ", "putarkan musik ", "putarin musik ", "setel musik ", "mainkan musik "].iter().any(|lead| text.starts_with(lead));
     let placed = kind || [" di youtube", " on youtube"].iter().any(|place| text.ends_with(place));
     let anything = ["putar ", "putarkan ", "putarin ", "setel ", "mainkan ", "play "];
     let lead = songs.iter().chain(anything.iter().filter(|_| placed)).find(|lead| text.starts_with(**lead))?;
@@ -146,8 +173,8 @@ fn pairing_wanted(text: &str) -> bool {
     let phone = has(&["hp", "hpku", "ponsel", "handphone", "phone", "android", "smartphone"]);
     let show = has(&["buka", "tampilkan", "munculkan", "tunjukkan", "perlihatkan", "kasih", "lihat", "show", "open", "display", "scan"]);
     let join = has(&[
-        "hubungkan", "sambungkan", "sambungin", "hubungin", "penyambungan", "penghubungan", "pasangkan", "pairing", "pair", "connect", "link",
-        "menghubungkan", "menyambungkan",
+        "hubungkan", "sambungkan", "sambungin", "hubungin", "penyambungan", "penghubungan", "pasangkan", "pairing", "pair", "connect",
+        "link", "menghubungkan", "menyambungkan",
     ]);
     // Someone else's code, or a question for the model.
     let other = has(&[
@@ -192,7 +219,10 @@ fn folder_wanted(text: &str) -> Option<(&'static str, Value)> {
     let is_folder = |w: &&str| matches!(*w, "folder" | "folders" | "foldernya" | "direktori" | "directory");
     let is_place = |w: &str| matches!(w, "di" | "in" | "on" | "dari" | "from" | "ke");
     // The kind comes first, and "file foto" may narrow it; "foto" alone may be one on the web.
-    let kinds = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "word", "excel", "powerpoint", "foto", "gambar", "photo", "picture", "image", "video"];
+    let kinds = [
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "word", "excel", "powerpoint", "foto", "gambar", "photo", "picture", "image",
+        "video",
+    ];
     words.drain(..words.iter().take_while(|w| matches!(**w, "the" | "my")).count());
     let mut kind = match words.first() {
         Some(&("file" | "filenya" | "berkas" | "dokumen" | "document")) => "file",
@@ -241,16 +271,34 @@ fn folder_wanted(text: &str) -> Option<(&'static str, Value)> {
     }
     words.retain(|w| !is_folder(w) && !matches!(*w, "yang" | "bernama" | "namanya" | "named" | "called" | "the" | "dalam" | "inside"));
     // Which app to open it with, or which is the newest, is for the model.
-    if !kind.is_empty() && words.iter().any(|w| matches!(*w, "dengan" | "pakai" | "with" | "using" | "terbaru" | "terakhir" | "latest" | "last" | "manager")) {
+    if !kind.is_empty()
+        && words
+            .iter()
+            .any(|w| matches!(*w, "dengan" | "pakai" | "with" | "using" | "terbaru" | "terakhir" | "latest" | "last" | "manager"))
+    {
         return None;
     }
     // Where it is said to be, unless that is only this PC.
     let mut inside = "";
     let text = words.join(" ");
     let mut name = text.trim();
-    if let Some((at, long)) = [" di ", " in ", " dari ", " from "].iter().filter_map(|place| Some((name.rfind(place)?, place.len()))).max() {
+    if let Some((at, long)) = [" di ", " in ", " dari ", " from "].iter().filter_map(|place| Some((name.rfind(place)?, place.len()))).max()
+    {
         (name, inside) = (&name[..at], name[at + long..].trim());
-        if matches!(inside, "laptop" | "laptop saya" | "komputer" | "komputer saya" | "pc" | "pc saya" | "explorer" | "file explorer" | "my computer" | "my pc" | "my laptop") {
+        if matches!(
+            inside,
+            "laptop"
+                | "laptop saya"
+                | "komputer"
+                | "komputer saya"
+                | "pc"
+                | "pc saya"
+                | "explorer"
+                | "file explorer"
+                | "my computer"
+                | "my pc"
+                | "my laptop"
+        ) {
             inside = "";
         }
     }
@@ -261,9 +309,11 @@ fn folder_wanted(text: &str) -> Option<(&'static str, Value)> {
     }
     // "skripsi.pdf", "skripsi titik pdf": the ending says more than "file".
     let name = name.replace(" titik ", ".").replace(" dot ", ".");
-    let is_ending = |e: &str| (2..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()) && !e.chars().all(|c| c.is_ascii_digit());
+    let is_ending =
+        |e: &str| (2..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()) && !e.chars().all(|c| c.is_ascii_digit());
     let (name, kind) = name.rsplit_once('.').filter(|(_, e)| is_ending(e)).unwrap_or((&name, kind));
-    let app = matches!(inside, "word" | "microsoft word" | "excel" | "powerpoint" | "notepad" | "chrome" | "browser" | "vs code" | "whatsapp");
+    let app =
+        matches!(inside, "word" | "microsoft word" | "excel" | "powerpoint" | "notepad" | "chrome" | "browser" | "vs code" | "whatsapp");
     (!name.is_empty() && !app).then(|| ("open_file", json!({"name": name, "inside": inside, "drive": drive, "kind": kind})))
 }
 
@@ -311,7 +361,9 @@ fn app_wanted(text: &str) -> Option<(&'static str, Value)> {
     let name = ["buka ", "open ", "launch "].iter().find_map(|verb| text.strip_prefix(verb))?;
     // "Buka folder" or "buka file", with no name, is not an app that happens to start with that word.
     let folder = name.split(' ').any(|w| matches!(w, "folder" | "folders" | "foldernya" | "direktori" | "directory"))
-        || ["file", "berkas", "dokumen", "document", "pdf"].contains(&name.split(' ').next()?) && !name.starts_with("file explorer") && !names_app(name);
+        || ["file", "berkas", "dokumen", "document", "pdf"].contains(&name.split(' ').next()?)
+            && !name.starts_with("file explorer")
+            && !names_app(name);
     (tools::is_browser(name) || !folder && name.split(' ').count() <= 5 && tools::is_app(name)).then(|| ("open", json!({"target": name})))
 }
 
@@ -347,7 +399,8 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     ] {
         if let Some(what) = spoken.iter().find_map(|lead| text.strip_prefix(lead)) {
             let kinds = ["website ", "situs ", "aplikasi "];
-            let what = if verb == "buka " || verb == "tutup " { kinds.iter().find_map(|k| what.strip_prefix(k)).unwrap_or(what) } else { what };
+            let what =
+                if verb == "buka " || verb == "tutup " { kinds.iter().find_map(|k| what.strip_prefix(k)).unwrap_or(what) } else { what };
             text = format!("{verb}{what}");
             break;
         }
@@ -371,11 +424,17 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         return Some(("pair_phone", json!({})));
     }
     match text.as_str() {
-        "open settings" | "open your settings" | "open power settings" | "buka pengaturan" | "buka pengaturanmu"
-        | "buka pengaturannya" | "buka pengaturan power" | "buka setelan" | "buka setelanmu"
-        | "buka setting" | "buka settings" => {
-            Some(("open_settings", json!({})))
-        }
+        "open settings"
+        | "open your settings"
+        | "open power settings"
+        | "buka pengaturan"
+        | "buka pengaturanmu"
+        | "buka pengaturannya"
+        | "buka pengaturan power"
+        | "buka setelan"
+        | "buka setelanmu"
+        | "buka setting"
+        | "buka settings" => Some(("open_settings", json!({}))),
         "scroll down"
         | "scroll it down"
         | "scroll the page down"
@@ -383,35 +442,57 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         | "gulir ke bawah"
         | "scroll ke bawah"
         | "geser ke bawah"
-        | "gulir turun" | "gulir bawah" | "geser turun" | "scroll bawah" | "scroll turun" | "ke bawah" | "turun ke bawah" => scroll("down"),
+        | "gulir turun"
+        | "gulir bawah"
+        | "geser turun"
+        | "scroll bawah"
+        | "scroll turun"
+        | "ke bawah"
+        | "turun ke bawah" => scroll("down"),
         "scroll up" | "scroll it up" | "scroll the page up" | "page up" | "gulir ke atas" | "scroll ke atas" | "geser ke atas"
         | "gulir naik" | "gulir atas" | "geser naik" | "scroll atas" | "scroll naik" | "ke atas" | "naik ke atas" => scroll("up"),
         "scroll to the top" | "go to the top" | "gulir ke paling atas" | "scroll ke paling atas" | "ke paling atas" => scroll("top"),
         "scroll to the bottom" | "go to the bottom" | "gulir ke paling bawah" | "scroll ke paling bawah" | "ke paling bawah" => {
             scroll("bottom")
         }
-        "close chrome" | "close google chrome" | "exit chrome" | "exit google chrome" | "quit chrome" | "quit google chrome"
-        | "close the chrome" | "tutup chrome" | "tutup google chrome" | "keluar dari chrome" | "keluar dari google chrome" => {
-            Some(("close_app", json!({"app": "chrome"})))
-        }
+        "close chrome"
+        | "close google chrome"
+        | "exit chrome"
+        | "exit google chrome"
+        | "quit chrome"
+        | "quit google chrome"
+        | "close the chrome"
+        | "tutup chrome"
+        | "tutup google chrome"
+        | "keluar dari chrome"
+        | "keluar dari google chrome" => Some(("close_app", json!({"app": "chrome"}))),
         "close calculator" | "close the calculator" | "tutup kalkulator" => Some(("close_app", json!({"app": "calculator"}))),
         "close notepad" | "close the notepad" | "tutup notepad" => Some(("close_app", json!({"app": "notepad"}))),
         "go back" | "kembali" | "balik" | "mundur" | "halaman sebelumnya" | "kembali ke halaman sebelumnya" => key("back"),
-        "close the tab" | "close tab" | "close this tab" | "tutup tab" | "tutup tab ini" | "tutup tab itu" | "tutup tabnya" => key("close_tab"),
+        "close the tab" | "close tab" | "close this tab" | "tutup tab" | "tutup tab ini" | "tutup tab itu" | "tutup tabnya" => {
+            key("close_tab")
+        }
         "new tab" | "open a new tab" | "tab baru" | "buka tab baru" => key("new_tab"),
         "next tab" | "tab berikutnya" | "tab selanjutnya" | "pindah tab" | "ganti tab" => key("next_tab"),
-        "refresh" | "refresh the page" | "muat ulang" | "muat ulang halaman" | "muat ulang halamannya" | "refresh halaman" | "refresh halamannya"
-        | "muat ulang halaman ini" | "segarkan halaman" => {
-            key("refresh")
-        }
+        "refresh"
+        | "refresh the page"
+        | "muat ulang"
+        | "muat ulang halaman"
+        | "muat ulang halamannya"
+        | "refresh halaman"
+        | "refresh halamannya"
+        | "muat ulang halaman ini"
+        | "segarkan halaman" => key("refresh"),
         "press enter" | "tekan enter" => key("enter"),
         "press escape" | "tekan escape" => key("escape"),
         "press space" | "tekan spasi" => key("space"),
-        "full screen" | "fullscreen" | "layar penuh" | "buat layar penuh" | "jadikan layar penuh" | "buat jadi layar penuh" => key("fullscreen"),
+        "full screen" | "fullscreen" | "layar penuh" | "buat layar penuh" | "jadikan layar penuh" | "buat jadi layar penuh" => {
+            key("fullscreen")
+        }
         "pause" | "play" | "pause the video" | "play the video" | "pause the music" | "jeda" | "jeda videonya" | "jeda musiknya"
-        | "jeda lagunya" | "jeda dulu" | "pause videonya" | "pause musiknya" | "pause lagunya" | "hentikan videonya" | "hentikan musiknya"
-        | "hentikan lagunya" | "putar videonya" | "putar musiknya" | "putar lagunya" | "lanjutkan videonya" | "lanjutkan musiknya"
-        | "lanjutkan lagunya" | "play the music" => media("play_pause"),
+        | "jeda lagunya" | "jeda dulu" | "pause videonya" | "pause musiknya" | "pause lagunya" | "hentikan videonya"
+        | "hentikan musiknya" | "hentikan lagunya" | "putar videonya" | "putar musiknya" | "putar lagunya" | "lanjutkan videonya"
+        | "lanjutkan musiknya" | "lanjutkan lagunya" | "play the music" => media("play_pause"),
         "next song" | "next track" | "lagu berikutnya" | "lagu selanjutnya" => media("next"),
         "previous song" | "previous track" | "lagu sebelumnya" => media("previous"),
         "volume up" | "turn it up" | "turn up the volume" => media("volume_up"),
@@ -431,9 +512,22 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         {
             None
         }
-        "close settings" | "close your settings" | "close the settings" | "close power settings" | "close setting" | "tutup setting"
-        | "tutup settings" | "tutup settingnya" | "tutup setelan" | "tutup setelannya" | "tutup setelanmu" | "tutup pengaturan"
-        | "tutup pengaturannya" | "tutup pengaturanmu" | "tutup halaman pengaturan" | "tutup halaman setelan" => Some(("close_settings", json!({}))),
+        "close settings"
+        | "close your settings"
+        | "close the settings"
+        | "close power settings"
+        | "close setting"
+        | "tutup setting"
+        | "tutup settings"
+        | "tutup settingnya"
+        | "tutup setelan"
+        | "tutup setelannya"
+        | "tutup setelanmu"
+        | "tutup pengaturan"
+        | "tutup pengaturannya"
+        | "tutup pengaturanmu"
+        | "tutup halaman pengaturan"
+        | "tutup halaman setelan" => Some(("close_settings", json!({}))),
         _ => {
             if let Some(title) = tab_wanted(&text) {
                 return Some(("close_tab", json!({"title": title})));
@@ -475,12 +569,14 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
                     return open(&format!("https://www.youtube.com/results?search_query={}", crate::tools::encode(q)));
                 }
             }
-            if let Some(q) = rest("search for ").or_else(|| rest("google ")).or_else(|| rest("cari di google ")).or_else(|| rest("cari di internet ")) {
+            if let Some(q) =
+                rest("search for ").or_else(|| rest("google ")).or_else(|| rest("cari di google ")).or_else(|| rest("cari di internet "))
+            {
                 return Some(("web_search", json!({"query": q})));
             }
             let twice = [
-                "double click on ", "double click ", "double-click on ", "double-click ", "klik dua kali ", "klik 2 kali ",
-                "klik ganda ", "double klik ", "dobel klik ",
+                "double click on ", "double click ", "double-click on ", "double-click ", "klik dua kali ", "klik 2 kali ", "klik ganda ",
+                "double klik ", "dobel klik ",
             ];
             if let Some(t) = twice.iter().find_map(|lead| rest(lead)) {
                 return Some(("double_click", json!({"target": t})));
@@ -503,15 +599,30 @@ mod tests {
 
     #[test]
     fn bypass_is_switched_only_on_purpose() {
-        for on in ["Aktifkan mode bypass.", "Enable the Bay Bus Mode.", "Enable Vipass mode.", "Peter, tolong aktifkan mode by pass", "Enable bypass mode",
-            "Turn on the bypass mode, Peter.", "Peter, bisa nyalakan mode bypass sekarang?", "Can you turn on bypass mode?"] {
+        for on in [
+            "Aktifkan mode bypass.",
+            "Enable the Bay Bus Mode.",
+            "Enable Vipass mode.",
+            "Peter, tolong aktifkan mode by pass",
+            "Enable bypass mode",
+            "Turn on the bypass mode, Peter.",
+            "Peter, bisa nyalakan mode bypass sekarang?",
+            "Can you turn on bypass mode?",
+        ] {
             assert_eq!(bypass_wanted(on), Some(true), "{on}");
         }
         for off in ["Matikan mode bypass", "Turn off bypass mode", "Balik lagi ke mode awal", "Kembali ke mode sebelumnya", "Normal mode"] {
             assert_eq!(bypass_wanted(off), Some(false), "{off}");
         }
-        for neither in ["Apa itu mode bypass?", "Jangan aktifkan mode bypass", "Cari cara bypass mode di YouTube", "Buka mode gelap",
-            "Don't turn on bypass mode", "Is bypass mode on?", "Bypass."] {
+        for neither in [
+            "Apa itu mode bypass?",
+            "Jangan aktifkan mode bypass",
+            "Cari cara bypass mode di YouTube",
+            "Buka mode gelap",
+            "Don't turn on bypass mode",
+            "Is bypass mode on?",
+            "Bypass.",
+        ] {
             assert_eq!(bypass_wanted(neither), None, "{neither}");
         }
     }
@@ -521,8 +632,12 @@ mod tests {
         assert_eq!(parse("No, just scroll down again.").unwrap().1["direction"], "down");
         assert_eq!(parse("Open your settings.").unwrap().0, "open_settings");
         for (said, to) in [
-            ("berubah ke bahasa Inggris, Power.", "en"), ("Ganti kebahasa Inggris.", "en"), ("coba ganti setting ke bahasa Inggris", "en"),
-            ("Ganti bahasanya ke Indonesia", "id"), ("Switch to Indonesian please", "id"), ("Change your language to English", "en"),
+            ("berubah ke bahasa Inggris, Power.", "en"),
+            ("Ganti kebahasa Inggris.", "en"),
+            ("coba ganti setting ke bahasa Inggris", "en"),
+            ("Ganti bahasanya ke Indonesia", "id"),
+            ("Switch to Indonesian please", "id"),
+            ("Change your language to English", "en"),
         ] {
             assert_eq!(parse(said), Some(("language", json!({"to": to}))), "{said}");
         }
@@ -587,17 +702,46 @@ mod tests {
             assert_eq!(parse(said), Some(("appearance", json!({"change": change}))), "{said}");
         }
         assert_eq!(parse("Ganti musik ke Mamacita."), Some(("play", json!({"what": "Mamacita"}))));
-        for said in ["Buka file ini", "buka file", "buka file saya", "buka foto kucing", "buka file skripsi dengan Word", "buka file skripsi di Word", "Buka PDF terbaru", "buka video kucing lucu",
-            "buka file skripsi di google drive", "buka file skripsi dan kirim ke dosen"] {
+        for said in [
+            "Buka file ini",
+            "buka file",
+            "buka file saya",
+            "buka foto kucing",
+            "buka file skripsi dengan Word",
+            "buka file skripsi di Word",
+            "Buka PDF terbaru",
+            "buka video kucing lucu",
+            "buka file skripsi di google drive",
+            "buka file skripsi dan kirim ke dosen",
+        ] {
             assert!(parse(said).is_none(), "{said}");
         }
-        for said in ["Buka folder ini", "buatkan folder baru di D", "Buka folder skripsi dan hapus isinya", "Buka folder yang di layar", "buka folder"] {
+        for said in [
+            "Buka folder ini",
+            "buatkan folder baru di D",
+            "Buka folder skripsi dan hapus isinya",
+            "Buka folder yang di layar",
+            "buka folder",
+        ] {
             assert!(parse(said).is_none(), "{said}");
         }
-        for said in ["Buka QR dong", "Buka penyambungan ke HP Power.", "Tolong hubungkan HP saya", "Tampilkan kode QR", "pair my phone", "Kalau scan QR ke HP-nya,"] {
+        for said in [
+            "Buka QR dong",
+            "Buka penyambungan ke HP Power.",
+            "Tolong hubungkan HP saya",
+            "Tampilkan kode QR",
+            "pair my phone",
+            "Kalau scan QR ke HP-nya,",
+        ] {
             assert_eq!(parse(said).unwrap().0, "pair_phone", "{said}");
         }
-        for said in ["hubungkan HP saya ke speaker bluetooth", "buka QR WhatsApp web", "bikin QR untuk toko saya", "HP saya rusak", "apa itu pairing HP"] {
+        for said in [
+            "hubungkan HP saya ke speaker bluetooth",
+            "buka QR WhatsApp web",
+            "bikin QR untuk toko saya",
+            "HP saya rusak",
+            "apa itu pairing HP",
+        ] {
             assert!(parse(said).is_none_or(|p| p.0 != "pair_phone"), "{said}");
         }
         assert!(parse("open windows settings").is_none());

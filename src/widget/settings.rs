@@ -162,7 +162,11 @@ mod tests {
         let small = spoken(spoken(DEFAULT, "smaller").unwrap(), "blue").unwrap();
         assert_eq!((TINTS[small.tint].0, small.idle, small.open), ("blue", 80, 80));
         let indonesian = DEFAULT.with(&json!({"language": "id"}));
-        assert!(indonesian.indonesian() && DEFAULT.with(&indonesian.json()) == indonesian && !indonesian.with(&json!({"language": "en"})).indonesian());
+        assert!(
+            indonesian.indonesian()
+                && DEFAULT.with(&indonesian.json()) == indonesian
+                && !indonesian.with(&json!({"language": "en"})).indonesian()
+        );
         assert!(spoken(DEFAULT, "sideways").is_err());
         assert_eq!(TINTS[spoken(DEFAULT, "ungu").unwrap().tint].0, "purple");
     }

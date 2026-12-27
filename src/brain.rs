@@ -81,14 +81,19 @@ impl Brain {
         if let Some(on) = instant::bypass_wanted(text) {
             self.bypass = on;
             log!("  bypass mode {}", if on { "on" } else { "off" });
-            return Ok(Some(match on {
-                true => lang::pick(
-                    "Bypass mode is on, sir. I will no longer ask before I act.",
-                    "Mode bypass aktif, Tuan. Saya tidak akan bertanya ya atau tidak lagi.",
-                ),
-                false => lang::pick("Back to normal, sir. I will ask first again.", "Kembali ke mode awal, Tuan. Saya akan bertanya dulu lagi."),
-            }
-            .into()));
+            return Ok(Some(
+                match on {
+                    true => lang::pick(
+                        "Bypass mode is on, sir. I will no longer ask before I act.",
+                        "Mode bypass aktif, Tuan. Saya tidak akan bertanya ya atau tidak lagi.",
+                    ),
+                    false => lang::pick(
+                        "Back to normal, sir. I will ask first again.",
+                        "Kembali ke mode awal, Tuan. Saya akan bertanya dulu lagi.",
+                    ),
+                }
+                .into(),
+            ));
         }
         crate::memory::note_home(text);
         // Said as the tool puts it, without the model: at once, and with the right numbers.
@@ -140,7 +145,8 @@ impl Brain {
     pub fn instant(&mut self, text: &str, host: &mut dyn Host) -> Option<Result<(), String>> {
         // "Mas." after "which colour?" is a colour.
         let asked = self.history.last().is_some_and(|m| m["content"].as_str().is_some_and(|said| said.contains(tools::which_colour())));
-        let colour = instant::parse(&format!("ganti warna {text}")).filter(|(name, args)| asked && *name == "appearance" && args["change"] != "");
+        let colour =
+            instant::parse(&format!("ganti warna {text}")).filter(|(name, args)| asked && *name == "appearance" && args["change"] != "");
         let (name, args) = colour.or_else(|| instant::parse(text))?;
         let result = self.tool(name, &args, true, host);
         // The model still needs to know what happened, for "do that again".
@@ -267,8 +273,8 @@ impl Brain {
                     unkept = reminders::correct_repeat(&mut args, &request).err();
                 }
                 // Without a check the local model repeats a click that changed nothing until it runs out of steps.
-                let repeated =
-                    matches!(name, "click" | "double_click" | "open" | "web_search" | "close_app") && done.iter().filter(|d| d.0 == name && d.1 == args).count() >= 2;
+                let repeated = matches!(name, "click" | "double_click" | "open" | "web_search" | "close_app")
+                    && done.iter().filter(|d| d.0 == name && d.1 == args).count() >= 2;
                 done.push((name.to_string(), args.clone()));
                 // Every call still gets an answer: the history is refused without one.
                 stopped = stopped || host.stopped();
@@ -290,7 +296,8 @@ impl Brain {
                 if matches!(name, "open" | "web_search") && !result.starts_with("Failed") {
                     thread::sleep(LOAD_TIME);
                 }
-                let answer = (only && (name.contains("remind") || name == "weather") && !result.starts_with("Failed")).then(|| result.clone());
+                let answer =
+                    (only && (name.contains("remind") || name == "weather") && !result.starts_with("Failed")).then(|| result.clone());
                 // Told of a "no", a small model makes up a reason why it could not be done.
                 let answer = answer.or_else(|| Some(tools::refused()).filter(|no| only && result == format!("Failed: {no}")));
                 self.history.push(json!({"role": "tool", "tool_call_id": call["id"], "content": result}));
@@ -382,7 +389,8 @@ fn asked(text: &str) -> Value {
             "\n(Reply in English.)",
             // Without the second sentence the local model promises in words what it should do.
             "\n(Jawab dalam bahasa Indonesia. Kalau ini perintah, panggil alatnya sekarang.)",
-            "\n(请用中文回答。)")
+            "\n(请用中文回答。)",
+        )
     } else {
         ""
     };
@@ -425,9 +433,7 @@ fn trim_history(history: &mut Vec<Value>, limit: usize) {
     }
     let from = history.len() - limit;
     // One long task may be more than the limit by itself: it is kept whole, so that "continue" knows what it was.
-    let cut = (from..history.len())
-        .find(|&i| history[i]["role"] == "user")
-        .or_else(|| history.iter().rposition(|m| m["role"] == "user"));
+    let cut = (from..history.len()).find(|&i| history[i]["role"] == "user").or_else(|| history.iter().rposition(|m| m["role"] == "user"));
     history.drain(..cut.unwrap_or(history.len()));
 }
 
@@ -488,7 +494,12 @@ mod tests {
             let good = if wanted.trim().is_empty() { name.is_empty() } else { wanted.split(' ').any(|w| w == name) };
             right += good as usize;
             slowest = slowest.max(begun.elapsed());
-            println!("{} {:>4} ms {by}  {said}  ->  {}", if good { "ok " } else { "BAD" }, begun.elapsed().as_millis(), tool.chars().take(110).collect::<String>());
+            println!(
+                "{} {:>4} ms {by}  {said}  ->  {}",
+                if good { "ok " } else { "BAD" },
+                begun.elapsed().as_millis(),
+                tool.chars().take(110).collect::<String>()
+            );
         }
         println!("{right} of {all} right, the slowest took {:.1} s", slowest.as_secs_f32());
         assert!(right * 100 >= all * 90, "fewer than nine in ten");

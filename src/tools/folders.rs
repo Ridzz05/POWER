@@ -18,8 +18,8 @@ use windows::{
     Win32::{
         System::Com::CoTaskMemFree,
         UI::Shell::{
-            FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos, SHGetKnownFolderPath,
-            KF_FLAG_DEFAULT,
+            FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos,
+            SHGetKnownFolderPath, KF_FLAG_DEFAULT,
         },
     },
 };
@@ -38,8 +38,19 @@ fn is_machinery(name: &str) -> bool {
     name.starts_with(['.', '$'])
         || matches!(
             name.as_str(),
-            "windows" | "windowsapps" | "program files" | "program files (x86)" | "programdata" | "appdata" | "config.msi" | "node_modules"
-                | "site-packages" | "__pycache__" | "venv" | "target" | "build"
+            "windows"
+                | "windowsapps"
+                | "program files"
+                | "program files (x86)"
+                | "programdata"
+                | "appdata"
+                | "config.msi"
+                | "node_modules"
+                | "site-packages"
+                | "__pycache__"
+                | "venv"
+                | "target"
+                | "build"
         )
 }
 
@@ -70,7 +81,8 @@ fn drives() -> Vec<PathBuf> {
 /// The endings of the files called `kind`; none for "", which is a folder.
 fn endings(kind: &str) -> Vec<&str> {
     const PAPERS: &[&str] = &["pdf", "docx", "doc", "odt", "rtf", "txt", "md", "xlsx", "xls", "csv", "ods", "pptx", "ppt", "odp", "epub"];
-    const MEDIA: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "mp4", "mkv", "avi", "mov", "webm", "mp3", "wav", "m4a", "flac"];
+    const MEDIA: &[&str] =
+        &["jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "mp4", "mkv", "avi", "mov", "webm", "mp3", "wav", "m4a", "flac"];
     match kind {
         "" => vec![],
         "file" => [PAPERS, MEDIA, &["zip", "rar", "7z", "psd", "xcf", "blend", "html"]].concat(),
@@ -102,7 +114,8 @@ impl Search<'_> {
         let is_word = |w: &str| !self.endings.is_empty() && w.eq_ignore_ascii_case(self.name);
         let rank = apps::rank(self.name, name).or_else(|| name.split(|c: char| !c.is_alphanumeric()).any(is_word).then_some(CERTAIN));
         let (rank, path) = (rank.filter(|rank| *rank <= worst)?, entry.path());
-        let within = |folder: &Path| folder.file_name().and_then(|n| apps::rank(self.inside, &n.to_string_lossy())).is_some_and(|r| r <= CERTAIN);
+        let within =
+            |folder: &Path| folder.file_name().and_then(|n| apps::rank(self.inside, &n.to_string_lossy())).is_some_and(|r| r <= CERTAIN);
         let age = || entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map_or(0, |age| age.as_secs());
         let last = if self.endings.is_empty() { path.as_os_str().len() as u64 } else { age() };
         (self.inside.is_empty() || path.ancestors().skip(1).any(within)).then(|| (rank, !path.starts_with(&self.home), last, path))
@@ -211,7 +224,8 @@ pub fn open(args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> Result<Strin
     let below = || Some(inside).filter(|i| !i.is_empty()).and_then(|_| below());
     // "Foto di Bali" may be one name.
     let whole = || find(&format!("{name} di {inside}"), endings, "", roots(), usize::MAX, false).filter(|_| !inside.is_empty());
-    let Some((path, sure)) = owned().or_else(below).or_else(|| find(name, endings, inside, roots(), usize::MAX, !is_file)).or_else(whole) else {
+    let Some((path, sure)) = owned().or_else(below).or_else(|| find(name, endings, inside, roots(), usize::MAX, !is_file)).or_else(whole)
+    else {
         return Err(if lang::indonesian() {
             format!("Saya tidak menemukan {thing} {name}, Tuan. Coba sebutkan drive atau folder induknya.")
         } else {
@@ -221,7 +235,13 @@ pub fn open(args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> Result<Strin
     let found = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
     let target = if is_file { path.display().to_string() } else { address(&path) };
     let ask = !sure || is_file && launch::needs_confirmation(&target);
-    if ask && !confirm(&if lang::indonesian() { format!("Boleh saya buka {thing} {found}?") } else { format!("Should I open the {thing} {found}?") }) {
+    if ask
+        && !confirm(&if lang::indonesian() {
+            format!("Boleh saya buka {thing} {found}?")
+        } else {
+            format!("Should I open the {thing} {found}?")
+        })
+    {
         return Err(refused());
     }
     launch::open(&target).map(|_| format!("Opened the {thing} {found}."))
@@ -238,7 +258,8 @@ mod tests {
             std::fs::create_dir_all(root.join(path)).unwrap();
         }
         let look = |name: &str, inside: &str| {
-            find(name, &[], inside, vec![root.clone()], usize::MAX, true).map(|(p, sure)| (address(p.strip_prefix(&root).unwrap()).replace('\\', "/"), sure))
+            find(name, &[], inside, vec![root.clone()], usize::MAX, true)
+                .map(|(p, sure)| (address(p.strip_prefix(&root).unwrap()).replace('\\', "/"), sure))
         };
         for (name, inside, path, sure) in [
             ("tugas akhir", "", "Kuliah/Semester 5/Tugas_Akhir/", true),
@@ -263,13 +284,25 @@ mod tests {
         let root = std::env::temp_dir().join(format!("power-files-{}", std::process::id()));
         std::fs::create_dir_all(root.join("Kuliah/Skripsi Bab 2")).unwrap();
         std::fs::create_dir_all(root.join("node_modules")).unwrap();
-        for (age, path) in ["Kuliah/Skripsi_Bab 2.docx", "Kuliah/skripsi bab 2 revisi.pdf", "Laporan lama.xlsx", "Kuliah/Laporan baru.XLSX",
-            "CV Budi.pdf", "laporan.exe", "node_modules/readme.md"].iter().rev().enumerate() {
+        for (age, path) in [
+            "Kuliah/Skripsi_Bab 2.docx",
+            "Kuliah/skripsi bab 2 revisi.pdf",
+            "Laporan lama.xlsx",
+            "Kuliah/Laporan baru.XLSX",
+            "CV Budi.pdf",
+            "laporan.exe",
+            "node_modules/readme.md",
+        ]
+        .iter()
+        .rev()
+        .enumerate()
+        {
             let file = std::fs::File::create(root.join(path)).unwrap();
             file.set_modified(std::time::SystemTime::now() - Duration::from_secs(100 * (7 - age as u64))).unwrap();
         }
         let look = |name: &str, kind: &str| {
-            find(name, &endings(kind), "", vec![root.clone()], usize::MAX, false).map(|(p, sure)| (p.file_name().unwrap().to_string_lossy().into_owned(), sure))
+            find(name, &endings(kind), "", vec![root.clone()], usize::MAX, false)
+                .map(|(p, sure)| (p.file_name().unwrap().to_string_lossy().into_owned(), sure))
         };
         for (name, kind, file, sure) in [
             ("skripsi bab 2", "file", "Skripsi_Bab 2.docx", true),

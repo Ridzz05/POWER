@@ -23,7 +23,8 @@ struct Words {
     unsent: bool,
 }
 
-static WORDS: Mutex<Words> = Mutex::new(Words { you: String::new(), reply: String::new(), you_at: None, reply_at: None, played: None, unsent: false });
+static WORDS: Mutex<Words> =
+    Mutex::new(Words { you: String::new(), reply: String::new(), you_at: None, reply_at: None, played: None, unsent: false });
 
 /// The owner's words; they start a new exchange.
 pub fn heard(text: &str) {

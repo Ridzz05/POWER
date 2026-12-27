@@ -136,8 +136,7 @@ pub fn code() -> Result<(String, qrcode::QrCode), String> {
     if hosts.is_empty() {
         return Err("this PC has no network address".into());
     }
-    let code =
-        format!("power://pair?h={}&p={PORT}&f={}&t={}", hosts.join(","), hex(fingerprint.as_ref()), hex(&pairing.token));
+    let code = format!("power://pair?h={}&p={PORT}&f={}&t={}", hosts.join(","), hex(fingerprint.as_ref()), hex(&pairing.token));
     let picture = qrcode::QrCode::new(&code).map_err(|e| e.to_string())?;
     Ok((code, picture))
 }

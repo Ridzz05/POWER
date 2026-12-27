@@ -13,14 +13,12 @@ use std::{
 };
 
 use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
-use windows_sys::Win32::System::Registry::{
-    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_ANY,
-};
-use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, NORMAL_PRIORITY_CLASS};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
+use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_ANY};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, NORMAL_PRIORITY_CLASS};
 
 use crate::{log, widget};
 
@@ -128,7 +126,8 @@ pub fn autostart(on: bool) -> Result<(), String> {
     }
     let line = wide(&logon_line(&exe));
     let (key, name) = (wide(RUN_KEY), wide(RUN_NAME));
-    let status = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, line.as_ptr() as _, line.len() as u32 * 2) };
+    let status =
+        unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, line.as_ptr() as _, line.len() as u32 * 2) };
     if status != 0 {
         return Err(format!("the registry was not changed (error {status})"));
     }
@@ -147,7 +146,13 @@ pub fn starts_at_logon() -> bool {
     let first_byte = |key: &str| unsafe {
         let (mut data, mut size) = ([0u8; 2048], 2048);
         let status = RegGetValueW(
-            HKEY_CURRENT_USER, wide(key).as_ptr(), wide(RUN_NAME).as_ptr(), RRF_RT_ANY, null_mut(), data.as_mut_ptr() as _, &mut size,
+            HKEY_CURRENT_USER,
+            wide(key).as_ptr(),
+            wide(RUN_NAME).as_ptr(),
+            RRF_RT_ANY,
+            null_mut(),
+            data.as_mut_ptr() as _,
+            &mut size,
         );
         (status == 0).then_some(data[0])
     };

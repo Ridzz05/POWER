@@ -31,9 +31,7 @@ impl Voice {
     pub fn new() -> Self {
         let supertonic = supertonic::load().map_err(|e| log!("no Supertonic voice, trying Pocket TTS: {e}")).ok().map(Arc::new);
         let chosen = std::env::var("POWER_VOICE").is_ok_and(|v| !v.trim().is_empty());
-        let pocket = (supertonic.is_none() || chosen)
-            .then(|| Pocket::start().map_err(|e| log!("no Pocket TTS voice: {e}")).ok())
-            .flatten();
+        let pocket = (supertonic.is_none() || chosen).then(|| Pocket::start().map_err(|e| log!("no Pocket TTS voice: {e}")).ok()).flatten();
         let windows = tts::Tts::default().map(|mut tts| {
             if let Ok(voices) = tts.voices() {
                 if let Some(english) = voices.iter().find(|v| v.language().to_string().starts_with("en")) {

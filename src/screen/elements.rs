@@ -60,9 +60,7 @@ pub fn press_at(x: i32, y: i32) -> Result<(), String> {
 
 /// Find on a thread of its own, since an app that does not answer must not hold Power up, show the pointer, then
 /// press. Nothing is pressed unless this side is still waiting and says so.
-fn act(
-    find: impl FnOnce(&IUIAutomation) -> Option<((i32, i32), Option<IUIAutomationElement>)> + Send + 'static,
-) -> Result<bool, String> {
+fn act(find: impl FnOnce(&IUIAutomation) -> Option<((i32, i32), Option<IUIAutomationElement>)> + Send + 'static) -> Result<bool, String> {
     let (found, finding) = mpsc::channel();
     let (go, asked) = mpsc::channel::<()>();
     let (done, pressing) = mpsc::channel();
@@ -89,8 +87,7 @@ fn act(
 fn invoke(element: &IUIAutomationElement) -> Option<()> {
     unsafe {
         let kind = element.CurrentControlType().ok()?;
-        if [UIA_ButtonControlTypeId, UIA_HyperlinkControlTypeId, UIA_MenuItemControlTypeId, UIA_SplitButtonControlTypeId].contains(&kind)
-        {
+        if [UIA_ButtonControlTypeId, UIA_HyperlinkControlTypeId, UIA_MenuItemControlTypeId, UIA_SplitButtonControlTypeId].contains(&kind) {
             element.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).ok()?.Invoke().ok()
         } else if [UIA_TabItemControlTypeId, UIA_RadioButtonControlTypeId].contains(&kind) {
             element.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId).ok()?.Select().ok()
@@ -110,9 +107,9 @@ pub fn in_search_box() -> bool {
         let focused = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER)
             .and_then(|a| a.GetFocusedElement())
             .and_then(|e| Ok((e.CurrentControlType()?, e.CurrentName()?.to_string())));
-        let _ = send.send(focused.is_ok_and(|(kind, name)| {
-            [UIA_EditControlTypeId, UIA_ComboBoxControlTypeId].contains(&kind) && names_a_search(&name)
-        }));
+        let _ = send.send(
+            focused.is_ok_and(|(kind, name)| [UIA_EditControlTypeId, UIA_ComboBoxControlTypeId].contains(&kind) && names_a_search(&name)),
+        );
     });
     receive.recv_timeout(PATIENCE).unwrap_or(false)
 }
@@ -132,8 +129,27 @@ fn label(text: &str) -> String {
         .filter(|w| {
             !matches!(
                 *w,
-                "" | "the" | "a" | "an" | "on" | "button" | "link" | "tab" | "icon" | "menu" | "item" | "option" | "field"
-                    | "checkbox" | "labelled" | "labeled" | "called" | "named" | "tombol" | "ikon" | "tautan" | "yang"
+                "" | "the"
+                    | "a"
+                    | "an"
+                    | "on"
+                    | "button"
+                    | "link"
+                    | "tab"
+                    | "icon"
+                    | "menu"
+                    | "item"
+                    | "option"
+                    | "field"
+                    | "checkbox"
+                    | "labelled"
+                    | "labeled"
+                    | "called"
+                    | "named"
+                    | "tombol"
+                    | "ikon"
+                    | "tautan"
+                    | "yang"
             )
         })
         .collect::<Vec<_>>()

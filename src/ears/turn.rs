@@ -106,7 +106,11 @@ fn bands() -> Vec<f32> {
     let top = 15.0 + (RATE as f32 / 2.0 / 1000.0).ln() / step;
     let hertz = |i: usize| {
         let mel = top * i as f32 / (MELS + 1) as f32;
-        if mel < 15.0 { mel * 200.0 / 3.0 } else { 1000.0 * ((mel - 15.0) * step).exp() }
+        if mel < 15.0 {
+            mel * 200.0 / 3.0
+        } else {
+            1000.0 * ((mel - 15.0) * step).exp()
+        }
     };
     let band = |mel: usize| {
         let (low, middle, high) = (hertz(mel), hertz(mel + 1), hertz(mel + 2));

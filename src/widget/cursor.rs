@@ -132,7 +132,8 @@ unsafe fn run(targets: Receiver<(i32, i32)>) {
                 let corner = POINT { x: at.x - REACH, y: at.y - REACH };
                 let size = SIZE { cx: REACH * 2, cy: REACH * 2 };
                 let origin = POINT { x: 0, y: 0 };
-                let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+                let blend =
+                    BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
                 UpdateLayeredWindow(hwnd, null_mut(), &corner, &size, dc, &origin, 0, &blend, ULW_ALPHA);
                 pump();
                 if let Ok(target) = targets.try_recv() {

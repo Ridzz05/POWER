@@ -8,6 +8,7 @@ Kept up to date with every commit of this series.
 - The settings page has a switch for starting at logon. The page could only change looks and pairing before; its token and origin checks are unchanged.
 - `power status` lists what is running, installed or missing, without starting anything; it exits with 1 when something needed is missing.
 - `cargo clippy --all-targets -- -D warnings` is clean.
+- The whole of `src` went through `cargo fmt` once, in a commit of its own with no other change. If you have unfinished work: commit it, run `cargo fmt`, then merge.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

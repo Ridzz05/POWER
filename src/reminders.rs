@@ -293,7 +293,11 @@ pub fn cancel(which: &str) -> Result<String, String> {
     let (gone, kept): (Vec<Value>, Vec<Value>) = read()?.into_iter().partition(|r| is_meant(r, &which));
     if gone.is_empty() {
         let set = list()?;
-        return Err(if lang::indonesian() { format!("Tidak ada pengingat {which}. {set}") } else { format!("nothing is called {which}. {set}") });
+        return Err(if lang::indonesian() {
+            format!("Tidak ada pengingat {which}. {set}")
+        } else {
+            format!("nothing is called {which}. {set}")
+        });
     }
     write(&kept)?;
     let gone = gone.iter().map(describe).collect::<Vec<_>>().join("; ");
@@ -416,7 +420,8 @@ mod tests {
     fn a_repeated_reminder_comes_back() {
         let args = |request: &str| {
             let mut args = json!({"time": "07:00", "day": "every day"}); // as the model writes it
-            correct_repeat(&mut args, request).map(|()| (args["repeat"].as_str().unwrap_or("-").to_string(), args["day"].as_str().unwrap().to_string()))
+            correct_repeat(&mut args, request)
+                .map(|()| (args["repeat"].as_str().unwrap_or("-").to_string(), args["day"].as_str().unwrap().to_string()))
         };
         let is = |request: &str, repeat: &str, day: &str| assert_eq!(args(request), Ok((repeat.into(), day.into())), "{request}");
         is("Ingatkan saya minum obat setiap hari jam 7 pagi", "day", "");

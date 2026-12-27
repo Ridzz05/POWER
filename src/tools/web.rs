@@ -71,8 +71,8 @@ pub fn city(text: &str) -> Option<String> {
         "will", "going", "rain", "and", "dan", "kota", "city", "of", "bawa", "perlu", "berapa", "for", "at", "in", "di", "ke", "untuk",
         "pada", "forecast", "sir", "senin", "selasa", "rabu", "kamis", "jumat", "sabtu", "monday", "tuesday", "wednesday", "thursday",
         "friday", "saturday", "sunday", "seperti", "turun", "sih", "kah", "lagi", "sedang", "ada", "payung", "suhu", "cuaca", "weather",
-        "mana", "where", "sama", "dengan", "with", "bersama", "sejak", "since", "karena", "because", "tapi", "but", "yang", "saya", "i", "an",
-        "kos", "kosan", "asrama", "hotel", "apartemen", "apartment", "house", "room",
+        "mana", "where", "sama", "dengan", "with", "bersama", "sejak", "since", "karena", "because", "tapi", "but", "yang", "saya", "i",
+        "an", "kos", "kosan", "asrama", "hotel", "apartemen", "apartment", "house", "room",
     ];
     let words: Vec<&str> = text.split_whitespace().collect();
     let bare = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
