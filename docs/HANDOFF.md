@@ -6,6 +6,7 @@ Kept up to date with every commit of this series.
 - Pocket TTS is started again when its server died; before, the Windows voice took over until the next start. Tested with a stand-in server, as Pocket is not installed here.
 - `power autostart` alone tells whether Power starts at logon, also when Task Manager switched it off. `off` no longer fails when it was off, and `on` works from the installed copy.
 - The settings page has a switch for starting at logon. The page could only change looks and pairing before; its token and origin checks are unchanged.
+- `power status` lists what is running, installed or missing, without starting anything; it exits with 1 when something needed is missing.
 **Ridzz05's side:** pull, `cargo build --release`.
 
 ## 2026-12-28, Ilham's agent: short commands are heard better, tabs close by name, a new README

@@ -25,7 +25,7 @@ use windows_sys::Win32::System::JobObjects::{
 use crate::{log, widget};
 
 /// Held while Power runs; anyone connecting asks it to stop.
-const PORT: u16 = 8177;
+pub const PORT: u16 = 8177;
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const RUN_NAME: &str = "Power";

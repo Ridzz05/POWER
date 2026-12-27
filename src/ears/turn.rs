@@ -18,6 +18,8 @@ const MELS: usize = 80;
 /// silence, 4 of 150 finished sentences were held back and 126 of 150 unfinished ones were caught.
 const FINISHED: f32 = 0.3;
 
+pub const MODEL: &str = "smart-turn-v3.2-cpu.onnx";
+
 pub struct Turn {
     session: Session,
     /// One row of `WINDOW` for every bin, windowed already: cosines, then sines.
@@ -29,7 +31,7 @@ pub struct Turn {
 impl Turn {
     /// None without the model file: then only the words tell, as before.
     pub fn load() -> Option<Self> {
-        let path = Path::new(&std::env::var("LOCALAPPDATA").ok()?).join(r"power-whisper\models\smart-turn-v3.2-cpu.onnx");
+        let path = Path::new(&std::env::var("LOCALAPPDATA").ok()?).join(r"power-whisper\models").join(MODEL);
         if !path.is_file() {
             return None;
         }

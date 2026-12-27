@@ -11,6 +11,7 @@ mod phone;
 mod reminders;
 mod screen;
 mod session;
+mod status;
 mod system;
 mod tools;
 mod voice;
@@ -36,6 +37,7 @@ fn run() -> Result<(), String> {
     widget::restore(); // before anything changes one setting and saves them all
     match command {
         Some("stop") => return system::stop(),
+        Some("status") => return status::show(),
         Some("settings") => return panel::open(false),
         Some("phone") => {
             return match args.get(1).map(String::as_str) {
@@ -93,7 +95,7 @@ fn run() -> Result<(), String> {
             session::run(&mut brain, ears::Ears::file(Path::new(path))?, false)?
         }
         _ => println!(
-            "usage: power run [--asleep] | settings | stop | autostart on|off | phone pair|off | chat | ask <request> | hear <file.wav> | say <text>"
+            "usage: power run [--asleep] | status | settings | stop | autostart on|off | phone pair|off | chat | ask <request> | hear <file.wav> | say <text>"
         ),
     }
     Ok(())

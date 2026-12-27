@@ -71,6 +71,10 @@ fn folder() -> Result<PathBuf, String> {
     Ok(Path::new(&local).join(r"power\phone"))
 }
 
+pub fn is_paired() -> bool {
+    folder().is_ok_and(|folder| load(&folder).is_some())
+}
+
 fn load(folder: &Path) -> Option<Pairing> {
     let read = |name| std::fs::read(folder.join(name)).ok();
     let pairing = Pairing { cert: read("cert.der")?, key: read("key.der")?, token: read("token")? };

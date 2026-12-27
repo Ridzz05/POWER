@@ -116,6 +116,7 @@ The commands below assume `target\release` is on your `PATH`. Otherwise, replace
 | `power run` | Listen on the microphone |
 | `power run --asleep` | Start hidden and wait for the wake phrase |
 | `power stop` | Stop the running assistant |
+| `power status` | Tell what is installed, running or missing |
 | `power settings` | Open the settings page |
 | `power phone pair` or `off` | Show the phone pairing code, or withdraw it |
 | `power autostart on` or `off` | Start at logon, or stop doing so. Without either word, tells which it is |
@@ -223,6 +224,7 @@ Power is not written to them.
 
 | Problem | What to try |
 |---------|-------------|
+| Power does not start, or something is missing | Run `power status`: a line marked with `!` says what to fix |
 | Power mishears short commands | Use the larger Whisper model from [Installation](#1-speech-recognition), and check `POWER_MIC` |
 | The GPU runs out of memory, or replies become slow | Remove `ggml-large-v3-q5_0.bin`, so that Power uses the smaller model |
 | Power opens nothing, or the wrong thing | Look in `power.log` for what it heard and what it did |
@@ -244,7 +246,7 @@ A module with parts of its own keeps them in a folder of the same name, for exam
 
 | Path in `src` | Contents |
 |---|---|
-| `main.rs`, `config.rs`, `log.rs`, `system.rs` | Command line, `.env`, log file, processes and autostart |
+| `main.rs`, `config.rs`, `log.rs`, `system.rs`, `status.rs` | Command line, `.env`, log file, processes and autostart, `power status` |
 | `session.rs` | The hands-free loop: wake phrase, pauses, interruptions, sleep |
 | `ears/` | Microphone, splitting speech into utterances, the end of a sentence, whisper.cpp, wake and stop phrases |
 | `brain/` | The conversation, model calls, instructions, instant commands, finding things on the screen |

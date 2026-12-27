@@ -33,6 +33,13 @@ fn is_other(second: f64, english: f64, now: bool, chinese: bool) -> bool {
     second > english || now && english < SURE
 }
 
+/// The server, and the model it is to use.
+pub fn files(dir: &Path) -> (PathBuf, PathBuf) {
+    let models = MODELS.map(|name| dir.join("models").join(name));
+    let model = models.iter().find(|path| path.is_file()).unwrap_or(&models[1]).clone();
+    (dir.join(r"bin\Release\whisper-server.exe"), model)
+}
+
 pub struct Whisper {
     dir: PathBuf,
     server: Option<Child>,
@@ -50,9 +57,7 @@ impl Whisper {
 
     fn launch(&mut self) -> Result<(), String> {
         self.stop();
-        let exe = self.dir.join(r"bin\Release\whisper-server.exe");
-        let models = MODELS.map(|name| self.dir.join("models").join(name));
-        let model = models.iter().find(|path| path.is_file()).unwrap_or(&models[1]);
+        let (exe, model) = files(&self.dir);
         let server = system::start_server(Command::new(exe).arg("-m").arg(model).args([
             "-l",
             "en",
