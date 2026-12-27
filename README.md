@@ -7,33 +7,86 @@
 [![sherpa-onnx 1.13.8](https://img.shields.io/badge/sherpa--onnx-1.13.8-4B5563?logo=onnx&logoColor=white)](https://github.com/k2-fsa/sherpa-onnx)
 ![CUDA 12.4](https://img.shields.io/badge/CUDA-12.4-76B900?logo=nvidia&logoColor=white)
 
-Power is a voice assistant for Windows, written in Rust. Say "hey Power" and it can open apps, search the web,
-read the screen, click, type, run commands and set reminders. It answers aloud in English or Indonesian, with a
-holographic sphere on the desktop.
+Power is a voice assistant for Windows 11, written in Rust. Say "hey Power" and it opens apps, folders and files,
+searches the web, reads the screen, clicks, types, runs commands and sets reminders. It answers aloud in English or
+Indonesian, with a holographic sphere on the desktop.
 
-Speech recognition and speech synthesis run on your PC. The language model can run there too, or you can use
-any provider with an OpenAI-compatible API.
+Speech recognition and speech synthesis run on your PC. The language model can run there too, or you can use any
+provider with an OpenAI-compatible API.
+
+## Contents
+- [What it can do](#what-it-can-do)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Usage](#usage)
+- [Phone app](#phone-app)
+- [Safety and privacy](#safety-and-privacy)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+- [Contributing](#contributing)
+- [Team](#team)
+- [License](#license)
+
+## What it can do
+
+| Area | Say, for example |
+|------|------------------|
+| Apps, folders and files | "Open Microsoft Word", "buka folder skripsi di drive D", "open the file budget 2026" |
+| Browser and screen | "Search for train tickets", "click Sign in", "tutup tab YouTube" |
+| Music, weather and questions | "Play the song Bohemian Rhapsody", "cuaca hari ini gimana?" |
+| Reminders and timers | "Remind me at 7 pm to call the bank" |
+| Power itself | "Change color to blue", "buka setting", "go to sleep" |
+
+The [user guide](docs/GUIDE.md) describes each of these in full.
 
 ## Requirements
-- Windows 11 and Rust 1.95 or later.
-- whisper.cpp, release `b5907` for CUDA 12.4, unpacked to `%LOCALAPPDATA%\power-whisper\bin`.
-- `ggml-large-v3-turbo-q5_0.bin` in `%LOCALAPPDATA%\power-whisper\models`.
-- Optional, in the same folder: [`smart-turn-v3.2-cpu.onnx`](https://huggingface.co/pipecat-ai/smart-turn-v3) (8 MB,
-  BSD 2-clause). With it Power hears whether a sentence was finished, and waits when you pause to think.
-- A language model that supports tool calls and images. A separate model can read the screen.
+- Windows 11.
+- [Rust](https://www.rust-lang.org/tools/install) 1.95 or later, to build Power.
+- An NVIDIA GPU for the CUDA build of whisper.cpp. Power has been tested with a 6 GB GPU that speech recognition shares with
+  a local language model.
+- A language model that supports tool calls and images, on this PC or from a provider. A separate model can read
+  the screen.
 
-Power uses the first voice it finds (with `POWER_VOICE` set, English stays with that Pocket TTS voice and
-Supertonic speaks only Indonesian):
+## Installation
+
+### 1. Speech recognition
+1. Download `whisper-bin-win-cuda-12.4.0-x64.zip` from whisper.cpp release
+   [`b5907`](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907) and unpack it to
+   `%LOCALAPPDATA%\power-whisper\bin`.
+2. Put one of these [Whisper models](https://huggingface.co/ggerganov/whisper.cpp/tree/main) in
+   `%LOCALAPPDATA%\power-whisper\models`. If both are there, Power uses the larger one.
+
+   | Model | GPU memory | Correct commands: Indonesian | English |
+   |-------|-----------:|-----------:|--------:|
+   | `ggml-large-v3-turbo-q5_0.bin` | 0.9 GB | 89 of 108 | 56 of 60 |
+   | `ggml-large-v3-q5_0.bin` | 1.7 GB | 96 of 108 | 59 of 60 |
+
+   The commands were short, spoken by synthetic voices, with echo and noise added.
+3. Optional: put [`smart-turn-v3.2-cpu.onnx`](https://huggingface.co/pipecat-ai/smart-turn-v3) (8 MB, BSD 2-clause) in the
+   same `models` folder. With it, Power hears whether a sentence was finished and waits when you pause to think.
+
+### 2. Voice
+Power uses the first voice it finds:
 1. Supertonic 3, the only one of the three set up for Indonesian. Unpack
-   `sherpa-onnx-supertonic-3-tts-int8-2026-05-11` (sherpa-onnx release `tts-models`) to `%LOCALAPPDATA%\power-voice`.
-2. [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (`alba`). Unpack the Windows release (v4.0.1) to a
-   folder under `%LOCALAPPDATA%\power-voice\pocket`. The first run downloads the model from Hugging Face.
+   `sherpa-onnx-supertonic-3-tts-int8-2026-05-11` (sherpa-onnx release
+   [`tts-models`](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)) to `%LOCALAPPDATA%\power-voice`.
+2. [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (`alba`). Unpack the Windows release (v4.0.1) to a folder under
+   `%LOCALAPPDATA%\power-voice\pocket`. The first run downloads the model from Hugging Face.
 3. The built-in Windows voice, which needs no setup.
 
-## Getting started
-1. Copy `.env.example` to `.env` and fill in the settings below.
+With `POWER_VOICE` set, English stays with that Pocket TTS voice and Supertonic speaks only Indonesian.
+
+### 3. Power
+1. Clone this repository, copy `.env.example` to `.env` and fill in the [settings](#configuration).
 2. Run `cargo run --release -- run`.
 3. Say "hey Power" and your request.
+
+To start Power at every logon, run `cargo run --release -- autostart on`. This installs a copy in `%LOCALAPPDATA%\power`,
+which still reads `.env` from the project folder, so keep that folder in place.
+
+## Configuration
+Power reads these settings from `.env`:
 
 | Setting | Purpose |
 |---------|---------|
@@ -49,20 +102,20 @@ Supertonic speaks only Indonesian):
 | `POWER_CITY` | Optional: your city for the weather; else the one you told Power you live in |
 | `POWER_SEARCH_KEY` | Optional: a [Tavily](https://tavily.com) key, for answers from the web without opening the browser |
 
-### Running the model locally
-Set `POWER_SERVER` to a `llama-server` command, as shown in `.env.example`, and point `POWER_API_BASE` at its
-port. Power starts the server, stops it while asleep to free the memory, and stops it on exit. Reading the screen needs the model's `--mmproj` file.
-This setup has been tested with Qwen3.5 4B (Q4_K_M) on a 6 GB GPU, which speech recognition shares.
+### Running the language model locally
+Set `POWER_SERVER` to a `llama-server` command, as shown in `.env.example`, and point `POWER_API_BASE` at its port. Power
+starts the server, stops it while asleep to free the memory, and stops it on exit. Reading the screen needs the model's
+`--mmproj` file. This setup has been tested with Qwen3.5 4B (Q4_K_M) on a 6 GB GPU.
 
 ## Usage
-The commands below assume `target\release` is on your `PATH`. Otherwise, replace `power` with
-`cargo run --release --`.
+The commands below assume `target\release` is on your `PATH`. Otherwise, replace `power` with `cargo run --release --`.
 
 | Command | Description |
 |---------|-------------|
 | `power run` | Listen on the microphone |
 | `power run --asleep` | Start hidden and wait for the wake phrase |
 | `power stop` | Stop the running assistant |
+| `power settings` | Open the settings page |
 | `power phone pair` or `off` | Show the phone pairing code, or withdraw it |
 | `power autostart on` or `off` | Start at logon, or stop doing so |
 | `power chat` | Type requests |
@@ -70,117 +123,36 @@ The commands below assume `target\release` is on your `PATH`. Otherwise, replace
 | `power hear <file.wav>` | Treat a recording as the microphone (16-bit PCM) |
 | `power say <text>` | Speak a sentence, to check the voice |
 
-Follow-ups need no wake phrase for 30 seconds. A sentence that stops at "and" or a comma, or that sounds unfinished
-(with the Smart Turn model), is given two more seconds. If you carry on talking before Power has acted, it treats both
-parts as one request. To interrupt a reply, say "stop" or "hey Power". Simple commands such as "scroll down",
-"open Chrome" and "search for ..." run at once, without the language model.
+Say "hey Power", "hello Power" or "Peter", then your request. For 30 seconds after a reply you can go on without the wake
+phrase. To interrupt a reply, say "stop" or "hey Power". "Go to sleep" hides Power until you call it again.
 
-With `POWER_LANGUAGE=id`, Power also understands Indonesian ("Hai Power, buka YouTube") and answers in the
-language you used.
+With `POWER_LANGUAGE=id`, Power also understands Indonesian ("Hai Power, buka YouTube") and answers in the language you used.
 
-The hologram rests in a corner and can be dragged, also while open: rest the pointer on the orb, then drag. While Power listens, thinks or speaks, it opens to show
-captions, the time and the PC's load, and clicks pass through it.
+Say "open your settings", or run `power settings`, to change the size, the colours, the captions and the language of the
+labels. See the [user guide](docs/GUIDE.md) for everything else.
 
-Say "change color to blue" (gold, blue, red, green, purple or white) or "make the orb smaller" or "bigger",
-or in Indonesian "ganti warna ke biru" (emas, biru, merah, hijau, ungu, putih) or "perkecil orbnya".
-The choice is kept in `settings.json`.
-
-Say "open your settings", or run `power settings`, for a page with sliders for the resting orb, the open orb
-and the caption text, the colours, captions on or off, the QR code for the phone, and a switch between English and
-Indonesian. The switch also changes the hologram's labels and the phone app, at once; it starts as `POWER_LANGUAGE` says,
-and the conversation still follows the language you speak. The page listens on `127.0.0.1:8179` only, so no other
-machine can reach it, and needs a token made at each start.
-
-"Peter" also calls it, with or without "hey": "Peter, open YouTube".
-
-With `POWER_LANGUAGE=zh`, Power also understands Mandarin ("嘿 Power，打开记事本") and answers in the language you
-used. Its Mandarin voice is Melo: unpack `vits-melo-tts-zh_en` (sherpa-onnx release `tts-models`) to
-`%LOCALAPPDATA%\power-voice`. Say "停" to interrupt and "再见" to send it to sleep.
-
-### Songs, weather and questions
-- "Play the song Bohemian Rhapsody" or "putar lagu Kangen" pauses what is playing and starts the first video YouTube
-  finds. If YouTube's page cannot be read, its results are opened instead.
-- "Will it rain in Surabaya tomorrow?" or "cuaca hari ini gimana?" is answered with the forecast, up to seven days
-  ahead. For your own city, say once where you live, or set `POWER_CITY`. Weather data by
-  [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use).
-- "Who won the last Ballon d'Or?" or "berapa harga emas hari ini?" is looked up on the web. Without
-  `POWER_SEARCH_KEY`, Power opens Google and reads the results off the screen, which takes longer.
-
-### Reminders and battery
-"Remind me at 7 pm to call the bank", "set a timer for ten minutes", "what reminders do I have?" and "cancel the
-timer" all work, as do their Indonesian equivalents ("ingatkan saya besok jam 7 pagi untuk rapat"). Power
-announces a reminder when it is due, even while asleep. If it was not running at the time, it does so at the next
-start and says when the reminder was for.
-
-Reminders repeat every day, every workday or every week: "remind me every Monday at 9 about the meeting", "ingatkan
-saya minum obat setiap hari jam 7 pagi". Other rhythms, such as every 30 minutes, are refused.
-
-On battery power, it warns you at 20% and again at 10%.
-
-### Sleep and autostart
-"Goodbye", "go to sleep" or "shut down" hides the hologram, as do "sampai nanti", "tidur dulu" and "matikan
-dirimu". Say "hey Power" or "hello there" to bring it back. The program keeps running while asleep; `power stop`
-or Ctrl+C ends it.
-
-`power autostart on` installs a copy in `%LOCALAPPDATA%\power` and starts it asleep at logon. The copy still
-reads `.env` from this project folder, so keep the folder in place. After a rebuild, run `power stop` and
-`power autostart on` again to update the copy.
-
-## Speed and manners on the desktop
-
-- A click on something with its own label ("click Sign in") uses Windows' accessibility tree and needs no vision
-  model. Anything else is found on a picture of the screen, as before.
-- Buttons, links, tabs and check boxes found that way are pressed without your mouse: Power's own pointer, in its
-  colour, shows where. Other things are still clicked with the mouse.
-- Power waits while you are using the mouse or keyboard, and gives up after a few seconds.
-- Enter in a search box needs no "yes". Anywhere else Power still asks before it submits.
-- "Close Google Chrome" closes the app as its own close button would, without a command or a "yes". Terminals and
-  Claude's window are never closed this way.
-- "Off" sends it to sleep in any form that means Power: "turn off", "Peter, off", "switch off now". Say
-  "hey Power" to wake it; `power stop` ends the program.
-- `app-notes.md`, beside `.env`, holds your notes for single apps; only the notes of the app in front are sent.
-  A heading is part of the window's title or program name:
-
-  ```
-  ## tern
-  Never press Enter here.
-  ```
-
-## Phone
-
-The Android app in `phone/` (Android 10 or later) makes your phone Power's microphone and, if you like, its
-speaker. Everything still runs on the PC.
+## Phone app
+The Android app in `phone/` (Android 10 or later) makes your phone Power's microphone and, if you like, its speaker.
+Everything still runs on the PC.
 
 1. Install the APK from the latest [release](../../releases).
-2. On the PC, say "show the QR code" ("buka QR"), or press the button on the settings page. `power phone pair` shows it in
-   a terminal. Allow Power in the Windows firewall.
-3. In the app, scan the code, then talk: "hey Power", as at the desk.
+2. On the PC, allow Power in the Windows firewall and say "show the QR code" ("buka QR").
+3. In the app, scan the code, then talk to Power as you would at the desk.
 
-The phone and the PC must reach each other: the same Wi-Fi, or a VPN such as [Tailscale](https://tailscale.com)
-on both when you are away. With Tailscale running, open the QR code again and rescan. Do not forward
-port 8176 on your router.
+Anyone with the code can talk to your PC, so do not share it. The [user guide](docs/GUIDE.md#phone) covers use away from home,
+how to withdraw a code and how the link is protected.
 
-While the phone's microphone is on, the PC's is not heard. The link is TLS to a certificate the pairing code
-pins, with a 256-bit token. Anyone with the code can talk to your PC, so do not share it; `power phone off`
-withdraws it, and `pair` then makes a new one. Questions Power asks before risky actions are asked of the phone too.
-
-To build the app: JDK 17 to 25 and the Android SDK, then `./gradlew assembleRelease` in `phone/`.
-
-## Safety
-Installed apps, folders and web pages open without confirmation. "Open the projects folder", "buka folder skripsi di drive D"
-or "buka folder src di folder project" finds a folder by name on every fixed drive; "browser" means the default browser.
-"Buka PDF skripsi bab 2", "open the file budget 2026" or "buka file foto wisuda di folder keluarga" finds a document,
-picture, video or archive by name, in your own folders first; of several that fit, the newest. Power asks for a "yes" before it:
+## Safety and privacy
+Installed apps, folders and web pages open without confirmation. Power asks for a "yes" before it:
 - runs a command;
-- opens a terminal or a file that can run;
+- opens a desktop shortcut, a terminal or a file that can run;
 - types in a terminal;
 - presses Enter or pastes in a terminal, or in a Claude or Tern window;
-- presses Enter anywhere else except the address bar, unless you asked for it, because it may send a message;
+- presses Enter anywhere else except the address bar or a search box, unless you asked for it, because it may send a message;
 - clicks something that sends, deletes or spends.
 
-## Privacy
-Screenshots and the memory go to the language model you configure. With a hosted provider, they leave your PC.
-The names of songs go to YouTube, the city to Open-Meteo, and questions for the web to Google, or to Tavily with a key.
+Screenshots and the memory go to the language model you configure. With a hosted provider, they leave your PC. The
+names of songs go to YouTube, the city to Open-Meteo, and questions for the web to Google, or to Tavily with a key.
 
 | File | Contents |
 |------|----------|
@@ -189,11 +161,28 @@ The names of songs go to YouTube, the city to Open-Meteo, and questions for the 
 | `reminders.json` | Reminders and timers that are still to come |
 | `power.log` | The same, with timings and errors |
 
-These files are plain text in the project folder and are excluded from Git, as is `.env`. Speech that was not
-meant for Power is not written to them.
+These files are plain text in the project folder and are excluded from Git, as is `.env`. Speech that was not meant for
+Power is not written to them.
+
+## Troubleshooting
+
+| Problem | What to try |
+|---------|-------------|
+| Power mishears short commands | Use the larger Whisper model from [Installation](#1-speech-recognition), and check `POWER_MIC` |
+| The GPU runs out of memory, or replies become slow | Remove `ggml-large-v3-q5_0.bin`, so that Power uses the smaller model |
+| Power opens nothing, or the wrong thing | Look in `power.log` for what it heard and what it did |
+| The phone does not connect | Allow Power in the Windows firewall, also for public networks if yours is one, and check that both are on the same network |
+| A rebuilt Power behaves like the old one | Run `power stop`, then `power autostart on`, to update the installed copy |
+
+If that does not help, open an [issue](../../issues) with the steps and the lines from `power.log`. Remove personal details first.
 
 ## Development
-Run the tests with `cargo test`. The design is described in `docs/superpowers/specs`.
+Before a commit, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`. The design is described in
+`docs/superpowers/specs`.
+
+To see how well a model picks its tools, stop Power and run `cargo test the_model_picks -- --ignored --nocapture`. It asks the
+model in `.env` the requests of `src/brain/cases.txt` and carries nothing out. A new model should get at least nine in
+ten right.
 
 ### Code layout
 A module with parts of its own keeps them in a folder of the same name, for example `ears.rs` and `ears/`.
@@ -209,18 +198,19 @@ A module with parts of its own keeps them in a folder of the same name, for exam
 | `widget/` | The hologram window, its drawing and its captions |
 | `memory.rs`, `reminders.rs`, `lang.rs` | Long-term memory, reminders and battery, English and Indonesian |
 
-Before a commit, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`.
-
-To see how well a model picks its tools, stop Power and run
-`cargo test the_model_picks -- --ignored --nocapture`. It asks the model in `.env` the requests of
-`src/brain/cases.txt` and carries nothing out. A new model should get at least nine in ten right.
+To build the phone app, use JDK 17 to 25 and the Android SDK, and run `./gradlew assembleRelease` in `phone/`.
 
 ### Backlog
-- Phone app and phone-to-PC link; waking a sleeping PC.
+- Waking a sleeping PC.
 - Echo cancellation where Windows has none. Most laptop microphones already have it from their driver.
 - Test transcription with recordings of the owner's own voice.
 
-## The team
+## Contributing
+Report problems and suggest changes in the [issues](../../issues). Before changing code, read [CLAUDE.md](CLAUDE.md) for the
+working agreement and the newest entries in [docs/HANDOFF.md](docs/HANDOFF.md) for recent changes. Add an entry there with
+yours. Do not commit keys, personal data, `memory.md` or conversation logs.
+
+## Team
 M. Rizki Algipari, Muhammad Ilham Fajri and Yonathan Rinfi.
 
 ## License

@@ -1,0 +1,122 @@
+# User guide
+
+How to talk to Power and what it does with each kind of request. For installation and settings, see the
+[README](../README.md).
+
+- [Talking to Power](#talking-to-power)
+- [Apps, folders and files](#apps-folders-and-files)
+- [Songs, weather and questions](#songs-weather-and-questions)
+- [Reminders and battery](#reminders-and-battery)
+- [Clicking, typing and closing](#clicking-typing-and-closing)
+- [The hologram and the settings page](#the-hologram-and-the-settings-page)
+- [Sleep and autostart](#sleep-and-autostart)
+- [Phone](#phone)
+- [Mandarin](#mandarin)
+
+## Talking to Power
+"Hey Power", "hi Power", "hello Power" and "okay Power" all call it. "Peter" also calls it, with or without "hey": "Peter, open
+YouTube".
+
+Follow-ups need no wake phrase for 30 seconds. A sentence that stops at "and" or a comma, or that sounds unfinished
+(with the Smart Turn model), is given two more seconds. If you carry on talking before Power has acted, it treats both
+parts as one request. To interrupt a reply, say "stop" or "hey Power". Simple commands such as "scroll down",
+"open Chrome" and "search for ..." run at once, without the language model.
+
+With `POWER_LANGUAGE=id`, Power also understands Indonesian ("Hai Power, buka YouTube") and answers in the language you
+used. While you speak Indonesian, it takes a sentence for English only when it is clearly English.
+
+## Apps, folders and files
+Installed apps open by the names people use for them, and "browser" means the default browser. A desktop shortcut asks for
+a "yes" first, because it can run a script.
+
+"Open the projects folder", "buka folder skripsi di drive D" or "buka folder src di folder project" finds a folder by name on
+every fixed drive.
+
+"Buka PDF skripsi bab 2", "open the file budget 2026" or "buka file foto wisuda di folder keluarga" finds a document, picture,
+video or archive by name, in your own folders first; of several that fit, the newest. A name that only sounds alike is
+asked about.
+
+## Songs, weather and questions
+- "Play the song Bohemian Rhapsody" or "putar lagu Kangen" pauses what is playing and starts the first video YouTube
+  finds. If YouTube's page cannot be read, its results are opened instead.
+- "Will it rain in Surabaya tomorrow?" or "cuaca hari ini gimana?" is answered with the forecast, up to seven days
+  ahead. For your own city, say once where you live, or set `POWER_CITY`. Weather data by
+  [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use).
+- "Who won the last Ballon d'Or?" or "berapa harga emas hari ini?" is looked up on the web. Without
+  `POWER_SEARCH_KEY`, Power opens Google and reads the results off the screen, which takes longer.
+
+## Reminders and battery
+"Remind me at 7 pm to call the bank", "set a timer for ten minutes", "what reminders do I have?" and "cancel the
+timer" all work, as do their Indonesian equivalents ("ingatkan saya besok jam 7 pagi untuk rapat"). Power
+announces a reminder when it is due, even while asleep. If it was not running at the time, it does so at the next
+start and says when the reminder was for.
+
+Reminders repeat every day, every workday or every week: "remind me every Monday at 9 about the meeting", "ingatkan
+saya minum obat setiap hari jam 7 pagi". Other rhythms, such as every 30 minutes, are refused.
+
+On battery power, it warns you at 20% and again at 10%.
+
+## Clicking, typing and closing
+- A click on something with its own label ("click Sign in") uses Windows' accessibility tree and needs no vision
+  model. Anything else is found on a picture of the screen.
+- Buttons, links, tabs and check boxes found that way are pressed without your mouse: Power's own pointer, in its
+  colour, shows where. Other things are still clicked with the mouse.
+- Power waits while you are using the mouse or keyboard, and gives up after a few seconds.
+- Enter in a search box needs no "yes". Anywhere else Power still asks before it submits.
+- "Close Google Chrome" closes the app as its own close button would, without a command or a "yes". Terminals and
+  Claude's window are never closed this way.
+- "Close the YouTube tab" or "tutup tab YouTube" closes the browser tab with that name, in the window in front.
+- "Off" sends it to sleep in any form that means Power: "turn off", "Peter, off", "switch off now". Say
+  "hey Power" to wake it; `power stop` ends the program.
+- `app-notes.md`, beside `.env`, holds your notes for single apps; only the notes of the app in front are sent.
+  A heading is part of the window's title or program name:
+
+  ```
+  ## tern
+  Never press Enter here.
+  ```
+
+## The hologram and the settings page
+The hologram rests in a corner and can be dragged, also while open: rest the pointer on the orb, then drag. While Power
+listens, thinks or speaks, it opens to show captions, the time and the PC's load, and clicks pass through it.
+
+Say "change color to blue" (gold, blue, red, green, purple or white) or "make the orb smaller" or "bigger",
+or in Indonesian "ganti warna ke biru" (emas, biru, merah, hijau, ungu, putih) or "perkecil orbnya".
+The choice is kept in `settings.json`.
+
+Say "open your settings", or run `power settings`, for a page with sliders for the resting orb, the open orb
+and the caption text, the colours, captions on or off, the QR code for the phone, and a switch between English and
+Indonesian. The switch also changes the hologram's labels and the phone app, at once; it starts as `POWER_LANGUAGE` says,
+and the conversation still follows the language you speak. The page listens on `127.0.0.1:8179` only, so no other
+machine can reach it, and needs a token made at each start.
+
+## Sleep and autostart
+"Goodbye", "go to sleep" or "shut down" hides the hologram, as do "sampai nanti", "tidur dulu" and "matikan
+dirimu". Say "hey Power" or "hello there" to bring it back. The program keeps running while asleep; `power stop`
+or Ctrl+C ends it.
+
+`power autostart on` installs a copy in `%LOCALAPPDATA%\power` and starts it asleep at logon. The copy still
+reads `.env` from the project folder, so keep the folder in place. After a rebuild, run `power stop` and
+`power autostart on` again to update the copy.
+
+## Phone
+The Android app in `phone/` (Android 10 or later) makes your phone Power's microphone and, if you like, its
+speaker. Everything still runs on the PC.
+
+1. Install the APK from the latest [release](../../../releases).
+2. On the PC, say "show the QR code" ("buka QR"), or press the button on the settings page. `power phone pair` shows it in
+   a terminal. Allow Power in the Windows firewall.
+3. In the app, scan the code, then talk: "hey Power", as at the desk.
+
+The phone and the PC must reach each other: the same Wi-Fi, or a VPN such as [Tailscale](https://tailscale.com)
+on both when you are away. With Tailscale running, open the QR code again and rescan. Do not forward
+port 8176 on your router.
+
+While the phone's microphone is on, the PC's is not heard. The link is TLS to a certificate the pairing code
+pins, with a 256-bit token. Anyone with the code can talk to your PC, so do not share it; `power phone off`
+withdraws it, and `pair` then makes a new one. Questions Power asks before risky actions are asked of the phone too.
+
+## Mandarin
+With `POWER_LANGUAGE=zh`, Power also understands Mandarin ("嘿 Power，打开记事本") and answers in the language you
+used. Its Mandarin voice is Melo: unpack `vits-melo-tts-zh_en` (sherpa-onnx release `tts-models`) to
+`%LOCALAPPDATA%\power-voice`. Say "停" to interrupt and "再见" to send it to sleep.
