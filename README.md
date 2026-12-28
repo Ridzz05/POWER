@@ -17,6 +17,13 @@ Indonesian or Mandarin, with a holographic sphere on the desktop.
 Speech recognition and speech synthesis run on your PC. The language model can run there too, or you can use any
 provider with an OpenAI-compatible API.
 
+**Install** (Windows 11 with an NVIDIA GPU, and your own API key): paste this into PowerShell and press Enter.
+[What it does](#one-line).
+
+```powershell
+irm https://raw.githubusercontent.com/Ridzz05/POWER/main/install.ps1 | iex
+```
+
 ## Contents
 - [What it can do](#what-it-can-do)
 - [Requirements](#requirements)
