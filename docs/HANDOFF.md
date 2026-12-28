@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: the follow-up window by voice
+- "Set the follow-up to 45 seconds" / "durasi follow up 1 menit" / "turn off follow up" (`instant::follow_up_wanted`), at most 5 minutes, kept in `settings.json` as `follow_up`; it wins over `POWER_FOLLOW_UP`.
+- No tool for the model on purpose: words read on the screen cannot lengthen it. Not tried by voice. Nothing to do on your side but rebuild.
+
 ## 2026-12-28, Ridzz05's agent: three things seen in the log
 - "Close all the other tabs" closes them by keys (`close_other_tabs`), not by finding and clicking each one (about 5 s a tab). The kept tab is known by the window's title; a tab with the same title stays open.
 - Sound notes Whisper writes among the words (`*sad music*`) are cut out before anything reads the request (`ears::untagged`).

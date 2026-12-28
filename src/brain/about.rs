@@ -57,13 +57,13 @@ pub fn abilities(request: &str) -> Option<String> {
              to sleep. I play songs, search the web, and tell you the weather and the news. I answer the time and date, do sums, \
              convert units and money, and report the battery, disk space and open apps. I keep reminders, timers, lists and notes, \
              and brief you on your day. I read out what you copied, stop the music later, work with your phone, change the colour \
-             and size of my orb, and remember things about you. I can run commands too, and I ask before anything risky.",
+             and size of my orb, change how long I listen after a reply, and remember things about you. I can run commands too, and I ask before anything risky.",
             "Ini yang bisa saya kerjakan, Tuan. Membuka aplikasi, folder dan file, serta pindah, geser dan tutup jendela atau tab. \
              Mengklik, mengetik, menggulir dan melihat isi layar. Mengatur volume dan kecerahan, mengambil screenshot, mengunci \
              atau menidurkan laptop. Memutar lagu, mencari di web, serta memberi tahu cuaca dan berita. Menjawab jam dan tanggal, \
              menghitung, mengonversi satuan dan mata uang, dan mengecek baterai, sisa disk serta aplikasi yang terbuka. Mencatat \
              pengingat, timer, daftar dan catatan, juga meringkas agenda hari ini. Membacakan teks yang Tuan salin, mematikan musik \
-             nanti, tersambung ke HP, mengganti warna dan ukuran orb, dan mengingat hal tentang Tuan. Saya juga bisa menjalankan \
+             nanti, tersambung ke HP, mengganti warna dan ukuran orb, mengatur lama saya mendengar setelah menjawab, dan mengingat hal tentang Tuan. Saya juga bisa menjalankan \
              perintah, dan untuk hal yang berisiko saya tanya dulu.",
         )
         .into()

@@ -1,4 +1,5 @@
-//! How the owner likes the hologram: colour, sizes, captions and the language of what is written, kept in `settings.json`.
+//! How the owner likes Power: the hologram (colour, sizes, captions, language of what is written) and how long it
+//! listens after a reply, kept in `settings.json`.
 
 use std::{
     sync::{Condvar, Mutex},
@@ -15,6 +16,8 @@ pub const ORB_RANGE: (u32, u32) = (40, 140);
 /// The captions.
 pub const TEXT_RANGE: (u32, u32) = (70, 130);
 const STEP: u32 = 20;
+/// Seconds. A longer window lets any voice in the room give orders.
+pub const FOLLOW_UP_MOST: u64 = 300;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Look {
@@ -28,9 +31,11 @@ pub struct Look {
     pub indonesian: Option<bool>,
     /// Where the resting orb was dragged to.
     pub at: Option<(i32, i32)>,
+    /// Seconds after a reply in which no wake phrase is needed, as last said; None follows POWER_FOLLOW_UP.
+    pub follow_up: Option<u64>,
 }
 
-const DEFAULT: Look = Look { tint: 0, idle: 100, open: 100, text: 100, captions: true, indonesian: None, at: None };
+const DEFAULT: Look = Look { tint: 0, idle: 100, open: 100, text: 100, captions: true, indonesian: None, at: None, follow_up: None };
 
 static LOOK: Mutex<Look> = Mutex::new(DEFAULT);
 
@@ -84,6 +89,7 @@ impl Look {
         self.indonesian = change["language"].as_str().map(|l| l == "id").or(self.indonesian);
         let pixel = |key: &str| change[key].as_i64().map(|v| v as i32);
         self.at = pixel("x").zip(pixel("y")).or(self.at);
+        self.follow_up = change["follow_up"].as_u64().map(|s| s.min(FOLLOW_UP_MOST)).or(self.follow_up);
         self
     }
 
@@ -99,6 +105,9 @@ impl Look {
         }
         if let Some((x, y)) = self.at {
             (json["x"], json["y"]) = (x.into(), y.into());
+        }
+        if let Some(seconds) = self.follow_up {
+            json["follow_up"] = seconds.into();
         }
         json
     }
@@ -168,6 +177,8 @@ mod tests {
                 && !indonesian.with(&json!({"language": "en"})).indonesian()
         );
         assert!(spoken(DEFAULT, "sideways").is_err());
+        let patient = DEFAULT.with(&json!({"follow_up": 900}));
+        assert!(patient.follow_up == Some(FOLLOW_UP_MOST) && DEFAULT.with(&patient.json()) == patient);
         assert_eq!(TINTS[spoken(DEFAULT, "ungu").unwrap().tint].0, "purple");
     }
 

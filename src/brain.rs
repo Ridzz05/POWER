@@ -21,7 +21,7 @@ use self::{
     },
     client::Client,
 };
-use crate::{briefing, config::Config, lang, lists, log, memory, reminders, screen, tools};
+use crate::{briefing, config::Config, lang, lists, log, memory, reminders, screen, tools, widget};
 
 const HISTORY_LIMIT: usize = 30;
 /// Work inside an app takes a look, a click and a look again for every small thing.
@@ -127,6 +127,25 @@ impl Brain {
                 }
                 .into(),
             ));
+        }
+        // Only from the owner's own words: the model has no tool for it.
+        if let Some(asked) = instant::follow_up_wanted(text) {
+            let seconds = asked.min(widget::FOLLOW_UP_MOST);
+            widget::apply(&json!({"follow_up": seconds}));
+            log!("  follow-up window {seconds} s");
+            let (count, unit, satuan) = match seconds % 60 {
+                0 => (seconds / 60, if seconds == 60 { "minute" } else { "minutes" }, "menit"),
+                _ => (seconds, "seconds", "detik"),
+            };
+            return Ok(Some(match seconds {
+                0 => lang::pick(
+                    "Very well, sir. Call my name each time from now on.",
+                    "Baik, Tuan. Mulai sekarang panggil nama saya setiap kali.",
+                )
+                .into(),
+                _ if lang::indonesian() => format!("Baik, Tuan. Setelah menjawab, saya menunggu {count} {satuan} tanpa perlu dipanggil."),
+                _ => format!("Very well, sir. After I answer, you have {count} {unit} to go on without my name."),
+            }));
         }
         let knew = memory::read();
         memory::note_home(text);

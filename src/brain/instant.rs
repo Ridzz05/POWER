@@ -115,6 +115,49 @@ fn other_tabs_wanted(text: &str) -> bool {
         && words.iter().all(|w| [&verb[..], &tab, &other, &rest].iter().any(|l| l.contains(w)))
 }
 
+/// "Set the follow-up to 45 seconds", "durasi dengarnya jadi satu menit": how long Power should go on listening
+/// after a reply, in seconds. Every word must belong to that order, so a reminder to "follow up" is not one.
+pub fn follow_up_wanted(request: &str) -> Option<u64> {
+    const FILLER: &[&str] = &[
+        "set", "change", "make", "turn", "put", "to", "the", "a", "of", "for", "my", "your", "can", "you", "please", "power", "peter",
+        "tolong", "coba", "bisa", "kamu", "dong", "ya", "bung", "atur", "ubah", "ganti", "setel", "buat", "bikin", "jadi", "jadikan",
+        "menjadi", "ke", "selama", "kita", "follow", "up", "followup", "listen", "listening", "dengar", "dengerin", "duration", "durasi",
+        "time", "waktu", "window", "jeda", "lama",
+    ];
+    let text = request.to_lowercase().replace(['.', '!', '?', ',', '-'], " ");
+    let words: Vec<&str> = text.split_whitespace().map(|w| w.strip_suffix("nya").unwrap_or(w)).collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let listening = has(&["dengar", "dengerin", "listen", "listening"]) && has(&["durasi", "duration", "jeda", "waktu", "time", "window"]);
+    if !listening && !has(&["follow", "followup"]) {
+        return None;
+    }
+    let (mut number, mut unit) = (None::<f64>, 1.0);
+    let mut off = false;
+    for &word in &words {
+        let tens = ["twenty", "thirty", "forty", "fifty", "sixty"].iter().position(|w| *w == word);
+        match word {
+            "detik" | "second" | "seconds" | "sec" => unit = 1.0,
+            "menit" | "minute" | "minutes" => unit = 60.0,
+            "puluh" => number = Some(number? * 10.0),
+            "matikan" | "off" => off = true,
+            _ if FILLER.contains(&word) => {}
+            // "Forty five" and "tiga puluh lima" add up.
+            _ => {
+                let said = tens.map(|t| (t + 2) as f64 * 10.0).or_else(|| tools::answers::number(word, true))?;
+                number = Some(match number {
+                    Some(before) if before >= 20.0 && said < 10.0 => before + said,
+                    Some(_) => return None,
+                    None => said,
+                });
+            }
+        }
+    }
+    match number {
+        Some(n) => Some((n * unit).round() as u64),
+        None => off.then_some(0),
+    }
+}
+
 /// "Aktifkan mode bypass" and back. Every word of a request to turn it on must be one that asks for it, so that
 /// talk about it ("jangan aktifkan mode bypass", "apa itu mode bypass") changes nothing; turning it off is freer.
 pub fn bypass_wanted(request: &str) -> Option<bool> {
@@ -799,6 +842,31 @@ mod tests {
             "Bypass.",
         ] {
             assert_eq!(bypass_wanted(neither), None, "{neither}");
+        }
+    }
+
+    #[test]
+    fn the_follow_up_window_is_set_by_voice() {
+        for (said, seconds) in [
+            ("Peter, set the follow-up to 45 seconds.", 45),
+            ("Set follow up duration to one minute", 60),
+            ("Ubah durasi follow up jadi 20 detik dong", 20),
+            ("Jeda dengarnya tiga puluh lima detik", 35),
+            ("Follow up 2 menit", 120),
+            ("Turn off follow up", 0),
+            ("Matikan follow up", 0),
+        ] {
+            assert_eq!(follow_up_wanted(said), Some(seconds), "{said}");
+            assert!(parse(said).is_none(), "{said} is taken by another command");
+        }
+        for neither in [
+            "Remind me to follow up in 30 minutes",
+            "Ingatkan saya follow up klien 10 menit lagi",
+            "Timer 30 detik",
+            "Apa itu follow up?",
+            "Follow up",
+        ] {
+            assert_eq!(follow_up_wanted(neither), None, "{neither}");
         }
     }
 

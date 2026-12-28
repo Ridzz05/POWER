@@ -10,10 +10,11 @@ use crate::{
     widget::{self, State},
 };
 
-/// How long follow-ups need no wake phrase after Power answers: 30 s, or `POWER_FOLLOW_UP` seconds. In a room
-/// where others talk, a short one stops Power answering them; 0 asks for "hey Power" every time.
+/// How long follow-ups need no wake phrase after Power answers: what was last said, else `POWER_FOLLOW_UP`, else
+/// 30 s. In a room where others talk, a short one stops Power answering them; 0 asks for "hey Power" every time.
 fn follow_up() -> Duration {
-    let seconds = std::env::var("POWER_FOLLOW_UP").ok().and_then(|v| v.trim().parse().ok());
+    let env = || std::env::var("POWER_FOLLOW_UP").ok().and_then(|v| v.trim().parse().ok());
+    let seconds = widget::look().follow_up.or_else(env);
     Duration::from_secs(seconds.unwrap_or(30))
 }
 /// Switching the phone's microphone back on is meant: at least this long to carry on without the name.
