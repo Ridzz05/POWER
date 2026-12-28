@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use crate::{
-    brain::{Brain, Host},
+    brain::{bypass_wanted, Brain, Host},
     ears::{self, Ears, Turn, Whisper},
     lang, log, phone, reminders, tools,
     voice::Voice,
@@ -41,6 +41,8 @@ struct Room {
     stop: bool,
     /// The last thing heard was in Indonesian.
     indonesian: bool,
+    /// Bypass mode was asked for instead of a yes or no.
+    bypass: bool,
 }
 
 impl Room {
@@ -103,10 +105,27 @@ impl Host for Room {
         self.stop |= answer.as_deref().is_some_and(ears::is_stop_order);
         self.checked = 0;
         widget::set(State::Thinking);
+        if answer.as_deref().is_some_and(|a| bypass_wanted(a) == Some(true)) {
+            self.bypass = true;
+            self.voice.say(
+                lang::say(
+                    "Bypass mode is on for ten minutes, sir.",
+                    "Mode bypass aktif selama 10 menit, Tuan.",
+                    "免确认模式已开启十分钟，先生。",
+                ),
+                || false,
+            );
+            self.ears.flush();
+            return true;
+        }
         answer.is_some_and(|a| tools::is_yes(&ears::strip_wake(&a).unwrap_or(a)))
     }
 
     /// The owner carried on talking before Power did anything: answer the whole sentence instead.
+    fn took_bypass(&mut self) -> bool {
+        std::mem::take(&mut self.bypass)
+    }
+
     fn abandon(&mut self) -> bool {
         !self.stopped() && self.may_join && self.ears.resumed()
     }
@@ -162,6 +181,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
         checked: 0,
         stop: false,
         indonesian: false,
+        bypass: false,
     };
     widget::show();
     widget::awake(!asleep);

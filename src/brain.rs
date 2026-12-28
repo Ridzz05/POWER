@@ -14,6 +14,7 @@ use std::{
 
 use serde_json::{json, Value};
 
+pub use self::instant::bypass_wanted;
 use self::{
     checks::{
         asks_about_screen, asks_for_reminder, asks_to_cancel, claims_close, claims_look, has_more, needed, only_reading, promises_reminder,
@@ -33,6 +34,10 @@ const LOAD_TIME: Duration = Duration::from_millis(1500);
 /// Where a request came from: it can be asked a question, or turn out to be unfinished.
 pub trait Host {
     fn confirm(&mut self, question: &str) -> bool;
+    /// Was bypass mode asked for in place of a yes or no? Asked once, then forgotten.
+    fn took_bypass(&mut self) -> bool {
+        false
+    }
     fn abandon(&mut self) -> bool {
         false
     }
@@ -99,6 +104,8 @@ impl Brain {
     /// anything was done; the history is then left as it was.
     pub fn ask(&mut self, text: &str, host: &mut dyn Host) -> Result<Option<String>, String> {
         let reply = self.answer(text, host);
+        // A list asks its questions without a tool.
+        self.heed_bypass(host);
         if let Ok(Some(said)) = &reply {
             self.last_said.clone_from(said);
         }
@@ -248,6 +255,13 @@ impl Brain {
         })
     }
 
+    fn heed_bypass(&mut self, host: &mut dyn Host) {
+        if host.took_bypass() {
+            self.bypass = Some(Instant::now());
+            log!("  bypass mode on");
+        }
+    }
+
     /// `asked`: the owner asked for exactly this, in so many words.
     fn tool(&mut self, name: &str, args: &Value, asked: bool, host: &mut dyn Host) -> String {
         log!("  [{name} {args}]");
@@ -277,7 +291,13 @@ impl Brain {
                 self.typed.clear();
             }
         }
-        log!("  -> {} ({:.1} s)", result.chars().take(200).collect::<String>(), started.elapsed().as_secs_f32());
+        // What is on the screen may be private, and the log is a file that stays.
+        let kept = match name {
+            "look" if !result.starts_with("Failed") => "(screen described)".into(),
+            _ => result.chars().take(200).collect::<String>(),
+        };
+        log!("  -> {kept} ({:.1} s)", started.elapsed().as_secs_f32());
+        self.heed_bypass(host);
         result
     }
 
@@ -662,6 +682,26 @@ mod tests {
         let result = brain.tool("press_key", &json!({"key": " enter "}), false, &mut host);
         assert!(result.starts_with("Failed"));
         assert_eq!(host.0, ["Should I press enter to submit: I quit?"]);
+    }
+
+    #[test]
+    fn bypass_asked_for_instead_of_an_answer_is_taken() {
+        struct Asked(bool);
+        impl Host for Asked {
+            fn confirm(&mut self, _: &str) -> bool {
+                true
+            }
+            fn took_bypass(&mut self) -> bool {
+                std::mem::take(&mut self.0)
+            }
+        }
+        let config =
+            Config { api_base: String::new(), api_key: String::new(), model: String::new(), vision_model: String::new(), server: None };
+        let mut brain = Brain::new(config);
+        brain.heed_bypass(&mut Asked(false));
+        assert!(brain.bypass.is_none());
+        brain.heed_bypass(&mut Asked(true));
+        assert!(bypassing(brain.bypass, Instant::now()));
     }
 
     #[test]

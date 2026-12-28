@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ridzz05's agent: bypass asked for during a question, screen text out of the log
+- "Turn on bypass mode" said in place of yes or no now switches it on for its ten minutes and goes ahead (`Host::took_bypass`).
+- `power.log` writes "(screen described)" for what `look` saw. Older lines stay until the log is trimmed.
+- Neither tried by voice. Nothing to do on your side but rebuild.
+
 ## 2026-12-28, Ridzz05's agent: tabs closed by their places
 - The log showed 14 to 25 s to close one or two tabs (look, click the x, look again), and a click that missed was reported as done.
 - `close_tabs` reads the tab strip from Windows' accessibility tree, selects by place and closes by keys, shows the earlier front tab again and returns what is open. "Close the first and third tab" / "tutup tab kedua" skip the model (`instant::tab_places`).
