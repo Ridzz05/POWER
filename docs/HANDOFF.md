@@ -1,8 +1,8 @@
 # Handoff notes (newest first)
 
-## 2026-12-29, Ridzz05's agent: one-line install, not published yet
+## 2026-12-29, Ridzz05's agent: one-line install, published as pc-v0.1.0
 - `install.ps1` installs from a release: `power-windows-x64.zip`, checked against GitHub's digest, then `.env` beside the program, `setup`, `autostart on`. It takes the newest release that has the zip, so phone releases do not get in the way.
-- `.github/workflows/release.yml` builds that release on a `pc-v*` tag, marked not latest (the README sends phone users to the latest one). No tag yet, so the one line in the README fails with "No release has ... yet" until one is pushed.
+- `.github/workflows/release.yml` builds that release on a `pc-v*` tag, marked not latest (the README sends phone users to the latest one). `pc-v0.1.0` is out, and the one line was run against it into a temporary folder, up to the speech download. The next release needs only a new tag.
 - `scripts/check-install.ps1` checks the installer with stand-ins, also in CI. Not tried on a clean PC.
 
 ## 2026-12-29, Ridzz05's agent: one phone at a time, the first one stays
