@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ridzz05's agent: calls that were not heard, and a window closed by mistake
+- "Hello hello", "halo halo Peter" and "Halopeter" wake now; "ok ok" does not.
+- `close_tabs` refuses to close every tab: on a half sentence the model closed the only tab, and the window with it.
+- "sama" at the end of a request waits for the rest. Nothing to do on your side but rebuild.
+
 ## 2026-12-29, Ridzz05's agent: bypass asked for during a question, screen text out of the log
 - "Turn on bypass mode" said in place of yes or no now switches it on for its ten minutes and goes ahead (`Host::took_bypass`).
 - `power.log` writes "(screen described)" for what `look` saw. Older lines stay until the log is trimmed.

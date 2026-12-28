@@ -227,6 +227,14 @@ fn close_numbered(
     }
     places.sort_unstable();
     places.dedup();
+    // The last tab takes the window with it, and a half-heard request has asked for that once.
+    if !places.is_empty() && places.len() == open.len() {
+        return Err(lang::pick(
+            "that would close every tab and the window with them, sir. Say close the browser if you mean it",
+            "itu akan menutup semua tab beserta jendelanya, Tuan. Bilang tutup browser kalau memang itu maksudnya",
+        )
+        .into());
+    }
     // From the right, so that the places still to be closed do not move.
     for &place in places.iter().rev() {
         if !select(place) {
@@ -437,7 +445,7 @@ mod tests {
             )
         };
         assert_eq!(run("1, 3").unwrap(), "Closed 2 tabs. Open now: 1. b (in front); 2. d");
-        assert!(run("5").is_err() && run("0").is_err());
+        assert!(run("5").is_err() && run("0").is_err() && run("1,2").is_err(), "the whole window is not closed");
         assert_eq!(run("last").unwrap(), "Closed 1 tabs. Open now: 1. b (in front)");
         assert_eq!(run("list").unwrap(), "Closed 0 tabs. Open now: 1. b (in front)");
     }

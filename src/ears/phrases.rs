@@ -89,13 +89,24 @@ pub fn strip_wake(text: &str) -> Option<String> {
         return Some(words.collect::<Vec<_>>().join(" "));
     }
     // Sometimes written as one word.
-    if let Some(greeting) = greeting.strip_suffix("power") {
+    if let Some(greeting) = ["power", "peter", "pieter", "pitter"].iter().find_map(|name| greeting.strip_suffix(name)) {
         let rest = words.collect::<Vec<_>>().join(" ");
         return (is_greeting(greeting) || is_faint_greeting(greeting) && rest.is_empty()).then_some(rest);
     }
-    let name = next()?;
+    // "Halo halo Peter": someone who was not heard says it twice. Twice with nothing after it is a call, too.
+    let calls = |w: &str| matches!(w, "hey" | "hi" | "hello" | "hallo" | "halo" | "hai" | "hei");
+    let mut name = next()?;
+    let mut twice = false;
+    while calls(&greeting) && calls(&name) {
+        twice = true;
+        match next() {
+            Some(word) => name = word,
+            None => return Some(String::new()),
+        }
+    }
     let rest = words.collect::<Vec<_>>().join(" ");
     let hello = matches!(greeting.as_str(), "hello" | "hallo") && name == "there";
+    let hello = hello || twice && name == "there";
     let called = is_name(&name) && (is_greeting(&greeting) || is_faint_greeting(&greeting) && rest.is_empty());
     (hello || called).then_some(rest)
 }
@@ -277,6 +288,7 @@ pub fn is_unfinished(text: &str) -> bool {
                     | "of"
                     | "my"
                     | "dan"
+                    | "sama"
                     | "atau"
                     | "tapi"
                     | "lalu"
@@ -408,6 +420,14 @@ mod tests {
         assert_eq!(strip_wake("High power, buka YouTube."), Some("buka YouTube.".into()));
         assert_eq!(strip_wake("HeyPower, open YouTube."), Some("open YouTube.".into()));
         assert_eq!(strip_wake("Hello Power, open YouTube."), Some("open YouTube.".into()));
+        for again in ["Hello, hello.", "Halo halo!", "Halopeter.", "Hello, hello, Peter.", "Halo halo there"] {
+            assert_eq!(strip_wake(again), Some(String::new()), "{again}");
+        }
+        assert_eq!(strip_wake("Halo halo Peter, buka YouTube."), Some("buka YouTube.".into()));
+        for not in ["Ok ok.", "Halo halo semuanya", "hello hello, can you hear me"] {
+            assert_eq!(strip_wake(not), None, "{not}");
+        }
+        assert!(is_unfinished("tutup tab satu sama"));
         for faint in ["Di Power.", "Nih Power!", "Kepower."] {
             assert_eq!(strip_wake(faint), Some(String::new()), "{faint}");
         }
