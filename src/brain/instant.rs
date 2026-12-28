@@ -101,6 +101,20 @@ fn level_wanted(text: &str, names: &[&str]) -> Option<u64> {
     (words.len() < count && fits && !steps && levels.len() == 1).then(|| levels[0])
 }
 
+/// "Close all the other tabs": every word must belong to that order, so "don't close them" is not one.
+fn other_tabs_wanted(text: &str) -> bool {
+    let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let (verb, tab, other) = (["close", "tutup"], ["tab", "tabs", "tabnya"], ["other", "another", "others", "lain", "lainnya"]);
+    let rest = ["all", "semua", "semuanya", "of", "the", "yang", "saja", "aja", "dong", "in", "di", "google", "chrome"];
+    // Without "all", "the other tab" may mean just one of them.
+    has(&["all", "semua", "semuanya"])
+        && has(&verb)
+        && has(&tab)
+        && has(&other)
+        && words.iter().all(|w| [&verb[..], &tab, &other, &rest].iter().any(|l| l.contains(w)))
+}
+
 /// "Aktifkan mode bypass" and back. Every word of a request to turn it on must be one that asks for it, so that
 /// talk about it ("jangan aktifkan mode bypass", "apa itu mode bypass") changes nothing; turning it off is freer.
 pub fn bypass_wanted(request: &str) -> Option<bool> {
@@ -677,6 +691,9 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         | "tutup halaman pengaturan"
         | "tutup halaman setelan" => Some(("close_settings", json!({}))),
         _ => {
+            if other_tabs_wanted(&text) {
+                return Some(("close_other_tabs", json!({})));
+            }
             if let Some(title) = tab_wanted(&text) {
                 return Some(("close_tab", json!({"title": title})));
             }
@@ -744,6 +761,16 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_other_tabs_are_closed_at_once() {
+        for said in ["Close all the other tabs.", "Close all of the another tab", "Tutup semua tab yang lain"] {
+            assert_eq!(parse(said), Some(("close_other_tabs", json!({}))), "{said}");
+        }
+        for said in ["Don't close the other tabs", "Close the tab", "Jangan tutup tab yang lain"] {
+            assert_ne!(parse(said).map(|p| p.0), Some("close_other_tabs"), "{said}");
+        }
+    }
 
     #[test]
     fn bypass_is_switched_only_on_purpose() {

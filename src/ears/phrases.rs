@@ -297,6 +297,24 @@ pub fn is_unfinished(text: &str) -> bool {
         })
 }
 
+/// Without the notes on sounds Whisper writes among the words, such as "*sad music*" or "[BLANK_AUDIO]".
+pub fn untagged(text: &str) -> String {
+    let mut kept = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(['*', '[', '(']) {
+        let close = match rest.as_bytes()[start] {
+            b'*' => '*',
+            b'[' => ']',
+            _ => ')',
+        };
+        let Some(length) = rest[start + 1..].find(close) else { break };
+        kept.push_str(&rest[..start]);
+        rest = &rest[start + 1 + length + 1..];
+    }
+    kept.push_str(rest);
+    kept.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Whisper writes these for silence and background noise.
 pub fn is_noise(text: &str) -> bool {
     let t = text.trim();
@@ -325,6 +343,14 @@ pub fn is_noise(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sound_notes_are_left_out() {
+        assert_eq!(untagged("*sad music* *fake music* Peter, close it"), "Peter, close it");
+        assert_eq!(untagged("Open [BLANK_AUDIO] notepad (upbeat music)"), "Open notepad");
+        assert_eq!(untagged("2 * 3"), "2 * 3");
+        assert_eq!(untagged("*music*"), "");
+    }
 
     #[test]
     fn a_stop_order_names_nothing_else() {

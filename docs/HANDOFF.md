@@ -1,5 +1,11 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: three things seen in the log
+- "Close all the other tabs" closes them by keys (`close_other_tabs`), not by finding and clicking each one (about 5 s a tab). The kept tab is known by the window's title; a tab with the same title stays open.
+- Sound notes Whisper writes among the words (`*sad music*`) are cut out before anything reads the request (`ears::untagged`).
+- The memory no longer keeps how a word was said, spelled or misheard (`memory::lasting`).
+- Not tried on a real browser or by voice. Nothing to do on your side but rebuild.
+
 ## 2026-12-28, Ridzz05's agent: bypass ends by itself, the screen is not obeyed
 - Bypass mode lasts 10 minutes (`BYPASS_FOR`); saying it again starts them anew. The voice is not checked, so it must not stay on.
 - After `look` answers a question about the screen, no other tool runs (`checks::only_reading`), as already held for `look_up`. Commands that need a look first still work.

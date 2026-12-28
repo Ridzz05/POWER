@@ -52,6 +52,7 @@ impl Room {
         if widget::is_awake() {
             log!("  (transcribed in {:.1} s)", started.elapsed().as_secs_f32());
         }
+        let text = ears::untagged(&text);
         (!ears::is_noise(&text)).then_some(text)
     }
 

@@ -33,6 +33,7 @@ pub fn specs() -> Value {
         tool("click", "Find something on the screen by sight and click it once. To open a desktop icon or a file, use double_click.", "target", "Its exact visible label when it has one, such as Sign in (much faster); otherwise describe it, such as: the second video thumbnail"),
         tool("double_click", "Find something on the screen by sight and double-click it, which opens a desktop icon, shortcut or file.", "target", "Such as: the GIMP desktop icon"),
         tool("type_text", "Type into the focused field. Does not press Enter.", "text", "The text"),
+        tool("close_other_tabs", "Close every browser tab except the one in front. Use this, not one tab at a time, when the owner asks to close all the other tabs.", "browser", "Leave empty"),
         tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, close_tab, new_tab, address_bar, select_all, copy, paste, refresh or fullscreen"),
         tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),
         tool("system_status", "CPU, memory, battery and uptime.", "", ""),

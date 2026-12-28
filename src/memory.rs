@@ -16,7 +16,8 @@ static WRITING: Mutex<()> = Mutex::new(());
 const REVIEW: &str = "You keep the long-term memory of a voice assistant. Given the current memory \
 and what its owner just said (speech recognition, may contain errors), reply with only JSON \
 {\"add\":[],\"remove\":[]}. Add short facts worth knowing weeks from now: who the owner is, their \
-preferences, projects, people, corrections of the assistant, things they asked it to remember. \
+preferences, projects, people, lasting wishes on how the assistant behaves, things they asked it to remember. \
+Never note how a word is said or spelled, or that something was misheard or corrected just now. \
 The assistant is called Power or Peter, also misheard as bitter, bitte or pizza: that is never part of a fact. The recognition often garbles words, and the microphone also hears films, videos and other people: add a fact only when the owner \
 clearly states it about themselves or asks you to remember it. A question, a command, a strange name, a half sentence or \
 anything that makes little sense is not a fact. When in doubt, add nothing. Remove lines, copied exactly, that are now wrong or that they asked it to forget; merge when the \
@@ -176,6 +177,12 @@ fn safe(fact: &str) -> bool {
         })
 }
 
+/// Not a note on a slip of the ear, which a small model keeps as if it were about the owner.
+fn lasting(fact: &str) -> bool {
+    let lower = fact.to_lowercase();
+    !["corrected the assistant", "misheard", "spelled", "spelling", "mispronounc"].iter().any(|w| lower.contains(w))
+}
+
 /// Whether `said` can be a reason to drop `fact`: it asks to forget, or it is about the same thing.
 fn concerns(said: &str, fact: &str) -> bool {
     let (said, fact) = (said.to_lowercase(), fact.to_lowercase());
@@ -200,11 +207,17 @@ fn apply(memory: &str, answer: &str, said: &str) -> Option<String> {
         .collect();
     for fact in add {
         let line = format!("- {fact}");
-        if safe(&fact) && lives_in(&fact).is_some() {
+        if safe(&fact) && lasting(&fact) && lives_in(&fact).is_some() {
             facts.retain(|f| *f == line || lives_in(f).is_none()); // one home at a time
         }
         let length: usize = facts.iter().map(|f| f.len() + 1).sum();
-        if !fact.is_empty() && fact.len() <= LONGEST_FACT && safe(&fact) && !facts.contains(&line) && length + line.len() < LIMIT {
+        if !fact.is_empty()
+            && fact.len() <= LONGEST_FACT
+            && safe(&fact)
+            && lasting(&fact)
+            && !facts.contains(&line)
+            && length + line.len() < LIMIT
+        {
             facts.push(line);
         }
     }
@@ -215,6 +228,12 @@ fn apply(memory: &str, answer: &str, said: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slip_of_the_ear_is_not_a_memory() {
+        let answer = r#"{"add":["Corrected the assistant: said \"V-E-R-S-I-O-N\", not \"Persian\""],"remove":[]}"#;
+        assert_eq!(apply("- Likes tea\n", answer, "I said it's version"), None);
+    }
 
     #[test]
     fn facts_are_added_removed_and_screened() {

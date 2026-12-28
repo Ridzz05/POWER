@@ -48,6 +48,19 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "lock" => device::lock(),
         "arrange" => screen::arrange(&arg("how")),
         "switch_to" => screen::switch_to(&browser().filter(|_| is_browser(&arg("app"))).map_or(arg("app"), |(name, _)| name)),
+        // By keys: finding and clicking each tab took some five seconds a tab.
+        "close_other_tabs" if !browser_in_front() => {
+            Err(lang::pick("the window in front is not a browser, sir", "jendela di depan bukan browser, Tuan").into())
+        }
+        "close_other_tabs" => close_others(
+            || screen::front().0,
+            |key| {
+                screen::press(key)?;
+                thread::sleep(std::time::Duration::from_millis(150)); // for the browser to show it
+                Ok(())
+            },
+        )
+        .map(|closed| format!("Closed {closed} other tabs.")),
         "close_tab" if !may_close_tab(confirm) => Err(refused()),
         "close_tab" => match screen::select_tab(&arg("title")) {
             Ok(true) => {
@@ -164,6 +177,22 @@ fn browser_in_front() -> bool {
 pub fn show_browser() -> bool {
     let Some((name, _)) = browser().filter(|_| !browser_in_front()) else { return true };
     screen::switch_to(&name).map_err(|why| log!("  (the browser stays behind: {why})")).is_ok()
+}
+
+/// Close every tab but the one in front, known by the window's title. A tab with the same title stays, too: better
+/// one left open than the wrong one closed.
+fn close_others(title: impl Fn() -> String, mut press: impl FnMut(&str) -> Result<(), String>) -> Result<usize, String> {
+    let keep = title();
+    for closed in 0..50 {
+        if title() == keep {
+            press("next_tab")?;
+            if title() == keep {
+                return Ok(closed);
+            }
+        }
+        press("close_tab")?;
+    }
+    Err("there are still tabs open".into())
 }
 
 /// A tab of a terminal, or of a place where an agent works, is only closed after a yes.
@@ -337,6 +366,31 @@ fn system_status() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_tab_but_the_one_in_front_is_closed() {
+        for (tabs, front, left) in [(vec!["a", "b", "c", "d"], 1, 1), (vec!["a", "b", "c"], 2, 1), (vec!["a"], 0, 1)] {
+            let browser = std::cell::RefCell::new((tabs.clone(), front));
+            let closed = close_others(
+                || {
+                    let b = browser.borrow();
+                    b.0[b.1].to_string()
+                },
+                |key| {
+                    let (tabs, at) = &mut *browser.borrow_mut();
+                    if key == "close_tab" {
+                        tabs.remove(*at);
+                        *at = (*at).min(tabs.len() - 1);
+                    } else {
+                        *at = (*at + 1) % tabs.len();
+                    }
+                    Ok(())
+                },
+            );
+            assert_eq!(closed, Ok(tabs.len() - left));
+            assert_eq!(browser.into_inner().0, [tabs[front]]);
+        }
+    }
 
     #[test]
     fn only_a_clear_yes_counts() {
