@@ -154,6 +154,16 @@ Everything still runs on the PC.
 2. On the PC, allow Power in the Windows firewall and say "show the QR code" ("buka QR").
 3. In the app, scan the code, then talk to Power as you would at the desk.
 
+One phone or tablet is linked at a time:
+
+| What happens | Result |
+|---|---|
+| A device connects while none is linked | Its microphone is heard instead of the PC's, and Power's voice plays there if its speaker is on |
+| A second device connects, or is newly paired | It waits and keeps trying ("cannot reach the PC"); the linked one is not disturbed |
+| The linked device disconnects, or says nothing for 10 s | A waiting device takes over, else the PC's microphone and speakers are used again |
+| To move to another device | Disconnect the linked one first |
+| To stop Power hearing at all | `power stop` on the PC: disconnecting a phone does not mute the PC |
+
 Anyone with the code can talk to your PC, so do not share it. The [user guide](docs/GUIDE.md#phone) covers use away from home,
 how to withdraw a code and how the link is protected.
 

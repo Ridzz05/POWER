@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ridzz05's agent: one phone at a time, the first one stays
+- Two paired devices took the link from each other every few seconds. Now another address is turned away while a phone is linked (`phone::may_link`); the same address may reconnect.
+- A waiting device shows "cannot reach the PC", as the app has no message for it. The flow is in the README under Phone app. PC only, no new APK.
+
 ## 2026-12-29, Ridzz05's agent: calls that were not heard, and a window closed by mistake
 - "Hello hello", "halo halo Peter" and "Halopeter" wake now; "ok ok" does not.
 - `close_tabs` refuses to close every tab: on a half sentence the model closed the only tab, and the window with it.

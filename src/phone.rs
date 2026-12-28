@@ -57,6 +57,11 @@ static HEARING: Mutex<Option<Receiver<Vec<f32>>>> = Mutex::new(None);
 static SPEAKING_THERE: AtomicBool = AtomicBool::new(false);
 /// The phone's microphone was switched off and on again.
 static UNMUTED: AtomicBool = AtomicBool::new(false);
+/// The address of the connected phone. Another one waits until it is gone.
+static HOLDER: Mutex<Option<IpAddr>> = Mutex::new(None);
+/// A waiting phone has been logged: it tries again every 3 s.
+static SAID_WAITING: AtomicBool = AtomicBool::new(false);
+const IN_USE: &str = "another phone is connected";
 /// The newest connection; older ones end.
 static NEWEST: AtomicUsize = AtomicUsize::new(0);
 static PENDING: AtomicUsize = AtomicUsize::new(0);
@@ -199,6 +204,7 @@ fn listen(listener: TcpListener, folder: PathBuf) {
             PENDING.fetch_sub(1, Ordering::SeqCst);
             match greeted {
                 Ok(stream) => talk(stream),
+                Err(e) if e == IN_USE && SAID_WAITING.swap(true, Ordering::SeqCst) => {}
                 Err(e) => log!("a phone was turned away: {e}"),
             }
         });
@@ -233,14 +239,26 @@ fn greet(socket: TcpStream, pairing: Pairing) -> Result<Stream, String> {
     if token.iter().zip(&pairing.token).fold(0, |wrong, (a, b)| wrong | (a ^ b)) != 0 {
         return Err("wrong token; pair the phone again".into());
     }
+    // Two phones with the same code took the link from each other every few seconds.
+    let from = stream.sock.peer_addr().map_err(text)?.ip();
+    if !may_link(*HOLDER.lock().unwrap(), from) {
+        return Err(IN_USE.into());
+    }
     stream.write_all(&frame(OK, &[])).and_then(|()| stream.flush()).map_err(text)?;
     Ok(stream)
+}
+
+/// A free link, or the same phone come back, as after a restart of the app.
+fn may_link(holder: Option<IpAddr>, from: IpAddr) -> bool {
+    holder.is_none_or(|held| held == from)
 }
 
 fn talk(mut stream: Stream) {
     let me = NEWEST.fetch_add(1, Ordering::SeqCst) + 1;
     let (send, out) = sync_channel(BACKLOG);
     *OUT.lock().unwrap() = Some(send);
+    *HOLDER.lock().unwrap() = stream.sock.peer_addr().ok().map(|a| a.ip());
+    SAID_WAITING.store(false, Ordering::SeqCst);
     SPEAKING_THERE.store(false, Ordering::Relaxed);
     log!("phone connected");
     tint(crate::widget::orb_colour()); // the app wears the same colour
@@ -249,6 +267,7 @@ fn talk(mut stream: Stream) {
     // A newer phone has taken over the globals; leave them to it.
     if NEWEST.load(Ordering::SeqCst) == me {
         *OUT.lock().unwrap() = None;
+        *HOLDER.lock().unwrap() = None;
         SPEAKING_THERE.store(false, Ordering::Relaxed);
     }
     log!("phone disconnected: {why}");
@@ -485,6 +504,13 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_second_phone_waits_for_the_first() {
+        let (tab, other) = (IpAddr::from([10, 0, 0, 2]), IpAddr::from([10, 0, 0, 3]));
+        assert!(may_link(None, tab) && may_link(Some(tab), tab));
+        assert!(!may_link(Some(tab), other));
     }
 
     #[test]
