@@ -1,5 +1,12 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: bypass ends by itself, the screen is not obeyed
+- Bypass mode lasts 10 minutes (`BYPASS_FOR`); saying it again starts them anew. The voice is not checked, so it must not stay on.
+- After `look` answers a question about the screen, no other tool runs (`checks::only_reading`), as already held for `look_up`. Commands that need a look first still work.
+- Limit: a request with no question mark that does not name the screen is not covered.
+- Plans for checked clicks and local screen memory are in `docs/superpowers/plans/2026-12-28-screen-*.md`; what they draw on is in `docs/REFERENCES.md`.
+- Nothing to do on your side.
+
 ## 2026-12-28, Ridzz05's agent: cancelling, remembering, the right window, and speed
 - Reminders: `cancel_reminder` understands a time ("19:00", "7 am", "jam 7 malam"). When several with different times fit, none is cancelled and the model gets the list; only "all" cancels several. Before, one word could cancel them all. The model may also only cancel when one of the last two requests asks for it (`asks_to_cancel`): it dropped the 19:00 alarm when a second one was set.
 - "Remember that ..." and "simpan ke memorimu" are saved first and answered after, or Power says that nothing was saved (`memory::remember`). The reviewer also gets the owner's last three requests, so "save that" works.

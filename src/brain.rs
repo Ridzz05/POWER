@@ -16,7 +16,8 @@ use serde_json::{json, Value};
 
 use self::{
     checks::{
-        asks_about_screen, asks_for_reminder, asks_to_cancel, claims_close, claims_look, has_more, needed, promises_reminder, sets_reminder,
+        asks_about_screen, asks_for_reminder, asks_to_cancel, claims_close, claims_look, has_more, needed, only_reading, promises_reminder,
+        sets_reminder,
     },
     client::Client,
 };
@@ -43,6 +44,13 @@ pub trait Host {
     }
 }
 
+/// Bypass mode ends by itself: the voice that switched it on is not checked, and it is easily forgotten.
+const BYPASS_FOR: Duration = Duration::from_secs(600);
+
+fn bypassing(since: Option<Instant>, now: Instant) -> bool {
+    since.is_some_and(|since| now.duration_since(since) < BYPASS_FOR)
+}
+
 /// Who answers in bypass mode.
 struct Yes;
 
@@ -59,8 +67,8 @@ pub struct Brain {
     /// What was typed since the last Enter, and whether it went into the browser's address bar.
     typed: String,
     address_bar: bool,
-    /// The owner said to stop asking yes or no. Only their own words switch it, and a restart ends it.
-    bypass: bool,
+    /// When the owner said to stop asking yes or no. Only spoken words switch it; `BYPASS_FOR` or a restart ends it.
+    bypass: Option<Instant>,
     /// The last answer as it was spoken. The history also holds what tools reported.
     last_said: String,
 }
@@ -72,7 +80,7 @@ impl Brain {
             history: Vec::new(),
             typed: String::new(),
             address_bar: false,
-            bypass: false,
+            bypass: None,
             last_said: String::new(),
         }
     }
@@ -104,13 +112,13 @@ impl Brain {
 
     fn answer(&mut self, text: &str, host: &mut dyn Host) -> Result<Option<String>, String> {
         if let Some(on) = instant::bypass_wanted(text) {
-            self.bypass = on;
+            self.bypass = on.then(Instant::now);
             log!("  bypass mode {}", if on { "on" } else { "off" });
             return Ok(Some(
                 match on {
                     true => lang::pick(
-                        "Bypass mode is on, sir. I will no longer ask before I act.",
-                        "Mode bypass aktif, Tuan. Saya tidak akan bertanya ya atau tidak lagi.",
+                        "Bypass mode is on for ten minutes, sir. Until then I will not ask before I act.",
+                        "Mode bypass aktif selama 10 menit, Tuan. Selama itu saya tidak akan bertanya ya atau tidak.",
                     ),
                     false => lang::pick(
                         "Back to normal, sir. I will ask first again.",
@@ -226,7 +234,7 @@ impl Brain {
         log!("  [{name} {args}]");
         let started = Instant::now();
         let mut yes = Yes;
-        let host: &mut dyn Host = if self.bypass { &mut yes } else { host };
+        let host: &mut dyn Host = if bypassing(self.bypass, started) { &mut yes } else { host };
         let key = if name == "press_key" { args["key"].as_str().unwrap_or_default().trim() } else { "" };
         // Enter may send a message or submit a form. In the address bar it only opens a page.
         // In a search box Enter only looks something up. Not asked of the real screen in tests.
@@ -345,13 +353,11 @@ impl Brain {
                 done.push((name.to_string(), args.clone()));
                 // Every call still gets an answer: the history is refused without one.
                 stopped = stopped || host.stopped();
-                // What a web page says must not make Power do things.
-                let read = self.history[begun..].iter().any(|m| m["tool_calls"].to_string().contains(r#""name":"look_up""#));
                 let mut result = if stopped {
                     "Not done: the owner said stop.".into()
                 } else if repeated {
                     "Failed: done twice already and it did not help. Try something else, or tell the owner that it did not work.".into()
-                } else if read && name != "look_up" && !has_more(&self.history) {
+                } else if only_reading(&self.history[begun..], name) {
                     "Failed: the owner only asked a question. Answer it now from what was found, or say that it was not found.".into()
                 } else if name == "cancel_reminder" && !self.lately(asks_to_cancel) {
                     "Failed: the owner did not ask to cancel anything; a new reminder does not replace another. Go on without this.".into()
@@ -616,6 +622,14 @@ mod tests {
             self.0.push(question.into());
             false
         }
+    }
+
+    #[test]
+    fn bypass_mode_ends_by_itself() {
+        let now = Instant::now();
+        assert!(bypassing(Some(now), now + BYPASS_FOR - Duration::from_secs(1)));
+        assert!(!bypassing(Some(now), now + BYPASS_FOR));
+        assert!(!bypassing(None, now));
     }
 
     #[test]

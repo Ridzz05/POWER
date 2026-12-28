@@ -219,7 +219,7 @@ Installed apps, folders and web pages open without confirmation. Power asks for 
 - clicks something that sends, deletes or spends;
 - empties one of your lists.
 
-Bypass mode, which you turn on and off by voice, skips these questions. It is off at every start.
+Bypass mode, which you turn on and off by voice, skips these questions for ten minutes; it then ends by itself, and it is off at every start. Nothing is done on the strength of what was read from a web page, or from the screen, when you only asked a question. What the screen work draws on is in [docs/REFERENCES.md](docs/REFERENCES.md).
 
 Screenshots and the memory go to the language model you configure. With a hosted provider, they leave your PC. The
 names of songs go to YouTube, the city to Open-Meteo, the currencies to convert to Frankfurter, and questions for the web to

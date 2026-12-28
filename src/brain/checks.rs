@@ -79,6 +79,16 @@ pub fn has_more(history: &[Value]) -> bool {
     [" and ", " then ", " dan ", " lalu ", " terus ", " kemudian "].iter().any(|w| request.contains(w))
 }
 
+/// What a web page or the screen says must not make Power do things: once it was read for a question, nothing is
+/// done. `exchange` begins with the owner's request.
+pub fn only_reading(exchange: &[Value], name: &str) -> bool {
+    let called = |tool: &str| exchange.iter().any(|m| m["tool_calls"].to_string().contains(&format!(r#""name":"{tool}""#)));
+    let request = exchange[0]["content"].as_str().unwrap_or_default().split("\n(").next().unwrap_or_default().trim();
+    // A command may need a look first ("skip the ad"), so the screen only counts when nothing but an answer is wanted.
+    let question = asks_about_screen(request) || request.ends_with('?') && !asks_to_act(request);
+    !matches!(name, "look" | "look_up") && !has_more(exchange) && (called("look_up") || called("look") && question)
+}
+
 /// A question whose answer changes from day to day: a model only knows an old one, and may not say so.
 fn is_news(words: &[&str]) -> bool {
     let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
@@ -115,14 +125,17 @@ pub fn needed(request: &str) -> Option<&'static str> {
     }
 }
 
-/// A question about what is on the screen, with nothing to be done there.
-pub fn asks_about_screen(request: &str) -> bool {
-    let lower = request.to_lowercase();
+fn asks_to_act(request: &str) -> bool {
     let acts = [
         "click", "open", "scroll", "type", "close", "press", "search", "play", "remind", "klik", "buka", "gulir", "ketik", "tutup",
         "tekan", "cari", "putar", "ingatkan",
     ];
-    needed(request) == Some("look") && !lower.split(|c: char| !c.is_alphanumeric()).any(|w| acts.contains(&w))
+    request.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| acts.contains(&w))
+}
+
+/// A question about what is on the screen, with nothing to be done there.
+pub fn asks_about_screen(request: &str) -> bool {
+    needed(request) == Some("look") && !asks_to_act(request)
 }
 
 #[cfg(test)]
@@ -140,6 +153,20 @@ mod tests {
         assert!(!sets_reminder("What will you remind me of at 7?"));
     }
     use serde_json::json;
+
+    #[test]
+    fn what_was_read_does_not_act() {
+        let after = |said: &str, read: &str| {
+            [json!({"role": "user", "content": said}), json!({"role": "assistant", "tool_calls": [{"function": {"name": read}}]})]
+        };
+        assert!(only_reading(&after("What is on my screen?", "look"), "open"));
+        assert!(only_reading(&after("Apa isi layar ini", "look"), "type_text"));
+        assert!(only_reading(&after("Siapa presiden sekarang?", "look_up"), "open"));
+        assert!(!only_reading(&after("What is on my screen?", "look"), "look"));
+        assert!(!only_reading(&after("Skip iklannya", "look"), "click"));
+        assert!(!only_reading(&after("Look at the screen and click Sign in", "look"), "click"));
+        assert!(!only_reading(&after("Can you close this?", "look"), "close_tab"));
+    }
 
     #[test]
     fn an_unclosed_app_is_noticed() {
