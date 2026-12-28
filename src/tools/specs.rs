@@ -15,7 +15,7 @@ pub fn specs() -> Value {
     };
     json!([
         tool("open", "Open an app, website, folder or file.", "target", "App name such as notepad, an https URL, or a full path"),
-        tool("close_app", "Close an app and all its windows, gently. Always use this to close or quit an app, never a command. For one browser tab press close_tab.", "app", "The app's name, such as Google Chrome or notepad"),
+        tool("close_app", "Close an app and all its windows, gently. Always use this to close or quit an app, never a command. For browser tabs use close_tabs.", "app", "The app's name, such as Google Chrome or notepad"),
         tool("web_search", "Show web search results in the browser.", "query", "What to search for"),
         tool("play", "Play a song, an artist or a kind of music at once, on YouTube.", "what", "Title and artist as the owner said them, or the kind of music"),
         tool("look_up", "Find a fact on the internet and get it as text to answer from: news, prices, sports, who holds an office now, anything that changes or that you are not sure of.", "question", "What to find out, as a short search in the owner's language, with names written in full"),
@@ -34,6 +34,7 @@ pub fn specs() -> Value {
         tool("double_click", "Find something on the screen by sight and double-click it, which opens a desktop icon, shortcut or file.", "target", "Such as: the GIMP desktop icon"),
         tool("type_text", "Type into the focused field. Does not press Enter.", "text", "The text"),
         tool("close_other_tabs", "Close every browser tab except the one in front. Use this, not one tab at a time, when the owner asks to close all the other tabs.", "browser", "Leave empty"),
+        tool("close_tabs", "Close browser tabs by their place from the left, at once and without looking at the screen; also tells which tabs are open. Always use this, never click, to close or list tabs.", "which", "Places such as 2 or 1,3, or last; or list to close nothing. When unsure which tab is meant, list first"),
         tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, close_tab, new_tab, address_bar, select_all, copy, paste, refresh or fullscreen"),
         tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),
         tool("system_status", "CPU, memory, battery and uptime.", "", ""),

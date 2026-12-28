@@ -158,6 +158,33 @@ pub fn follow_up_wanted(request: &str) -> Option<u64> {
     }
 }
 
+/// "Remove the first and third tab", "tutup tab kedua": their places from the left. Every word must belong.
+fn tab_places(text: &str) -> Option<String> {
+    let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let (verb, tab) = (["close", "remove", "tutup", "hapus", "buang"], ["tab", "tabs", "tabnya"]);
+    let filler = ["the", "and", "dan", "yang", "in", "di", "google", "chrome", "browser", "number", "nomor", "ke", "dong", "saja", "aja"];
+    let ordinals = [["first", "pertama"], ["second", "kedua"], ["third", "ketiga"], ["fourth", "keempat"], ["fifth", "kelima"]];
+    if !has(&verb) || !has(&tab) {
+        return None;
+    }
+    let mut places = Vec::new();
+    for (i, word) in words.iter().enumerate().filter(|(_, w)| ![&verb[..], &tab, &filler].iter().any(|l| l.contains(w))) {
+        places.push(match *word {
+            "last" | "terakhir" => "last".to_string(),
+            _ => match ordinals.iter().position(|o| o.contains(word)) {
+                Some(n) => (n + 1).to_string(),
+                // "Tab 2" is a place; "2 tabs" is how many.
+                None if i > 0 && (tab.contains(&words[i - 1]) || ["number", "nomor", "and", "dan", "ke"].contains(&words[i - 1])) => {
+                    word.parse::<u32>().ok()?.to_string()
+                }
+                None => return None,
+            },
+        });
+    }
+    (!places.is_empty()).then(|| places.join(","))
+}
+
 /// "Aktifkan mode bypass" and back. Every word of a request to turn it on must be one that asks for it, so that
 /// talk about it ("jangan aktifkan mode bypass", "apa itu mode bypass") changes nothing; turning it off is freer.
 pub fn bypass_wanted(request: &str) -> Option<bool> {
@@ -710,6 +737,7 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         "open youtube" | "buka youtube" => open("https://www.youtube.com"),
         "open google" | "buka google" => open("https://www.google.com"),
         "open gmail" | "buka gmail" => open("https://mail.google.com"),
+        _ if tab_places(&text).is_some() => Some(("close_tabs", json!({"which": tab_places(&text)?}))),
         // "search for cats and open the first one" is two requests: the model takes those.
         _ if [" and ", " then ", " dan ", " lalu ", " terus ", " kemudian "]
             .iter()
@@ -867,6 +895,25 @@ mod tests {
             "Follow up",
         ] {
             assert_eq!(follow_up_wanted(neither), None, "{neither}");
+        }
+    }
+
+    #[test]
+    fn tabs_are_named_by_their_places() {
+        for (said, which) in [
+            ("Remove the first tab.", "1"),
+            ("Tutup tab kedua", "2"),
+            ("Close the first and third tab, Peter", "1,3"),
+            ("Hapus tab nomor 3 di Google Chrome", "3"),
+            ("Close the last tab", "last"),
+        ] {
+            assert_eq!(parse(said), Some(("close_tabs", json!({"which": which}))), "{said}");
+        }
+        for neither in [
+            "Don't close the first tab", "Close the first two tabs", "Close 2 tabs", "Tutup dua tab", "Close the second to last tab",
+            "Close the tab",
+        ] {
+            assert_ne!(parse(neither).map(|p| p.0), Some("close_tabs"), "{neither}");
         }
     }
 

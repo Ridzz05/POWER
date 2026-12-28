@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-28, Ridzz05's agent: tabs closed by their places
+- The log showed 14 to 25 s to close one or two tabs (look, click the x, look again), and a click that missed was reported as done.
+- `close_tabs` reads the tab strip from Windows' accessibility tree, selects by place and closes by keys, shows the earlier front tab again and returns what is open. "Close the first and third tab" / "tutup tab kedua" skip the model (`instant::tab_places`).
+- Nothing to do on your side but rebuild.
+
 ## 2026-12-28, Ridzz05's agent: the follow-up window by voice
 - "Set the follow-up to 45 seconds" / "durasi follow up 1 menit" / "turn off follow up" (`instant::follow_up_wanted`), at most 5 minutes, kept in `settings.json` as `follow_up`; it wins over `POWER_FOLLOW_UP`.
 - No tool for the model on purpose: words read on the screen cannot lengthen it. Not tried by voice. Nothing to do on your side but rebuild.

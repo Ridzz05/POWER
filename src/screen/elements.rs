@@ -45,6 +45,43 @@ pub fn select_tab(said: &str) -> Result<bool, String> {
     })
 }
 
+/// The tabs of the front window, left to right: their titles, and whether each is the one in front.
+pub fn tabs() -> Vec<(String, bool)> {
+    on_tabs(|tabs| {
+        tabs.iter()
+            .map(|(name, element)| {
+                let selected = unsafe {
+                    element
+                        .GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)
+                        .and_then(|p| p.CurrentIsSelected())
+                };
+                (name.clone(), selected.is_ok_and(|s| s.as_bool()))
+            })
+            .collect()
+    })
+}
+
+/// Bring the tab at this place, counted from 0 at the left, to the front.
+pub fn select_tab_at(place: usize) -> bool {
+    on_tabs(move |tabs| tabs.get(place).is_some_and(|(_, element)| invoke(element).is_some()))
+}
+
+/// The top row of tab items: a page can have tabs of its own further down.
+fn on_tabs<T: Default + Send + 'static>(then: impl FnOnce(Vec<(String, IUIAutomationElement)>) -> T + Send + 'static) -> T {
+    let (send, receive) = mpsc::channel();
+    thread::spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let Ok(automation) = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) else { return };
+        let mut found = search(&automation, |kind, _| kind == UIA_TabItemControlTypeId).unwrap_or_default();
+        let top = found.iter().map(|f| f.0 .1).min().unwrap_or_default();
+        found.retain(|f| f.0 .1 - top <= 8);
+        found.sort_by_key(|f| f.0 .0);
+        let named = found.into_iter().map(|(_, e)| (e.CurrentName().map(|n| n.to_string()).unwrap_or_default(), e));
+        let _ = send.send(then(named.collect()));
+    });
+    receive.recv_timeout(PATIENCE).unwrap_or_default()
+}
+
 /// Press what is at a pixel the vision model chose, without the mouse where that control allows it.
 pub fn press_at(x: i32, y: i32) -> Result<(), String> {
     let pressed = act(move |automation| {

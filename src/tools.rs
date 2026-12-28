@@ -61,6 +61,13 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             },
         )
         .map(|closed| format!("Closed {closed} other tabs.")),
+        "close_tabs" if arg("which") != "list" && !may_close_tab(confirm) => Err(refused()),
+        "close_tabs" => close_numbered(&arg("which"), screen::tabs, screen::select_tab_at, || {
+            thread::sleep(std::time::Duration::from_millis(150)); // for the browser to show it
+            screen::press("close_tab")?;
+            thread::sleep(std::time::Duration::from_millis(150));
+            Ok(())
+        }),
         "close_tab" if !may_close_tab(confirm) => Err(refused()),
         "close_tab" => match screen::select_tab(&arg("title")) {
             Ok(true) => {
@@ -193,6 +200,46 @@ fn close_others(title: impl Fn() -> String, mut press: impl FnMut(&str) -> Resul
         press("close_tab")?;
     }
     Err("there are still tabs open".into())
+}
+
+/// Close the tabs at these places ("2", "1,3", "last"; "list" closes none), then show the one that was in front
+/// again. Says what is open afterwards, so that nobody has to look at the screen to know.
+fn close_numbered(
+    which: &str,
+    tabs: impl Fn() -> Vec<(String, bool)>,
+    select: impl Fn(usize) -> bool,
+    mut close: impl FnMut() -> Result<(), String>,
+) -> Result<String, String> {
+    let open = tabs();
+    if open.is_empty() {
+        return Err(lang::pick("I see no tabs in the front window, sir", "Saya tidak melihat tab di jendela depan, Tuan").into());
+    }
+    let mut places = Vec::new();
+    for word in which.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty() && *w != "list") {
+        let number = if word == "last" { Some(open.len()) } else { word.parse().ok() };
+        let Some(number) = number.filter(|n| (1..=open.len()).contains(n)) else {
+            return Err(match lang::indonesian() {
+                true => format!("Tab yang terbuka hanya {}, Tuan", open.len()),
+                false => format!("There are only {} tabs open, sir", open.len()),
+            });
+        };
+        places.push(number - 1);
+    }
+    places.sort_unstable();
+    places.dedup();
+    // From the right, so that the places still to be closed do not move.
+    for &place in places.iter().rev() {
+        if !select(place) {
+            return Err("that tab could not be brought to the front".into());
+        }
+        close()?;
+    }
+    if let Some(front) = open.iter().position(|t| t.1).filter(|p| !places.is_empty() && !places.contains(p)) {
+        select(front - places.iter().filter(|p| **p < front).count());
+    }
+    let left =
+        tabs().iter().enumerate().map(|(i, t)| format!("{}. {}{}", i + 1, t.0, if t.1 { " (in front)" } else { "" })).collect::<Vec<_>>();
+    Ok(format!("Closed {} tabs. Open now: {}", places.len(), left.join("; ")))
 }
 
 /// A tab of a terminal, or of a place where an agent works, is only closed after a yes.
@@ -366,6 +413,34 @@ fn system_status() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tabs_are_closed_by_their_places() {
+        let browser = std::cell::RefCell::new((vec!["a", "b", "c", "d"], 1usize));
+        let run = |which: &str| {
+            close_numbered(
+                which,
+                || {
+                    let b = browser.borrow();
+                    b.0.iter().enumerate().map(|(i, t)| (t.to_string(), i == b.1)).collect()
+                },
+                |place| {
+                    browser.borrow_mut().1 = place;
+                    true
+                },
+                || {
+                    let (tabs, at) = &mut *browser.borrow_mut();
+                    tabs.remove(*at);
+                    *at = (*at).min(tabs.len().saturating_sub(1));
+                    Ok(())
+                },
+            )
+        };
+        assert_eq!(run("1, 3").unwrap(), "Closed 2 tabs. Open now: 1. b (in front); 2. d");
+        assert!(run("5").is_err() && run("0").is_err());
+        assert_eq!(run("last").unwrap(), "Closed 1 tabs. Open now: 1. b (in front)");
+        assert_eq!(run("list").unwrap(), "Closed 0 tabs. Open now: 1. b (in front)");
+    }
 
     #[test]
     fn every_tab_but_the_one_in_front_is_closed() {

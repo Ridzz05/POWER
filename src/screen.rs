@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-pub use elements::{in_search_box, press as press_labelled, press_at, select_tab};
+pub use elements::{in_search_box, press as press_labelled, press_at, select_tab, select_tab_at, tabs};
 
 use crate::lang;
 use base64::Engine;
