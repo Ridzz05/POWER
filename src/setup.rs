@@ -9,7 +9,7 @@ use std::{
 
 use ring::digest::{Context, SHA256};
 
-use crate::{ears, tools};
+use crate::{config, ears, tools};
 
 struct Part {
     what: &'static str,
@@ -161,7 +161,10 @@ pub fn run(large: bool, ask: impl Fn(&str) -> Option<String>) -> Result<(), Stri
         println!("{}", part.what);
         fetch(part, &local)?;
     }
-    println!("Done. Next: copy .env.example to .env, fill it in, and run `power status`.");
+    println!("Done.");
+    if !config::root().join(".env").is_file() {
+        println!("Next: copy .env.example to .env, fill it in, and run `power status`.");
+    }
     Ok(())
 }
 

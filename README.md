@@ -48,14 +48,32 @@ The [user guide](docs/GUIDE.md) describes each of these in full.
 
 ## Requirements
 - Windows 11.
-- [Rust](https://www.rust-lang.org/tools/install) 1.95 or later, to build Power.
+- [Rust](https://www.rust-lang.org/tools/install) 1.95 or later, only to build Power yourself.
 - An NVIDIA GPU for the CUDA build of whisper.cpp. Power has been tested with a 6 GB GPU that speech recognition shares with
   a local language model.
 - A language model that supports tool calls and images, on this PC or from a provider. A separate model can read
   the screen.
 
 ## Installation
+### One line
+In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/Ridzz05/POWER/main/install.ps1 | iex
+```
+
+[`install.ps1`](install.ps1) downloads the built program from this repository's releases into `%LOCALAPPDATA%\power` and
+checks it, asks for your own API key and writes `.env` there, then runs `power setup` (below, about 1.4 GB, which asks
+first), starts Power and sets it to start at every logon. It does not install the Pocket TTS voice; Supertonic speaks.
+Run the same line again to update; `.env`, memory and settings stay. To remove Power, run
+`& "$env:LOCALAPPDATA\power\power.exe" autostart off` and `stop`, then delete the `power`, `power-whisper` and `power-voice`
+folders in `%LOCALAPPDATA%`.
+
+A release for it is made by pushing a tag such as `pc-v0.1.0`.
+
 ### 1. Power
+To build it yourself instead:
+
 1. Clone this repository, copy `.env.example` to `.env` and fill in the [settings](#configuration).
 2. Run `cargo run --release -- setup`. It lists what speech needs and is not there yet, with sizes and addresses, asks, and
    then downloads and checks it: whisper.cpp, a speech model, Smart Turn and the Supertonic voice, about 1.4 GB. With

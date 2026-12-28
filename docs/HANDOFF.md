@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ridzz05's agent: one-line install, not published yet
+- `install.ps1` installs from a release: `power-windows-x64.zip`, checked against GitHub's digest, then `.env` beside the program, `setup`, `autostart on`. It takes the newest release that has the zip, so phone releases do not get in the way.
+- `.github/workflows/release.yml` builds that release on a `pc-v*` tag, marked not latest (the README sends phone users to the latest one). No tag yet, so the one line in the README fails with "No release has ... yet" until one is pushed.
+- `scripts/check-install.ps1` checks the installer with stand-ins, also in CI. Not tried on a clean PC.
+
 ## 2026-12-29, Ridzz05's agent: one phone at a time, the first one stays
 - Two paired devices took the link from each other every few seconds. Now another address is turned away while a phone is linked (`phone::may_link`); the same address may reconnect.
 - A waiting device shows "cannot reach the PC", as the app has no message for it. The flow is in the README under Phone app. PC only, no new APK.

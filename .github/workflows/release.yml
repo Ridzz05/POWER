@@ -1,0 +1,35 @@
+name: Release PC
+
+# A tag such as pc-v0.1.0 builds the Windows program and publishes it for install.ps1.
+on:
+  push:
+    tags: ["pc-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Power for Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Package
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target/release/power.exe, target/release/*.dll, LICENSE, NOTICE, .env.example out
+          Invoke-WebRequest https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.13.8/LICENSE -OutFile out/LICENSE-sherpa-onnx.txt
+          Invoke-WebRequest https://raw.githubusercontent.com/microsoft/onnxruntime/main/LICENSE -OutFile out/LICENSE-onnxruntime.txt
+          Compress-Archive out/* power-windows-x64.zip
+      # Not "latest": the README sends phone users to the latest release for the APK.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create $env:GITHUB_REF_NAME power-windows-x64.zip --latest=false
+          --title "Power for Windows $env:GITHUB_REF_NAME"
+          --notes "Install: irm https://raw.githubusercontent.com/Ridzz05/POWER/main/install.ps1 | iex"
