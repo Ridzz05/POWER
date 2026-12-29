@@ -2,6 +2,7 @@
 
 pub mod answers;
 mod apps;
+mod chance;
 mod command;
 mod device;
 mod folders;
@@ -272,6 +273,7 @@ pub fn answer(request: &str) -> Option<String> {
         .or_else(|| answers::sum(request))
         .or_else(|| answers::convert(request))
         .or_else(|| device::asked(request))
+        .or_else(|| chance::asked(request))
         .or_else(|| web::news_wanted(request).then(|| web::news().unwrap_or_else(|why| why)))
 }
 
