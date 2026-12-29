@@ -314,9 +314,8 @@ To build the phone app, use JDK 17 to 25 and the Android SDK, and run `./gradlew
 - Echo cancellation where Windows has none. Most laptop microphones already have it from their driver.
 
 ## Contributing
-Report problems and suggest changes in the [issues](../../issues). Before changing code, read [CLAUDE.md](CLAUDE.md) for the
-working agreement and the newest entries in [docs/HANDOFF.md](docs/HANDOFF.md) for recent changes. Add an entry there with
-yours. Do not commit keys, personal data, `memory.md` or conversation logs.
+Report problems and suggest changes in the [issues](../../issues). [CONTRIBUTING.md](CONTRIBUTING.md) tells how to report,
+build and send a change.
 
 The translations in `docs/i18n` cover installation and use. This English README takes precedence where they differ. They have
 not been reviewed by native speakers yet, so corrections are welcome.

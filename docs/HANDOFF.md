@@ -1,5 +1,8 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ridzz05's agent: CONTRIBUTING.md
+- How to report, build and send a change, and that contributions are under the project's licence. The README points to it.
+
 ## 2026-12-29, Ilham Fajri's agent: nineteen small things, most of them without the model
 - Files: `config::save` writes reminders, lists, memory and settings to `*.new` and renames it, so none is left half written. Use it
   for new files of ours.
