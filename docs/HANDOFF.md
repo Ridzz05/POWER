@@ -1,5 +1,16 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ilham Fajri's agent: the hands-free loop in steps
+- `session::run` was 203 lines and is now 35. Its steps are methods of `Room`: `tell_news`, `request` (`woken`, `addressed`),
+  `with_the_rest`, `answer` (`ask`, `leave`), and `stay_open` for the time without a wake phrase. What the loop kept in variables
+  (`follow_until`, `held`, `joins`, `battery_warned`) is in `Room`. Nothing should behave differently.
+- The comment on `took_bypass` belonged to `abandon`, and is there now.
+- Checked: the tests, and the old loop beside the new one on 240,000 made-up conversations with stand-ins for the ears, the voice and
+  the model: the same steps in the same order, reminders, interruptions, the talk key and sleep included. Faults put in on purpose were found.
+- Tried with Qwen3.5 4B on a recording: talk to others, a request, one without the name, a goodbye, talk while asleep, waking.
+- Not tried: with a microphone or the phone.
+- On your side: rebuild. If you were changing `session.rs`, expect to merge by hand.
+
 ## 2026-12-29, Ilham Fajri's agent: repeated code in one place
 - New `src/text.rs`: `words` (a request cut into words) and `said` (the request without the note for the model). Use these instead of
   splitting again. `Brain::requests` gives what the owner said, the newest first.

@@ -43,9 +43,34 @@ struct Room {
     indonesian: bool,
     /// Bypass mode was asked for instead of a yes or no.
     bypass: bool,
+    /// Until then the owner needs no wake phrase.
+    follow_until: Option<Instant>,
+    /// A request held back because the owner was still talking, and how often that has happened in a row.
+    held: Option<String>,
+    joins: usize,
+    battery_warned: u8,
 }
 
 impl Room {
+    fn new(ears: Ears) -> Result<Self, String> {
+        Ok(Self {
+            ears,
+            whisper: Whisper::start()?,
+            turn: Turn::load(),
+            voice: Voice::new(),
+            interrupted: None,
+            may_join: true,
+            checked: 0,
+            stop: false,
+            indonesian: false,
+            bypass: false,
+            follow_until: None,
+            held: None,
+            joins: 0,
+            battery_warned: 100,
+        })
+    }
+
     /// `detect`: it may be in either language; an answer is in the language of the question.
     fn hear(&mut self, audio: &[f32], detect: bool) -> Option<String> {
         let started = Instant::now();
@@ -95,6 +120,183 @@ impl Room {
             _ => ears.flush(),
         }
     }
+
+    /// No wake phrase is needed for this long.
+    fn stay_open(&mut self, window: Duration) {
+        self.follow_until = Some(Instant::now() + window);
+        widget::listen_for(window);
+    }
+
+    /// Reminders that are due, and a battery that runs low.
+    fn tell_news(&mut self, brain: &mut Brain) {
+        let mut news = reminders::due();
+        let language = lang::other();
+        news.extend(reminders::low_battery(reminders::battery(), &mut self.battery_warned).map(|said| (said, language)));
+        if news.is_empty() {
+            return;
+        }
+        // Asleep, it appears for this only.
+        let awake = widget::is_awake();
+        widget::awake(true);
+        widget::heard("");
+        for (said, indonesian) in news {
+            lang::set(indonesian);
+            brain.said(&said);
+            self.say(&said);
+        }
+        lang::set(language);
+        widget::awake(awake);
+        if awake {
+            self.stay_open(follow_up());
+        } else {
+            self.voice.rest();
+        }
+    }
+
+    /// What was asked of Power, after what was held back. None when it was not for Power.
+    fn request(&mut self, brain: &Brain, audio: Option<&[f32]>) -> Option<String> {
+        // Judged by when the sentence began, not when it was done.
+        let length = audio.map_or(0.0, |a| a.len() as f32 / ears::RATE as f32);
+        let began = Instant::now() - Duration::from_secs_f32(length);
+        let heard = audio.and_then(|a| self.hear(a, true));
+        if !widget::is_awake() && !self.woken(brain, heard.as_deref()) {
+            return None;
+        }
+        let interrupted = self.interrupted.take();
+        match (self.held.take(), heard) {
+            (Some(first), Some(rest)) => Some(format!("{first} {}", ears::strip_wake(&rest).unwrap_or(rest))),
+            (Some(first), None) => Some(first),
+            (None, heard) => self.addressed(heard?, began, interrupted),
+        }
+    }
+
+    /// Asleep, nothing but the wake phrase or the talk key counts, and nothing else is written down.
+    fn woken(&mut self, brain: &Brain, heard: Option<&str>) -> bool {
+        if !heard.is_some_and(|text| self.ears.by_key || ears::strip_wake(text).is_some()) {
+            return false;
+        }
+        widget::awake(true);
+        brain.warm_up();
+        self.voice.wake();
+        log!("(woken)");
+        true
+    }
+
+    /// The request in `text`, if it was said to Power. `interrupted`: what Power was saying when it was cut off.
+    fn addressed(&self, text: String, began: Instant, interrupted: Option<String>) -> Option<String> {
+        // Talking over Power is talking to Power: no wake phrase needed.
+        let request = match interrupted {
+            Some(said) => Some(ears::after_wake(&text).unwrap_or_else(|| ears::strip_echo(&text, &said))),
+            None => ears::strip_wake(&text),
+        };
+        // While the hologram is up, sending it away needs no wake phrase.
+        let meant = || self.ears.by_key || self.follow_until.is_some_and(|until| began < until) || ears::is_farewell(&text);
+        if request.is_some() || meant() {
+            return request.or(Some(text));
+        }
+        // On screen only: other people's talk does not belong in the log file, unless the owner wants it there.
+        let ignored = format!("ignored (no \"hey Power\"): {text}");
+        if keeps_ignored(std::env::var("POWER_LOG_IGNORED").ok().as_deref()) {
+            log!("{ignored}");
+        } else {
+            println!("{ignored}");
+        }
+        None
+    }
+
+    /// The whole request, when the owner paused in the middle of it. `latest`: the sound of what was heard so far.
+    fn with_the_rest(&mut self, mut request: String, mut latest: Option<Vec<f32>>) -> String {
+        for _ in 0..=MAX_JOINS {
+            let sounds_unfinished = |a: &Vec<f32>| self.turn.as_mut().is_some_and(|turn| turn.is_unfinished(a));
+            let wait = if request.is_empty() {
+                AFTER_WAKE
+            } else if self.ears.by_key {
+                break; // letting go of the key ends the sentence
+            } else if ears::is_unfinished(&request) || latest.as_ref().is_some_and(sounds_unfinished) {
+                CONTINUATION
+            } else {
+                break;
+            };
+            widget::set(State::Listening);
+            latest = self.ears.next(Some(Instant::now() + wait));
+            let rest = latest.as_ref().and_then(|a| self.hear(a, true));
+            widget::set(State::Idle);
+            let Some(rest) = rest else { break };
+            log!("  (waited for the rest)");
+            request = format!("{request} {rest}").trim().to_string();
+        }
+        ears::tidy(&request)
+    }
+
+    fn answer(&mut self, brain: &mut Brain, request: String) {
+        // "Stop" said when there is nothing left to stop.
+        if ears::is_only_stop(&request) {
+            return self.stay_open(follow_up());
+        }
+        lang::follow(&request, Some(self.indonesian));
+        if ears::is_farewell(&request) {
+            return self.leave(brain, &request);
+        }
+        if request.is_empty() {
+            // Only the name was said: answer in the language it was called in.
+            lang::set(self.indonesian);
+            widget::heard("");
+            self.say(lang::say("Yes, sir?", "Ya, Tuan?", "先生，请讲。"));
+        } else {
+            log!("you> {request}");
+            widget::heard(&request);
+            widget::set(State::Thinking);
+            let done = brain.instant(&request, self);
+            widget::set(State::Idle);
+            match done {
+                // Said nothing on success: the screen shows it, and you can give the next command at once.
+                Some(Ok(())) => {}
+                Some(Err(why)) => self.say(&why),
+                None => match self.ask(brain, &request) {
+                    Some(reply) => self.say(&reply),
+                    None => {
+                        log!("  (you were still talking)");
+                        self.held = Some(request);
+                        self.joins += 1;
+                        return;
+                    }
+                },
+            }
+        }
+        self.joins = 0;
+        self.stay_open(follow_up());
+    }
+
+    /// The model's answer, or why there is none. None when the owner went on talking before anything was done.
+    fn ask(&mut self, brain: &mut Brain, request: &str) -> Option<String> {
+        let started = Instant::now();
+        self.may_join = self.joins < MAX_JOINS;
+        (self.checked, self.stop) = (0, false);
+        widget::set(State::Thinking);
+        let reply = brain.ask(request, self);
+        widget::set(State::Idle);
+        log!("  (model took {:.1} s)", started.elapsed().as_secs_f32());
+        reply.unwrap_or_else(|e| {
+            log!("error: {e}");
+            let sorry = lang::say(
+                "My apologies, sir. I cannot reach the language model. Please try again.",
+                "Maaf, Tuan, model bahasanya tidak bisa saya hubungi. Coba sebentar lagi.",
+                "抱歉，先生，我连接不上语言模型，请稍后再试。",
+            );
+            Some(sorry.into())
+        })
+    }
+
+    /// Sent away: hidden and asleep until the wake phrase.
+    fn leave(&mut self, brain: &Brain, request: &str) {
+        log!("you> {request}");
+        widget::heard(request);
+        self.say(lang::say("Goodbye, sir.", "Sampai nanti, Tuan.", "再见，先生。"));
+        widget::awake(false);
+        brain.rest();
+        self.voice.rest();
+        self.follow_until = None;
+    }
 }
 
 impl Host for Room {
@@ -124,11 +326,11 @@ impl Host for Room {
         answer.is_some_and(|a| tools::is_yes(&ears::strip_wake(&a).unwrap_or(a)))
     }
 
-    /// The owner carried on talking before Power did anything: answer the whole sentence instead.
     fn took_bypass(&mut self) -> bool {
         std::mem::take(&mut self.bypass)
     }
 
+    /// The owner carried on talking before Power did anything: answer the whole sentence instead.
     fn abandon(&mut self) -> bool {
         !self.stopped() && self.may_join && self.ears.resumed()
     }
@@ -174,18 +376,7 @@ fn greeting() -> String {
 
 /// `asleep`: stay hidden until the wake phrase.
 pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
-    let mut room = Room {
-        ears,
-        whisper: Whisper::start()?,
-        turn: Turn::load(),
-        voice: Voice::new(),
-        interrupted: None,
-        may_join: true,
-        checked: 0,
-        stop: false,
-        indonesian: false,
-        bypass: false,
-    };
+    let mut room = Room::new(ears)?;
     if room.ears.is_live() {
         ears::watch_key();
     }
@@ -196,184 +387,27 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
     } else {
         room.say(&greeting());
     }
-    let mut follow_until: Option<Instant> = None;
-    // A request held back because the owner was still talking.
-    let mut held: Option<String> = None;
-    let mut joins = 0;
-    let mut battery_warned = 100;
-
     loop {
-        if held.is_none() {
-            let mut news = reminders::due();
-            let language = lang::other();
-            news.extend(reminders::low_battery(reminders::battery(), &mut battery_warned).map(|said| (said, language)));
-            if !news.is_empty() {
-                // Asleep, it appears for this only.
-                let awake = widget::is_awake();
-                widget::awake(true);
-                widget::heard("");
-                for (said, indonesian) in news {
-                    lang::set(indonesian);
-                    brain.said(&said);
-                    room.say(&said);
-                }
-                lang::set(language);
-                widget::awake(awake);
-                if !awake {
-                    room.voice.rest();
-                } else {
-                    follow_until = Some(Instant::now() + follow_up());
-                    widget::listen_for(follow_up());
-                }
-            }
+        if room.held.is_none() {
+            room.tell_news(brain);
         }
         // With something held, wait only for speech that has already started.
-        let audio = room.ears.next(Some(Instant::now() + if held.is_some() { Duration::ZERO } else { TICK }));
+        let wait = if room.held.is_some() { Duration::ZERO } else { TICK };
+        let audio = room.ears.next(Some(Instant::now() + wait));
         // `POWER_FOLLOW_UP=0` still asks for the name every time.
         if phone::unmuted() && widget::is_awake() && !follow_up().is_zero() {
-            let window = follow_up().max(RESUME);
-            follow_until = Some(Instant::now() + window);
-            widget::listen_for(window);
+            room.stay_open(follow_up().max(RESUME));
         }
-        if audio.is_none() && held.is_none() {
+        if audio.is_none() && room.held.is_none() {
             if room.ears.is_live() {
                 continue;
             }
             return Ok(()); // end of a recording
         }
-        let by_key = room.ears.by_key;
-        // Judged by when the sentence began, not when it was done.
-        let length = audio.as_ref().map_or(0.0, |a| a.len() as f32 / ears::RATE as f32);
-        let began = Instant::now() - Duration::from_secs_f32(length);
-        let heard = audio.as_ref().and_then(|a| room.hear(a, true));
-        if !widget::is_awake() {
-            // Asleep, nothing but the wake phrase or the talk key counts, and nothing else is written down.
-            if !(by_key && heard.is_some()) && heard.as_deref().and_then(ears::strip_wake).is_none() {
-                continue;
-            }
-            widget::awake(true);
-            brain.warm_up();
-            room.voice.wake();
-            log!("(woken)");
+        if let Some(request) = room.request(brain, audio.as_deref()) {
+            let request = room.with_the_rest(request, audio);
+            room.answer(brain, request);
         }
-        let interrupted = room.interrupted.take();
-
-        let mut request = match (held.take(), heard) {
-            (Some(first), Some(rest)) => format!("{first} {}", ears::strip_wake(&rest).unwrap_or(rest)),
-            (Some(first), None) => first,
-            (None, None) => continue,
-            (None, Some(text)) => {
-                // Talking over Power is talking to Power: no wake phrase needed.
-                let addressed = match &interrupted {
-                    Some(said) => Some(ears::after_wake(&text).unwrap_or_else(|| ears::strip_echo(&text, said))),
-                    None => ears::strip_wake(&text),
-                };
-                match addressed {
-                    Some(rest) => rest,
-                    None if by_key => text,
-                    None if follow_until.is_some_and(|until| began < until) => text,
-                    // While the hologram is up, sending it away needs no wake phrase.
-                    None if ears::is_farewell(&text) => text,
-                    None => {
-                        // On screen only: other people's talk does not belong in the log file, unless the owner wants it there.
-                        let ignored = format!("ignored (no \"hey Power\"): {text}");
-                        if keeps_ignored(std::env::var("POWER_LOG_IGNORED").ok().as_deref()) {
-                            log!("{ignored}");
-                        } else {
-                            println!("{ignored}");
-                        }
-                        continue;
-                    }
-                }
-            }
-        };
-
-        let mut latest = audio;
-        for _ in 0..=MAX_JOINS {
-            let sounds_unfinished = |a: &Vec<f32>| room.turn.as_mut().is_some_and(|turn| turn.is_unfinished(a));
-            let wait = if request.is_empty() {
-                AFTER_WAKE
-            } else if room.ears.by_key {
-                break; // letting go of the key ends the sentence
-            } else if ears::is_unfinished(&request) || latest.as_ref().is_some_and(sounds_unfinished) {
-                CONTINUATION
-            } else {
-                break;
-            };
-            widget::set(State::Listening);
-            latest = room.ears.next(Some(Instant::now() + wait));
-            let rest = latest.as_ref().and_then(|a| room.hear(a, true));
-            widget::set(State::Idle);
-            let Some(rest) = rest else { break };
-            log!("  (waited for the rest)");
-            request = format!("{request} {rest}").trim().to_string();
-        }
-        request = ears::tidy(&request);
-        // "Stop" said when there is nothing left to stop.
-        if ears::is_only_stop(&request) {
-            follow_until = Some(Instant::now() + follow_up());
-            widget::listen_for(follow_up());
-            continue;
-        }
-
-        lang::follow(&request, Some(room.indonesian));
-        if ears::is_farewell(&request) {
-            log!("you> {request}");
-            widget::heard(&request);
-            room.say(lang::say("Goodbye, sir.", "Sampai nanti, Tuan.", "再见，先生。"));
-            widget::awake(false);
-            brain.rest();
-            room.voice.rest();
-            follow_until = None;
-            continue;
-        }
-
-        if request.is_empty() {
-            // Only the name was said: answer in the language it was called in.
-            lang::set(room.indonesian);
-            widget::heard("");
-            room.say(lang::say("Yes, sir?", "Ya, Tuan?", "先生，请讲。"));
-        } else if let Some(done) = {
-            log!("you> {request}");
-            widget::heard(&request);
-            widget::set(State::Thinking);
-            let done = brain.instant(&request, &mut room);
-            widget::set(State::Idle);
-            done
-        } {
-            // Said nothing on success: the screen shows it, and you can give the next command at once.
-            if let Err(why) = done {
-                room.say(&why);
-            }
-        } else {
-            let started = Instant::now();
-            room.may_join = joins < MAX_JOINS;
-            (room.checked, room.stop) = (0, false);
-            widget::set(State::Thinking);
-            let reply = brain.ask(&request, &mut room);
-            widget::set(State::Idle);
-            log!("  (model took {:.1} s)", started.elapsed().as_secs_f32());
-            match reply {
-                Ok(Some(reply)) => room.say(&reply),
-                Ok(None) => {
-                    log!("  (you were still talking)");
-                    held = Some(request);
-                    joins += 1;
-                    continue;
-                }
-                Err(e) => {
-                    log!("error: {e}");
-                    room.say(lang::say(
-                        "My apologies, sir. I cannot reach the language model. Please try again.",
-                        "Maaf, Tuan, model bahasanya tidak bisa saya hubungi. Coba sebentar lagi.",
-                        "抱歉，先生，我连接不上语言模型，请稍后再试。",
-                    ));
-                }
-            }
-        }
-        joins = 0;
-        follow_until = Some(Instant::now() + follow_up());
-        widget::listen_for(follow_up());
     }
 }
 
