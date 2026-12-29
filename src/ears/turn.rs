@@ -1,12 +1,12 @@
 //! Whether a sentence was finished, by how it sounded: the voice falls at the end and hangs at a pause for thought.
 //! The model is Smart Turn (pipecat-ai, BSD 2-clause), which hears the last 8 seconds.
 
-use std::{f32::consts::TAU, path::Path};
+use std::f32::consts::TAU;
 
 use ort::{session::Session, value::TensorRef};
 
 use super::RATE;
-use crate::log;
+use crate::{config, log};
 
 const SAMPLES: usize = RATE as usize * 8;
 const WINDOW: usize = 400;
@@ -31,7 +31,7 @@ pub struct Turn {
 impl Turn {
     /// None without the model file: then only the words tell, as before.
     pub fn load() -> Option<Self> {
-        let path = Path::new(&std::env::var("LOCALAPPDATA").ok()?).join(r"power-whisper\models").join(MODEL);
+        let path = config::local().ok()?.join(r"power-whisper\models").join(MODEL);
         if !path.is_file() {
             return None;
         }

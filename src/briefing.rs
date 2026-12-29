@@ -1,7 +1,7 @@
 //! The day at a glance: the date, the weather, what is set for today and what is on the to-do list. Put together here and said
 //! as it is, since a small model garbles times and numbers.
 
-use crate::{lang, lists, reminders, tools};
+use crate::{lang, lists, pick, reminders, tools};
 
 /// "Ringkasan pagi", "apa agenda hari ini?", "brief me". Whole requests only: "ringkasan rapat hari ini" is about something else.
 pub fn wanted(request: &str) -> bool {
@@ -53,7 +53,7 @@ pub fn today() -> String {
         parts.push(format!("{}: {}.", lang::pick("To do", "Daftar tugas"), tasks.join(", ")));
     }
     if let Some((percent, false)) = reminders::battery().filter(|(percent, _)| *percent <= 30) {
-        parts.push(if lang::indonesian() { format!("Baterai tinggal {percent}%.") } else { format!("The battery is at {percent}%.") });
+        parts.push(pick!("The battery is at {percent}%.", "Baterai tinggal {percent}%."));
     }
     parts.join(" ")
 }

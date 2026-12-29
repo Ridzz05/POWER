@@ -15,7 +15,7 @@ use windows::Win32::{
     System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
 };
 
-use crate::{lang, log, screen};
+use crate::{lang, log, pick, screen};
 
 fn devices() -> windows::core::Result<IMMDeviceEnumerator> {
     unsafe {
@@ -67,10 +67,10 @@ pub fn mute_app(app: &str, mute: bool) -> Result<String, String> {
 fn each_sound(app: &str, change: impl Fn(&ISimpleAudioVolume) -> windows::core::Result<()>) -> Result<String, String> {
     let sounds = sounds_of(app).map_err(unchanged)?;
     if sounds.is_empty() {
-        return Err(match lang::indonesian() {
-            true => format!("{app} belum mengeluarkan suara, Tuan, jadi volumenya belum bisa diatur."),
-            false => format!("{app} has not played any sound yet, sir, so it has no volume to change."),
-        });
+        return Err(pick!(
+            "{app} has not played any sound yet, sir, so it has no volume to change.",
+            "{app} belum mengeluarkan suara, Tuan, jadi volumenya belum bisa diatur."
+        ));
     }
     sounds.iter().try_for_each(change).map_err(unchanged)?;
     Ok(format!("Changed the volume of {app}."))
@@ -353,11 +353,7 @@ fn space() -> String {
         let gb = |bytes: u64| super::answers::written((bytes as f64 / 1024f64.powi(3)).round(), id);
         let (name, free, all) =
             (disk.mount_point().display().to_string().replace([':', '\\'], ""), gb(disk.available_space()), gb(disk.total_space()));
-        if id {
-            format!("drive {name} sisa {free} dari {all} GB")
-        } else {
-            format!("drive {name} has {free} of {all} GB free")
-        }
+        pick!("drive {name} has {free} of {all} GB free", "drive {name} sisa {free} dari {all} GB")
     });
     let each = each.collect::<Vec<_>>().join(", ");
     if each.is_empty() {

@@ -12,14 +12,10 @@ mod windows;
 use serde_json::{json, Value};
 
 pub use self::settings::{bypass_wanted, follow_up_wanted};
-use crate::tools;
+use crate::{text::words, tools};
 
 /// A tool and its arguments.
 type Command = (&'static str, Value);
-
-fn words(text: &str) -> Vec<&str> {
-    text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect()
-}
 
 fn has(words: &[&str], list: &[&str]) -> bool {
     words.iter().any(|w| list.contains(w))

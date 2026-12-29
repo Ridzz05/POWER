@@ -144,7 +144,7 @@ fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
 }
 
 pub fn run(large: bool, ask: impl Fn(&str) -> Option<String>) -> Result<(), String> {
-    let local = PathBuf::from(std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA is not set")?);
+    let local = config::local()?;
     let parts = missing(&local, large);
     if parts.is_empty() {
         println!("Everything speech needs is installed. `power status` tells the rest.");

@@ -2,7 +2,10 @@
 
 use serde_json::Value;
 
-use crate::widget::tint_named;
+use crate::{
+    text::{self, words},
+    widget::tint_named,
+};
 
 /// Does `reply` say that a reminder is set when nothing was done in this exchange? `exchange` begins with the request.
 pub fn promises_reminder(exchange: &[Value], reply: &str) -> bool {
@@ -58,11 +61,10 @@ pub fn claims_close(exchange: &[Value], reply: &str) -> bool {
 
 /// Does `reply` say that the orb was changed when no tool ran? Then what it should be changed to, if that was said.
 pub fn claims_look(exchange: &[Value], reply: &str) -> Option<Option<&'static str>> {
-    let request = exchange[0]["content"].as_str().unwrap_or_default().split("\n(").next().unwrap_or_default().to_lowercase();
+    let request = text::said(exchange[0]["content"].as_str().unwrap_or_default()).to_lowercase();
     let reply = reply.to_lowercase();
-    let words = |text: &str| text.split(|c: char| !c.is_alphanumeric()).map(str::to_string).collect::<Vec<_>>();
     let (asked, said) = (words(&request), words(&reply));
-    let has = |text: &[String], list: &[&str]| text.iter().any(|w| list.contains(&w.as_str()));
+    let has = |text: &[&str], list: &[&str]| text.iter().any(|w| list.contains(w));
     let about = ["warna", "warnanya", "warnamu", "color", "colour", "orb", "orbnya", "hologram"];
     let claims = !exchange.iter().any(|m| m["role"] == "tool")
         && has(&asked, &about)
@@ -83,7 +85,7 @@ pub fn has_more(history: &[Value]) -> bool {
 /// done. `exchange` begins with the owner's request.
 pub fn only_reading(exchange: &[Value], name: &str) -> bool {
     let called = |tool: &str| exchange.iter().any(|m| m["tool_calls"].to_string().contains(&format!(r#""name":"{tool}""#)));
-    let request = exchange[0]["content"].as_str().unwrap_or_default().split("\n(").next().unwrap_or_default().trim();
+    let request = text::said(exchange[0]["content"].as_str().unwrap_or_default()).trim();
     // A command may need a look first ("skip the ad"), so the screen only counts when nothing but an answer is wanted.
     let question = asks_about_screen(request) || request.ends_with('?') && !asks_to_act(request);
     !matches!(name, "look" | "look_up") && !has_more(exchange) && (called("look_up") || called("look") && question)
@@ -100,7 +102,7 @@ fn is_news(words: &[&str]) -> bool {
     !acts
         && (has(&["berita", "kurs", "klasemen", "news", "headlines"])
             || asks
-                && words.iter().filter(|w| !w.is_empty()).count() > 2
+                && words.len() > 2
                 && has(&[
                     "harga", "skor", "saham", "price", "score", "sekarang", "terbaru", "terakhir", "latest", "current", "currently", "now",
                 ]))
@@ -109,7 +111,7 @@ fn is_news(words: &[&str]) -> bool {
 /// The tool without which a request can only be guessed at.
 pub fn needed(request: &str) -> Option<&'static str> {
     let request = request.to_lowercase().replace("layar penuh", "").replace("full screen", "");
-    let words: Vec<&str> = request.split(|c: char| !c.is_alphanumeric()).collect();
+    let words = words(&request);
     let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
     if has(&["screen", "layar", "layarku", "layarnya"]) {
         Some("look")

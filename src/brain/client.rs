@@ -73,6 +73,11 @@ impl Client {
         Ok(())
     }
 
+    /// Where requests go, and the key that is sent with them.
+    fn address(&self) -> (String, String) {
+        (format!("{}/chat/completions", self.config.api_base), format!("Bearer {}", self.config.api_key))
+    }
+
     /// Load the model, or wake the router, in the background: the first answer is by far the slowest.
     pub fn warm_up(&self) {
         if let Err(e) = self.start() {
@@ -80,8 +85,7 @@ impl Client {
         }
         let health = self.local().then(|| format!("{}/health", self.config.api_base));
         let agent = self.agent.clone();
-        let url = format!("{}/chat/completions", self.config.api_base);
-        let auth = format!("Bearer {}", self.config.api_key);
+        let (url, auth) = self.address();
         // The tools and the instructions are most of every request, and a local server keeps what it has read.
         let body = json!({"model": self.config.model, "max_tokens": 1, "thinking": {"type": "disabled"}, "tools": tools::specs(),
                           "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "hi"}]});
@@ -97,20 +101,14 @@ impl Client {
     /// Let the model look for lasting facts in what the owner said, in the background.
     /// `then` is sent once that is done.
     pub fn learn(&self, said: &str, then: Option<Value>) {
-        memory::learn(
-            self.agent.clone(),
-            format!("{}/chat/completions", self.config.api_base),
-            format!("Bearer {}", self.config.api_key),
-            self.config.model.clone(),
-            said.to_string(),
-            then,
-        );
+        let (url, auth) = self.address();
+        memory::learn(self.agent.clone(), url, auth, self.config.model.clone(), said.to_string(), then);
     }
 
     /// The same at once, for "remember this": what was saved, or None.
     pub fn remember(&self, said: &str, earlier: &[String]) -> Option<String> {
-        let url = format!("{}/chat/completions", self.config.api_base);
-        memory::remember(&self.agent, &url, &format!("Bearer {}", self.config.api_key), &self.config.model, said, earlier)
+        let (url, auth) = self.address();
+        memory::remember(&self.agent, &url, &auth, &self.config.model, said, earlier)
     }
 
     /// The model's message, from whichever of up to two requests answers first.
@@ -118,8 +116,7 @@ impl Client {
         self.wait_for_server()?;
         // A server on this PC answers one request at a time: a second would only make both slower.
         let hedge_after = if self.local() { TIMEOUT } else { HEDGE_AFTER };
-        let url = format!("{}/chat/completions", self.config.api_base);
-        let auth = format!("Bearer {}", self.config.api_key);
+        let (url, auth) = self.address();
         let (answer, answers) = mpsc::channel();
         let send = || {
             let (agent, url, auth, body, answer) = (self.agent.clone(), url.clone(), auth.clone(), body.clone(), answer.clone());

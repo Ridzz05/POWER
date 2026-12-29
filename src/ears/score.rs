@@ -3,10 +3,11 @@
 use std::path::Path;
 
 use super::{resample, wav, Whisper};
+use crate::text;
 
 /// Only the words count: whisper.cpp decides about capitals and punctuation by itself.
 fn words(text: &str) -> Vec<String> {
-    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect()
+    text::words(&text.to_lowercase()).into_iter().map(String::from).collect()
 }
 
 /// Transcribe every `name.wav` in the folder and compare it with what `name.txt` says was spoken.

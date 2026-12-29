@@ -2,14 +2,13 @@
 
 use std::{
     io::Read,
-    path::Path,
     process::{Child, Command},
     sync::{Arc, Mutex},
     time::Duration,
 };
 
 use super::playback::{play, Clip};
-use crate::system;
+use crate::{config, system};
 
 const PORT: u16 = 8188;
 /// Used unless `POWER_VOICE` names another of Pocket's voices, such as george, paul or charles.
@@ -24,8 +23,7 @@ pub struct Pocket {
 
 impl Pocket {
     pub fn start() -> Result<Self, String> {
-        let local = std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA is not set")?;
-        let folder = Path::new(&local).join(r"power-voice\pocket");
+        let folder = config::local()?.join(r"power-voice\pocket");
         let exe = std::fs::read_dir(&folder)
             .into_iter()
             .flatten()

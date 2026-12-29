@@ -2,6 +2,8 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 
+use crate::text;
+
 const ID: u8 = 1;
 const ZH: u8 = 2;
 
@@ -88,6 +90,18 @@ pub fn say<'a>(english: &'a str, indonesian: &'a str, mandarin: &'a str) -> &'a 
     }
 }
 
+/// `pick` for sentences with something filled in, as in `format!`.
+#[macro_export]
+macro_rules! pick {
+    ($english:literal, $indonesian:literal) => {
+        if $crate::lang::indonesian() {
+            format!($indonesian)
+        } else {
+            format!($english)
+        }
+    };
+}
+
 pub fn pick<'a>(english: &'a str, indonesian: &'a str) -> &'a str {
     if self::indonesian() {
         indonesian
@@ -118,21 +132,21 @@ pub fn evidence(text: &str) -> i32 {
         "this", "to", "turn", "was", "what", "when", "where", "which", "who", "why", "will", "with", "would", "yes", "you", "your",
         "evening", "change", "color", "colour", "make",
     ];
-    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).map(|w| INDONESIAN.contains(&w) as i32 - ENGLISH.contains(&w) as i32).sum()
+    text::words(&text.to_lowercase()).iter().map(|w| INDONESIAN.contains(w) as i32 - ENGLISH.contains(w) as i32).sum()
 }
 
 /// Is this answer in the other language? Not when the owner asked about that language; quotations do not count.
 pub fn is_wrong(reply: &str, request: &str) -> bool {
     if chinese_enabled() {
-        let asked = request.split("\n(").next().unwrap_or_default().to_lowercase();
+        let asked = text::said(request).to_lowercase();
         let about = ["english", "chinese", "mandarin", "英语", "英文", "中文"].iter().any(|w| asked.contains(w));
         let own: String = reply.split(['"', '“', '”']).step_by(2).collect::<Vec<_>>().join(" ");
         return !about && !own.trim().is_empty() && has_han(&own) != chinese();
     }
     let (other, sign) = if indonesian() { (["inggris", "english"], -1) } else { (["indonesia", "indonesian"], 1) };
-    let request = request.split("\n(").next().unwrap_or_default().to_lowercase();
+    let request = text::said(request).to_lowercase();
     let own: String = reply.split(['"', '“', '”']).step_by(2).collect::<Vec<_>>().join(" ");
-    both() && !request.split(|c: char| !c.is_alphanumeric()).any(|w| other.contains(&w)) && evidence(&own) * sign > 0
+    both() && !text::words(&request).iter().any(|w| other.contains(w)) && evidence(&own) * sign > 0
 }
 
 /// "Jam setengah enam" is 05:30 and "sejam" 60 minutes; a small model takes them for 06:30 and one minute.

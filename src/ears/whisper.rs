@@ -8,7 +8,7 @@ use std::{
 };
 
 use super::wav;
-use crate::{lang, log, system};
+use crate::{config, lang, log, system};
 
 const PORT: u16 = 8178;
 const GROQ: &str = "https://api.groq.com/openai/v1/audio/transcriptions";
@@ -76,9 +76,8 @@ pub struct Whisper {
 
 impl Whisper {
     pub fn start() -> Result<Self, String> {
-        let local = std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA is not set")?;
         let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(60))).build().into();
-        let mut whisper = Self { dir: Path::new(&local).join("power-whisper"), server: None, agent, groq_failed: None };
+        let mut whisper = Self { dir: config::local()?.join("power-whisper"), server: None, agent, groq_failed: None };
         whisper.launch()?;
         Ok(whisper)
     }
@@ -241,8 +240,7 @@ mod tests {
         lang::speak_both();
         let mut whisper = Whisper::start().unwrap();
         let mut right = std::collections::BTreeMap::<String, (usize, usize)>::new();
-        let plain =
-            |text: &str| text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+        let plain = |text: &str| crate::text::words(&text.to_lowercase()).join(" ");
         let begun = std::time::Instant::now();
         for file in std::fs::read_dir(std::env::var("HEAR").expect("a folder")).unwrap().flatten() {
             let name = file.file_name().to_string_lossy().into_owned();

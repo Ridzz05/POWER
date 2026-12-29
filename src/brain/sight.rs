@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 
 use super::{client::Client, Host};
-use crate::{lang, screen, tools, widget};
+use crate::{lang, pick, screen, tools, widget};
 
 fn see(client: &Client, instruction: String) -> Result<String, String> {
     let body = json!({"model": client.config.vision_model, "thinking": {"type": "disabled"}, "max_tokens": 300,
@@ -63,13 +63,8 @@ pub fn click(client: &Client, target: &str, twice: bool, ask: bool, host: &mut d
             )
         },
     )?;
-    let (x, y) = point(&answer).ok_or_else(|| {
-        if lang::indonesian() {
-            format!("Maaf, Tuan, {target} tidak saya temukan di layar.")
-        } else {
-            format!("I cannot see {target} on the screen.")
-        }
-    })?;
+    let (x, y) =
+        point(&answer).ok_or_else(|| pick!("I cannot see {target} on the screen.", "Maaf, Tuan, {target} tidak saya temukan di layar."))?;
     if twice {
         screen::double_click(x, y)?;
         return Ok(format!("Double-clicked {target}."));

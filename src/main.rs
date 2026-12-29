@@ -16,6 +16,7 @@ mod session;
 mod setup;
 mod status;
 mod system;
+mod text;
 mod tools;
 mod voice;
 mod widget;

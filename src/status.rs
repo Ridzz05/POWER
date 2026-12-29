@@ -1,12 +1,11 @@
 //! `power status`: what is installed and running, and what is missing, without starting anything.
 
-use std::{
-    net::TcpStream,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{net::TcpStream, path::Path, process::Command};
 
-use crate::{config::Config, ears, phone, system};
+use crate::{
+    config::{self, Config},
+    ears, phone, system,
+};
 
 struct Line {
     good: bool,
@@ -64,7 +63,7 @@ fn model() -> Vec<Line> {
 
 /// False when something Power cannot do without is missing.
 pub fn show() -> Result<(), String> {
-    let local = PathBuf::from(std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA is not set")?);
+    let local = config::local()?;
     let running = TcpStream::connect(("127.0.0.1", system::PORT)).is_ok();
     let mut lines = vec![
         line(true, "Power", if running { "running" } else { "not running" }),

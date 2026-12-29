@@ -25,7 +25,7 @@ use windows::{
 };
 
 use super::{apps, launch, refused};
-use crate::lang;
+use crate::{pick, text::words};
 
 /// Reading every folder of a PC takes 9 s, and most of a minute the first time after a start. Nobody waits that long.
 const PATIENCE: Duration = Duration::from_secs(6);
@@ -112,7 +112,7 @@ impl Search<'_> {
     fn judge(&self, name: &str, entry: &DirEntry, worst: usize) -> Option<Match> {
         // "CV" is short, but a word of its own in "CV Ilham.pdf".
         let is_word = |w: &str| !self.endings.is_empty() && w.eq_ignore_ascii_case(self.name);
-        let rank = apps::rank(self.name, name).or_else(|| name.split(|c: char| !c.is_alphanumeric()).any(is_word).then_some(CERTAIN));
+        let rank = apps::rank(self.name, name).or_else(|| words(name).into_iter().any(is_word).then_some(CERTAIN));
         let (rank, path) = (rank.filter(|rank| *rank <= worst)?, entry.path());
         let within =
             |folder: &Path| folder.file_name().and_then(|n| apps::rank(self.inside, &n.to_string_lossy())).is_some_and(|r| r <= CERTAIN);
@@ -200,11 +200,7 @@ pub fn open(args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> Result<Strin
     let (thing, is_file) = if endings.is_empty() { ("folder", false) } else { ("file", true) };
     let root = PathBuf::from(format!(r"{drive}:\"));
     if !drive.is_empty() && !root.is_dir() {
-        return Err(if lang::indonesian() {
-            format!("Drive {drive} tidak ada di komputer ini, Tuan.")
-        } else {
-            format!("There is no drive {drive} on this PC, sir.")
-        });
+        return Err(pick!("There is no drive {drive} on this PC, sir.", "Drive {drive} tidak ada di komputer ini, Tuan."));
     }
     if name.is_empty() {
         return launch::open(&address(&root)).map(|_| format!("Opened drive {drive}."));
@@ -226,22 +222,15 @@ pub fn open(args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> Result<Strin
     let whole = || find(&format!("{name} di {inside}"), endings, "", roots(), usize::MAX, false).filter(|_| !inside.is_empty());
     let Some((path, sure)) = owned().or_else(below).or_else(|| find(name, endings, inside, roots(), usize::MAX, !is_file)).or_else(whole)
     else {
-        return Err(if lang::indonesian() {
-            format!("Saya tidak menemukan {thing} {name}, Tuan. Coba sebutkan drive atau folder induknya.")
-        } else {
-            format!("I did not find a {thing} called {name}, sir. Try naming its drive or the folder it is in.")
-        });
+        return Err(pick!(
+            "I did not find a {thing} called {name}, sir. Try naming its drive or the folder it is in.",
+            "Saya tidak menemukan {thing} {name}, Tuan. Coba sebutkan drive atau folder induknya."
+        ));
     };
     let found = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
     let target = if is_file { path.display().to_string() } else { address(&path) };
     let ask = !sure || is_file && launch::needs_confirmation(&target);
-    if ask
-        && !confirm(&if lang::indonesian() {
-            format!("Boleh saya buka {thing} {found}?")
-        } else {
-            format!("Should I open the {thing} {found}?")
-        })
-    {
+    if ask && !confirm(&pick!("Should I open the {thing} {found}?", "Boleh saya buka {thing} {found}?")) {
         return Err(refused());
     }
     launch::open(&target).map(|_| format!("Opened the {thing} {found}."))

@@ -128,6 +128,29 @@ fn work_out(parts: &[Part]) -> Option<f64> {
         };
         return Some(whole * (1.0 + if *sign == '+' { *part } else { -part } / 100.0));
     }
+    let (mut numbers, mut signs) = numbers_and_signs(parts)?;
+    for of_equal_rank in ["^", "*/", "+-"] {
+        let mut at = 0;
+        while at < signs.len() {
+            if of_equal_rank.contains(signs[at]) {
+                let (a, b) = (numbers[at], numbers.remove(at + 1));
+                numbers[at] = match signs.remove(at) {
+                    '^' => a.powf(b),
+                    '*' => a * b,
+                    '/' => a / b,
+                    '+' => a + b,
+                    _ => a - b,
+                };
+            } else {
+                at += 1;
+            }
+        }
+    }
+    numbers.pop()
+}
+
+/// The numbers, with a percentage as its part of one, and the signs between them.
+fn numbers_and_signs(parts: &[Part]) -> Option<(Vec<f64>, Vec<char>)> {
     let mut numbers = Vec::new();
     let mut signs = Vec::new();
     let mut percent = Vec::new();
@@ -153,24 +176,7 @@ fn work_out(parts: &[Part]) -> Option<f64> {
     for (n, part) in numbers.iter_mut().zip(&percent) {
         *n /= if *part { 100.0 } else { 1.0 };
     }
-    for of_equal_rank in ["^", "*/", "+-"] {
-        let mut at = 0;
-        while at < signs.len() {
-            if of_equal_rank.contains(signs[at]) {
-                let (a, b) = (numbers[at], numbers.remove(at + 1));
-                numbers[at] = match signs.remove(at) {
-                    '^' => a.powf(b),
-                    '*' => a * b,
-                    '/' => a / b,
-                    '+' => a + b,
-                    _ => a - b,
-                };
-            } else {
-                at += 1;
-            }
-        }
-    }
-    numbers.pop()
+    Some((numbers, signs))
 }
 
 /// With separators as the language writes them, and four decimals at most, or three digits that count when it is tiny.

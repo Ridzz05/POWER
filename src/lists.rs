@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use crate::{config, lang, tools};
+use crate::{config, lang, pick, tools};
 
 /// What was asked of which list.
 #[derive(Debug, PartialEq)]
@@ -131,52 +131,52 @@ fn title(list: &str) -> String {
     }
 }
 
+/// Where `thing` is on the list called `name`: by the whole of it, or by a part that only one has.
+fn place(things: &[String], thing: &str, name: &str) -> Result<usize, String> {
+    let wanted = thing.to_lowercase();
+    if let Some(exact) = things.iter().position(|t| t.to_lowercase() == wanted) {
+        return Ok(exact);
+    }
+    let near: Vec<usize> = (0..things.len()).filter(|&i| things[i].to_lowercase().contains(&wanted)).collect();
+    match near[..] {
+        [only] => Ok(only),
+        [] => Err(pick!("{thing} is not on {name}, sir.", "{thing} tidak ada di {name}, Tuan.")),
+        _ => Err(pick!(
+            "Several things on {name} match {thing}. Which one, sir?",
+            "Ada beberapa yang cocok dengan {thing} di {name}. Yang mana, Tuan?"
+        )),
+    }
+}
+
 /// Carry it out on the text of `lists.md`: the new text, when it changes, and what to say.
 fn change(text: &str, wish: &Wish) -> Result<(Option<String>, String), String> {
     let (Wish::Add(list, _) | Wish::Remove(list, _) | Wish::Read(list) | Wish::Clear(list) | Wish::Undo(list)) = wish;
     let (mut things, name) = (find(text, list).map(|f| f.0).unwrap_or_default(), title(list));
-    let id = lang::indonesian();
     Ok(match wish {
         Wish::Add(_, thing) => {
             things.push(thing.clone());
-            let said = if id { format!("Sudah saya tulis di {name}: {thing}.") } else { format!("Added to {name}: {thing}.") };
+            let said = pick!("Added to {name}: {thing}.", "Sudah saya tulis di {name}: {thing}.");
             (Some(with(text, list, &things)), said)
         }
         Wish::Remove(_, thing) => {
-            let wanted = thing.to_lowercase();
-            let exact = things.iter().position(|t| t.to_lowercase() == wanted);
-            let near: Vec<usize> = (0..things.len()).filter(|&i| things[i].to_lowercase().contains(&wanted)).collect();
-            let Some(at) = exact.or((near.len() == 1).then(|| near[0])) else {
-                return Err(match (near.is_empty(), id) {
-                    (true, true) => format!("{thing} tidak ada di {name}, Tuan."),
-                    (true, false) => format!("{thing} is not on {name}, sir."),
-                    (false, true) => format!("Ada beberapa yang cocok dengan {thing} di {name}. Yang mana, Tuan?"),
-                    (false, false) => format!("Several things on {name} match {thing}. Which one, sir?"),
-                });
-            };
-            let gone = things.remove(at);
-            let said = if id { format!("Sudah saya hapus dari {name}: {gone}.") } else { format!("Removed from {name}: {gone}.") };
+            let gone = things.remove(place(&things, thing, &name)?);
+            let said = pick!("Removed from {name}: {gone}.", "Sudah saya hapus dari {name}: {gone}.");
             (Some(with(text, list, &things)), said)
         }
-        Wish::Clear(_) => (Some(with(text, list, &[])), if id { format!("Sudah kosong: {name}.") } else { format!("Emptied {name}.") }),
+        Wish::Clear(_) => (Some(with(text, list, &[])), pick!("Emptied {name}.", "Sudah kosong: {name}.")),
         Wish::Undo(_) => {
             let before = BEFORE.lock().unwrap().as_ref().map(|text| find(text, list).map(|f| f.0).unwrap_or_default());
             let Some(before) = before.filter(|before| *before != things) else {
-                return Err(if id {
-                    format!("Tidak ada yang perlu dikembalikan di {name}, Tuan.")
-                } else {
-                    format!("There is nothing to undo on {name}, sir.")
-                });
+                return Err(pick!("There is nothing to undo on {name}, sir.", "Tidak ada yang perlu dikembalikan di {name}, Tuan."));
             };
             let now = if before.is_empty() { lang::pick("empty", "kosong").into() } else { before.join(", ") };
-            let said = if id { format!("Sudah seperti semula, {name}: {now}.") } else { format!("As it was before, {name}: {now}.") };
+            let said = pick!("As it was before, {name}: {now}.", "Sudah seperti semula, {name}: {now}.");
             (Some(with(text, list, &before)), said)
         }
-        Wish::Read(_) if things.is_empty() => {
-            (None, if id { format!("Belum ada isinya, Tuan: {name}.") } else { format!("There is nothing on {name}, sir.") })
-        }
+        Wish::Read(_) if things.is_empty() => (None, pick!("There is nothing on {name}, sir.", "Belum ada isinya, Tuan: {name}.")),
         Wish::Read(_) => {
-            (None, if id { format!("Isi {name}: {}.", things.join(", ")) } else { format!("On {name}: {}.", things.join(", ")) })
+            let all = things.join(", ");
+            (None, pick!("On {name}: {all}.", "Isi {name}: {all}."))
         }
     })
 }
@@ -190,7 +190,7 @@ pub fn carry_out(wish: &Wish, confirm: &mut dyn FnMut(&str) -> bool) -> Result<S
     };
     if let Wish::Clear(list) = wish {
         let name = title(list);
-        if !confirm(&if lang::indonesian() { format!("Boleh saya kosongkan {name}?") } else { format!("Should I empty {name}?") }) {
+        if !confirm(&pick!("Should I empty {name}?", "Boleh saya kosongkan {name}?")) {
             return Err(crate::tools::refused());
         }
     }

@@ -22,6 +22,11 @@ pub fn root() -> PathBuf {
     [Some(here), beside].into_iter().flatten().find(|folder| folder.join(".env").is_file()).unwrap_or(project)
 }
 
+/// Where the models, the voices and the installed copy are.
+pub fn local() -> Result<PathBuf, String> {
+    std::env::var("LOCALAPPDATA").map(PathBuf::from).map_err(|_| "LOCALAPPDATA is not set".into())
+}
+
 /// Write one of Power's own files whole or not at all: a power cut half way must not cost the reminders or the memory.
 pub fn save(file: &str, text: &str) -> std::io::Result<()> {
     replace(&root().join(file), text)

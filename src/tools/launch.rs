@@ -15,7 +15,7 @@ use windows_sys::Win32::{
 };
 
 use super::{apps, folders};
-use crate::{lang, system::wide};
+use crate::{pick, system::wide, text::words};
 
 /// Whatever opens a command line, by the names people use for it.
 fn is_terminal(name: &str) -> bool {
@@ -47,7 +47,7 @@ pub fn is_browser(said: &str) -> bool {
 /// "Browser apa yang saya pakai?": answered from Windows, as a small model looks at the screen for it.
 pub fn browser_asked(request: &str) -> Option<String> {
     let lower = request.to_lowercase();
-    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let words = words(&lower);
     let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
     let asked = has(&["browser", "browserku", "peramban"])
         && has(&["apa", "what", "which", "mana"])
@@ -55,7 +55,7 @@ pub fn browser_asked(request: &str) -> Option<String> {
         && has(&["pakai", "gunakan", "punya", "use", "using", "is", "default", "bawaan", "utama", "browserku"])
         && words.len() <= 8;
     let (name, _) = browser().filter(|_| asked)?;
-    Some(if lang::indonesian() { format!("Browser Tuan adalah {name}.") } else { format!("Your browser is {name}, sir.") })
+    Some(pick!("Your browser is {name}, sir.", "Browser Tuan adalah {name}."))
 }
 
 /// Windows also opens "winword" and the like, which are registered under "App Paths" and not on PATH.
@@ -96,11 +96,10 @@ pub fn resolve(target: &str) -> Result<(String, String, bool), String> {
         }
         // Asking whether to open what is not there would only waste a "yes".
         if !target.is_empty() && !Path::new(target).exists() && !on_path() {
-            return Err(if lang::indonesian() {
-                format!("Saya tidak menemukan aplikasi {target} di komputer ini, Tuan.")
-            } else {
-                format!("I cannot find an app called {target} on this PC, sir.")
-            });
+            return Err(pick!(
+                "I cannot find an app called {target} on this PC, sir.",
+                "Saya tidak menemukan aplikasi {target} di komputer ini, Tuan."
+            ));
         }
     }
     Ok((target.into(), expand(target), needs_confirmation(target)))
@@ -156,11 +155,7 @@ pub fn open(target: &str) -> Result<String, String> {
     if code > 32 {
         Ok(format!("Opened {target}."))
     } else {
-        Err(if lang::indonesian() {
-            format!("Maaf, Tuan, {target} tidak bisa dibuka.")
-        } else {
-            format!("Windows could not open {target} (code {code}).")
-        })
+        Err(pick!("Windows could not open {target} (code {code}).", "Maaf, Tuan, {target} tidak bisa dibuka."))
     }
 }
 

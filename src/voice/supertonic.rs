@@ -1,11 +1,11 @@
 //! Supertonic's voice, made inside this program: one calm man for both English and Indonesian.
 
-use std::{collections::HashMap, path::Path, sync::Weak};
+use std::{collections::HashMap, sync::Weak};
 
 use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsModelConfig, OfflineTtsSupertonicModelConfig};
 
 use super::playback::SharedClip;
-use crate::lang;
+use crate::{config, lang};
 
 pub const RATE: f64 = 44_100.0;
 /// The deepest of its five men, and the clearest in both languages.
@@ -14,8 +14,7 @@ const SPEAKER: i32 = 6;
 const OPENING: usize = 15;
 
 pub fn load() -> Result<OfflineTts, String> {
-    let local = std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA is not set")?;
-    let dir = Path::new(&local).join(r"power-voice\sherpa-onnx-supertonic-3-tts-int8-2026-05-11");
+    let dir = config::local()?.join(r"power-voice\sherpa-onnx-supertonic-3-tts-int8-2026-05-11");
     let file = |name: &str| {
         let path = dir.join(name);
         path.is_file().then(|| Some(path.display().to_string())).ok_or(format!("{} is missing", path.display()))

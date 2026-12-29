@@ -14,7 +14,7 @@ use std::{
 
 pub use elements::{in_search_box, press as press_labelled, press_at, select_tab, select_tab_at, tabs};
 
-use crate::lang;
+use crate::{lang, pick};
 use base64::Engine;
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HWND, LPARAM, RECT},
@@ -326,17 +326,16 @@ pub fn close_app(name: &str) -> Result<String, String> {
     }
 }
 
-/// Ask every app but those in `keep` ("" for the one in front) to close, after a yes that names them. Nothing is closed when
-/// one of `keep` is not open: it may have been misheard. Terminals and Claude stay open, as in `close_app`.
-pub fn close_all_but(keep: &[String], confirm: &mut dyn FnMut(&str) -> bool) -> Result<String, String> {
+/// The windows that go when only `keep` stays ("" for the one in front), with their apps' names.
+fn all_but(keep: &[String]) -> Result<Vec<(HWND, String)>, String> {
     let mut kept = Vec::new();
     for name in keep {
         let windows = if name.is_empty() { vec![(window_of("")?, front().0, front().1)] } else { windows_of(name) };
         if windows.is_empty() {
-            return Err(match lang::indonesian() {
-                true => format!("{name} tidak sedang terbuka, Tuan, jadi tidak ada yang saya tutup."),
-                false => format!("{name} is not open, sir, so I closed nothing."),
-            });
+            return Err(pick!(
+                "{name} is not open, sir, so I closed nothing.",
+                "{name} tidak sedang terbuka, Tuan, jadi tidak ada yang saya tutup."
+            ));
         }
         kept.extend(windows);
     }
@@ -349,6 +348,13 @@ pub fn close_all_but(keep: &[String], confirm: &mut dyn FnMut(&str) -> bool) -> 
             closing.push((window, app_of(&title)));
         }
     }
+    Ok(closing)
+}
+
+/// Ask every app but those in `keep` ("" for the one in front) to close, after a yes that names them. Nothing is closed when
+/// one of `keep` is not open: it may have been misheard. Terminals and Claude stay open, as in `close_app`.
+pub fn close_all_but(keep: &[String], confirm: &mut dyn FnMut(&str) -> bool) -> Result<String, String> {
+    let closing = all_but(keep)?;
     let mut names: Vec<&str> = closing.iter().map(|(_, name)| name.as_str()).collect();
     names.sort_unstable();
     names.dedup();
@@ -356,10 +362,7 @@ pub fn close_all_but(keep: &[String], confirm: &mut dyn FnMut(&str) -> bool) -> 
     if names.is_empty() {
         return Err(lang::pick("There is nothing else to close, sir.", "Tidak ada yang lain untuk ditutup, Tuan.").into());
     }
-    if !confirm(&match lang::indonesian() {
-        true => format!("Yang akan ditutup: {names}. Boleh?"),
-        false => format!("This closes {names}. Should I?"),
-    }) {
+    if !confirm(&pick!("This closes {names}. Should I?", "Yang akan ditutup: {names}. Boleh?")) {
         return Err(crate::tools::refused());
     }
     let mut refused = Vec::new();
@@ -409,10 +412,11 @@ fn window_of(name: &str) -> Result<HWND, String> {
         };
     }
     // Windows lists them front to back.
-    windows_of(name).into_iter().next().map(|(window, ..)| window).ok_or_else(|| match lang::indonesian() {
-        true => format!("Tidak ada jendela {name} yang terbuka, Tuan."),
-        false => format!("no window of {name} is open"),
-    })
+    windows_of(name)
+        .into_iter()
+        .next()
+        .map(|(window, ..)| window)
+        .ok_or_else(|| pick!("no window of {name} is open", "Tidak ada jendela {name} yang terbuka, Tuan."))
 }
 
 fn about(monitor: HMONITOR) -> MONITORINFO {

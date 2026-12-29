@@ -5,7 +5,7 @@ use std::{sync::Mutex, time::Duration};
 use serde_json::{json, Value};
 
 use super::{encode, launch::open};
-use crate::{lang, log, memory, reminders};
+use crate::{lang, log, memory, pick, reminders, text};
 
 fn get(url: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
     agent().get(url).header("Accept-Language", lang::pick("en", "id")).call().map_err(|e| e.to_string())
@@ -177,7 +177,7 @@ pub fn home() -> Option<String> {
 /// A plain question about the weather: the arguments of the tool. A small model makes the answer up instead of asking.
 pub fn weather_wanted(request: &str) -> Option<Value> {
     let lower = request.to_lowercase();
-    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let words = text::words(&lower);
     let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
     let about = has(&["cuaca", "cuacanya", "hujan", "gerimis", "payung", "weather", "rain", "raining", "umbrella"])
         || has(&["suhu", "temperature", "panas", "dingin", "hot", "cold"]) && (has(&["luar", "outside"]) || city(request).is_some());
@@ -239,11 +239,7 @@ fn whereabouts(place: &str, fail: impl Fn(String) -> String) -> Result<(String, 
             .clone(),
     };
     let (Some(latitude), Some(longitude)) = (found["latitude"].as_f64(), found["longitude"].as_f64()) else {
-        return Err(if lang::indonesian() {
-            format!("Maaf, Tuan, saya tidak menemukan kota {place}.")
-        } else {
-            format!("I cannot find a city called {place}, sir.")
-        });
+        return Err(pick!("I cannot find a city called {place}, sir.", "Maaf, Tuan, saya tidak menemukan kota {place}."));
     };
     *KNOWN.lock().unwrap() = Some((place.to_string(), found.clone()));
     Ok((found["name"].as_str().unwrap_or(place).trim_start_matches("Kota ").to_string(), latitude, longitude))

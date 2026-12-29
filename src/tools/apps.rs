@@ -19,7 +19,7 @@ use windows::{
     },
 };
 
-use crate::log;
+use crate::{log, text};
 
 /// An app by the name Windows shows, and what opens it.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,7 +69,7 @@ fn installed() -> Vec<App> {
 /// The words that tell apps apart: "Microsoft Word" is "Word", "aplikasi Docker Desktop" is "Docker".
 fn words(name: &str) -> Vec<String> {
     let name = name.to_lowercase().replace(['\'', '\u{2019}'], "").replace("vs code", "visual studio code");
-    let all: Vec<String> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(Into::into).collect();
+    let all: Vec<String> = text::words(&name).into_iter().map(Into::into).collect();
     let common = ["microsoft", "aplikasi", "app", "application", "game", "desktop", "the", "a", "my", "saya", "di"];
     let telling: Vec<String> = all.iter().filter(|w| !common.contains(&w.as_str())).cloned().collect();
     if telling.is_empty() {

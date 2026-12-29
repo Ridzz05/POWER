@@ -5,7 +5,7 @@ use std::{sync::Mutex, thread};
 
 use serde_json::{json, Value};
 
-use crate::{config, log, tools};
+use crate::{config, log, text::words, tools};
 
 const LIMIT: usize = 2500; // characters, all of it sent with every request
 const LONGEST_FACT: usize = 200;
@@ -187,7 +187,7 @@ fn lasting(fact: &str) -> bool {
 fn concerns(said: &str, fact: &str) -> bool {
     let (said, fact) = (said.to_lowercase(), fact.to_lowercase());
     ["lupa", "hapus", "forget", "delete", "remove"].iter().any(|w| said.contains(w))
-        || said.split(|c: char| !c.is_alphanumeric()).any(|w| w.chars().count() > 3 && fact.contains(w))
+        || words(&said).iter().any(|w| w.chars().count() > 3 && fact.contains(w))
         || crate::lang::has_han(&said)
 }
 

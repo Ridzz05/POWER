@@ -1,5 +1,17 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ilham Fajri's agent: repeated code in one place
+- New `src/text.rs`: `words` (a request cut into words) and `said` (the request without the note for the model). Use these instead of
+  splitting again. `Brain::requests` gives what the owner said, the newest first.
+- New macro `pick!("English {x}", "Indonesian {x}")`: `lang::pick` for sentences with something filled in. 28 `if lang::indonesian()`
+  blocks became one line each.
+- New `config::local()`: `%LOCALAPPDATA%`, where the models are.
+- `work_out`, `lists::change` and `close_all_but` were split. Nothing was renamed or removed, and nothing should behave differently.
+- Checked: the tests; a million random sums, old against new; every sentence is still there, in the right language; `power status`
+  finds the models. Tried with Qwen3.5 4B: two spoken requests from a recording and nine typed ones, with sums, lists and reminders.
+  Not tried: Indonesian by voice; `the_model_picks` was not run again.
+- On your side: rebuild. Your own functions are as they were.
+
 ## 2026-12-29, Ilham Fajri's agent: shorter functions, and no wait for the list of apps
 - `brain/instant.rs` is now the order of the rules only; the rules are in `brain/instant/` by topic, and whole sentences are a table in
   `phrases.rs`: add new ones there. `converse`, `answer`, `tools::run`, the hologram's window, sums and conversions are split, too.

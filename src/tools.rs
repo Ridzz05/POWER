@@ -28,7 +28,7 @@ use self::{
     command::{powershell, warning},
     launch::{expand, open, resolve, web_address},
 };
-use crate::{lang, log, reminders, screen};
+use crate::{lang, log, pick, reminders, screen};
 
 /// Keys that may be pressed several times for one request. Not Enter: each one may send something.
 pub const REPEATABLE: [&str; 6] = ["back", "next_tab", "previous_tab", "reopen_tab", "zoom_in", "zoom_out"];
@@ -109,7 +109,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
 
 fn open_target(target: &str, confirm: &mut dyn FnMut(&str) -> bool) -> Result<String, String> {
     let (name, file, ask) = resolve(&web_address(target))?;
-    let question = if lang::indonesian() { format!("Boleh saya buka {name}?") } else { format!("Should I open {name}?") };
+    let question = pick!("Should I open {name}?", "Boleh saya buka {name}?");
     if ask && !confirm(&question) {
         return Err(refused());
     }
@@ -131,20 +131,20 @@ fn close_other_tabs() -> Result<String, String> {
 
 fn close_titled(title: &str) -> Result<String, String> {
     if !screen::select_tab(title)? {
-        return Err(match lang::indonesian() {
-            true => format!("Saya tidak menemukan satu tab bernama {title} di jendela depan, Tuan."),
-            false => format!("I did not find one tab called {title} in the front window, sir."),
-        });
+        return Err(pick!(
+            "I did not find one tab called {title} in the front window, sir.",
+            "Saya tidak menemukan satu tab bernama {title} di jendela depan, Tuan."
+        ));
     }
     thread::sleep(SETTLE);
     screen::press("close_tab").map(|_| "Closed the tab.".into())
 }
 
 fn type_text(text: &str, confirm: &mut dyn FnMut(&str) -> bool) -> Result<String, String> {
-    let question = match lang::indonesian() {
-        true => format!("Yang terbuka di depan adalah terminal. Boleh saya ketik {text} di sana?"),
-        false => format!("A terminal is in front. Should I type {text} into it?"),
-    };
+    let question = pick!(
+        "A terminal is in front. Should I type {text} into it?",
+        "Yang terbuka di depan adalah terminal. Boleh saya ketik {text} di sana?"
+    );
     if screen::terminal_in_front() && !confirm(&question) {
         return Err(refused());
     }
@@ -165,10 +165,8 @@ fn press_key(key: &str, times: u64, confirm: &mut dyn FnMut(&str) -> bool) -> Re
     }
     // Enter in Claude's window or a terminal workspace runs what is there, too.
     let runs = matches!(key, "enter" | "paste") && (screen::terminal_in_front() || screen::agent_in_front());
-    let question = match lang::indonesian() {
-        true => format!("Itu bisa menjalankan perintah. Boleh saya tekan {key} di sana?"),
-        false => format!("That can run commands. Should I press {key} there?"),
-    };
+    let question =
+        pick!("That can run commands. Should I press {key} there?", "Itu bisa menjalankan perintah. Boleh saya tekan {key} di sana?");
     if runs && !confirm(&question) {
         return Err(refused());
     }

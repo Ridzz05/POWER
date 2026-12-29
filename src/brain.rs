@@ -22,7 +22,7 @@ use self::{
     },
     client::Client,
 };
-use crate::{briefing, config::Config, lang, lists, log, memory, reminders, screen, tools, widget};
+use crate::{briefing, config::Config, lang, lists, log, memory, reminders, screen, text, tools, widget};
 
 const HISTORY_LIMIT: usize = 30;
 /// Work inside an app takes a look, a click and a look again for every small thing.
@@ -211,8 +211,7 @@ impl Brain {
     /// Saved first and answered after, so that it never claims to remember what it did not keep.
     fn remember(&self, text: &str, knew: &str) -> String {
         // Only the owner's own words: what was read off the screen must not become a memory.
-        let earlier = self.history.iter().rev().filter(|m| m["role"] == "user").take(3).filter_map(|m| m["content"].as_str());
-        let mut earlier: Vec<String> = earlier.map(|said| said.split("\n(").next().unwrap_or_default().to_string()).collect();
+        let mut earlier: Vec<String> = self.requests().take(3).map(String::from).collect();
         earlier.reverse();
         let saved = self.client.remember(text, &earlier);
         if saved.is_some() || memory::read() != knew {
@@ -319,7 +318,7 @@ impl Brain {
     }
 
     fn converse(&mut self, host: &mut dyn Host) -> Result<Option<String>, String> {
-        let begun = self.history.iter().rposition(|m| m["role"] == "user").unwrap_or_default();
+        let begun = last_asked(&self.history).unwrap_or_default();
         let mut done: Vec<(String, Value)> = Vec::new();
         for round in 0..MAX_ROUNDS {
             let message = self.next_message(begun)?;
@@ -438,8 +437,8 @@ impl Brain {
 
     /// The day and the rhythm as the owner said them, not as the model understood them.
     fn correct_reminder(&self, args: &mut Value) -> Result<(), String> {
-        let mut said = self.history.iter().rev().filter(|m| m["role"] == "user").filter_map(|m| m["content"].as_str());
-        let request = said.next().unwrap_or_default().split("\n(").next().unwrap_or_default();
+        let mut said = self.requests();
+        let request = said.next().unwrap_or_default();
         reminders::correct_day(args, request, said.next().unwrap_or_default());
         reminders::correct_repeat(args, request)
     }
@@ -453,7 +452,7 @@ impl Brain {
             "cancel_reminder" if !self.lately(asks_to_cancel) => {
                 Some("the owner did not ask to cancel anything; a new reminder does not replace another. Go on without this.")
             }
-            "list_reminders" if sets_reminder(&self.last_request()) => {
+            "list_reminders" if self.requests().next().is_some_and(sets_reminder) => {
                 Some("this only lists them. The owner wants a new one: call remind.")
             }
             "remind" if !self.lately(asks_for_reminder) => Some("the owner asked for no reminder. Just answer what they said."),
@@ -463,8 +462,7 @@ impl Brain {
 
     /// A small model now and then answers in the other language. Then it is asked once more.
     fn in_language(&mut self, reply: String) -> String {
-        let request =
-            self.history.iter().rfind(|m| m["role"] == "user").and_then(|m| m["content"].as_str()).unwrap_or_default().to_string();
+        let request = self.requests().next().unwrap_or_default().to_string();
         if !lang::is_wrong(&reply, &request) {
             return reply;
         }
@@ -481,16 +479,15 @@ impl Brain {
         again.filter(|a| !a.is_empty() && !lang::is_wrong(a, &request)).unwrap_or(reply)
     }
 
-    fn last_request(&self) -> String {
-        let said = self.history.iter().rfind(|m| m["role"] == "user").and_then(|m| m["content"].as_str()).unwrap_or_default();
-        said.split("\n(").next().unwrap_or_default().to_string()
+    /// What the owner said, the newest first.
+    fn requests(&self) -> impl Iterator<Item = &str> {
+        self.history.iter().rev().filter(|m| m["role"] == "user").filter_map(|m| m["content"].as_str()).map(text::said)
     }
 
     /// Whether one of the last two requests asks for that, as the time or the name may come second.
     /// "Selamat malam" is a greeting, not a reminder for tonight.
     fn lately(&self, asks: fn(&str) -> bool) -> bool {
-        let said = self.history.iter().rev().filter(|m| m["role"] == "user").take(2).filter_map(|m| m["content"].as_str());
-        said.into_iter().any(|text| asks(text.split("\n(").next().unwrap_or_default()))
+        self.requests().take(2).any(asks)
     }
 
     /// The conversation as it is sent.
@@ -509,11 +506,7 @@ impl Brain {
         // Earlier small talk leads the local model to promise in words what only a tool can do.
         // The time may have come in a second request, so the last two stay.
         if let Some(force) = force {
-            let from = self
-                .history
-                .iter()
-                .rposition(|m| m["role"] == "user")
-                .map_or(0, |last| self.history[..last].iter().rposition(|m| m["role"] == "user").unwrap_or(last));
+            let from = last_asked(&self.history).map_or(0, |last| last_asked(&self.history[..last]).unwrap_or(last));
             body["messages"].as_array_mut().unwrap().drain(1..=from);
             // Made to choose among all the tools, the local model never stops writing.
             body["tools"].as_array_mut().unwrap().retain(|t| t["function"]["name"].as_str().is_some_and(|n| n.contains(force)));
@@ -525,6 +518,11 @@ impl Brain {
         }
         self.client.post(body)
     }
+}
+
+/// Where the last request is.
+fn last_asked(history: &[Value]) -> Option<usize> {
+    history.iter().rposition(|m| m["role"] == "user")
 }
 
 /// Whether what a tool reported can be said as it is. Told of a "no", a small model makes up a reason why it could not be done.
@@ -586,7 +584,7 @@ fn undo(history: &mut Vec<Value>, before: usize) {
 /// The screen has moved on: of the exchanges before the last one, keep what was said and done, not the long
 /// things that were read. Every request would otherwise carry them all again.
 fn forget_old_results(history: &mut [Value]) {
-    let last = history.iter().rposition(|m| m["role"] == "user").unwrap_or_default();
+    let last = last_asked(history).unwrap_or_default();
     for message in &mut history[..last] {
         if message["role"] == "tool" && message["content"].as_str().is_some_and(|c| c.len() > 300) {
             message["content"] = json!("(An older result, left out. Use the tool again if it is needed.)");
@@ -601,7 +599,7 @@ fn trim_history(history: &mut Vec<Value>, limit: usize) {
     }
     let from = history.len() - limit;
     // One long task may be more than the limit by itself: it is kept whole, so that "continue" knows what it was.
-    let cut = (from..history.len()).find(|&i| history[i]["role"] == "user").or_else(|| history.iter().rposition(|m| m["role"] == "user"));
+    let cut = (from..history.len()).find(|&i| history[i]["role"] == "user").or_else(|| last_asked(history));
     history.drain(..cut.unwrap_or(history.len()));
 }
 

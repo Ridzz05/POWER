@@ -14,7 +14,7 @@ use windows_sys::Win32::{
     },
 };
 
-use crate::{config, lang, log};
+use crate::{config, lang, log, pick, text::words};
 
 const DAY: i64 = 24 * 60 * 60;
 const WEEKDAYS: [(&str, &str); 7] = [
@@ -212,7 +212,7 @@ fn moment(at: i64, now: i64) -> String {
 /// Hold the model to the day the owner named: a small one makes up "tomorrow", or takes "lusa" for it.
 /// `before` is what the owner said last, where the day may have been given.
 pub fn correct_day(args: &mut Value, request: &str, before: &str) {
-    let names = |text: &str, days: &[&str]| text.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| days.contains(&w));
+    let names = |text: &str, days: &[&str]| words(&text.to_lowercase()).iter().any(|w| days.contains(w));
     let some_day = |text: &str| {
         let months = MONTHS.iter().chain(&WEEKDAYS).any(|(en, id)| names(text, &[&en.to_lowercase(), &id.to_lowercase()]));
         months
@@ -234,7 +234,7 @@ pub fn correct_day(args: &mut Value, request: &str, before: &str) {
 /// Err for a rhythm that is not kept.
 pub fn correct_repeat(args: &mut Value, request: &str) -> Result<(), String> {
     let request = request.to_lowercase();
-    let words: Vec<&str> = request.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let words = words(&request);
     let next = words.iter().position(|w| matches!(*w, "setiap" | "tiap" | "every" | "each")).map(|at| &words[at + 1..]);
     let (repeat, day) = match next {
         _ if words.contains(&"daily") => ("day", ""),
@@ -573,15 +573,11 @@ pub fn cancel(which: &str) -> Result<String, String> {
     let (kept, gone): (Vec<Value>, Vec<Value>) = all.into_iter().partition(|_| keep.next().unwrap_or(true));
     if gone.is_empty() {
         let set = list()?;
-        return Err(if lang::indonesian() {
-            format!("Tidak ada pengingat {which}. {set}")
-        } else {
-            format!("nothing is called {which}. {set}")
-        });
+        return Err(pick!("nothing is called {which}. {set}", "Tidak ada pengingat {which}. {set}"));
     }
     write(&kept)?;
     let gone = gone.iter().map(describe).collect::<Vec<_>>().join("; ");
-    Ok(if lang::indonesian() { format!("Sudah saya batalkan, Tuan: {gone}.") } else { format!("Cancelled, sir: {gone}.") })
+    Ok(pick!("Cancelled, sir: {gone}.", "Sudah saya batalkan, Tuan: {gone}."))
 }
 
 /// The text of the reminder said last, or of all that were said together, for "remind me again in ten minutes".
@@ -679,11 +675,10 @@ pub fn low_battery(battery: Option<(u8, bool)>, warned: &mut u8) -> Option<Strin
         return None;
     }
     *warned = level;
-    Some(if lang::indonesian() {
-        format!("Baterai laptop tinggal {percent}%, Tuan. Sebaiknya segera diisi.")
-    } else {
-        format!("The battery is down to {percent}%, sir. You may want to plug in.")
-    })
+    Some(pick!(
+        "The battery is down to {percent}%, sir. You may want to plug in.",
+        "Baterai laptop tinggal {percent}%, Tuan. Sebaiknya segera diisi."
+    ))
 }
 
 #[cfg(test)]
