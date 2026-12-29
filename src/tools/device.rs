@@ -28,8 +28,17 @@ pub fn set_volume(percent: u32) -> Result<String, String> {
         speaker.SetMasterVolumeLevelScalar(percent.min(100) as f32 / 100.0, null())?;
         speaker.SetMute(percent == 0, null())
     };
-    set().map_err(|e| format!("{}: {}", lang::pick("the volume was not changed", "volumenya tidak berubah"), e.message()))?;
+    set().map_err(unchanged)?;
     Ok(format!("The volume is {} %.", percent.min(100)))
+}
+
+pub fn set_mute(mute: bool) -> Result<String, String> {
+    unsafe { speaker().and_then(|speaker| speaker.SetMute(mute, null())) }.map_err(unchanged)?;
+    Ok(if mute { "Muted." } else { "The sound is on." }.into())
+}
+
+fn unchanged(why: windows::core::Error) -> String {
+    format!("{}: {}", lang::pick("the volume was not changed", "volumenya tidak berubah"), why.message())
 }
 
 /// The built-in screen's brightness, in percent, or a step from what it is now. Only a laptop's own screen can be set this way;
@@ -356,6 +365,11 @@ mod tests {
         let (before, muted) = (now(), unsafe { speaker().unwrap().GetMute().unwrap().as_bool() });
         set_volume(37).unwrap();
         let after = now();
+        let silent = || unsafe { speaker().unwrap().GetMute().unwrap().as_bool() };
+        for mute in [true, true, false, false] {
+            set_mute(mute).unwrap();
+            assert_eq!(silent(), mute);
+        }
         unsafe {
             speaker().unwrap().SetMasterVolumeLevelScalar(before, null()).unwrap();
             speaker().unwrap().SetMute(muted, null()).unwrap();

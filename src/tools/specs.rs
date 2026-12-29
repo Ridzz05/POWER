@@ -27,7 +27,7 @@ pub fn specs() -> Value {
                 "day": {"type": "string", "description": "today, tomorrow, or a weekday in English; leave it out for now"}
             }}
         }},
-        tool("media", "Press a media or volume key.", "action", "play_pause, next, previous, volume_up, volume_down or mute"),
+        tool("media", "Press a media or volume key.", "action", "play_pause, next, previous, volume_up, volume_down, mute or unmute"),
         tool("scroll", "Scroll the window in front, such as a web page. Call again to go further.", "direction", "down, up, top or bottom"),
         tool("look", "Look at the screen and answer a question about it. The only way to know what is on it.", "question", "What to find out"),
         tool("click", "Find something on the screen by sight and click it once. To open a desktop icon or a file, use double_click.", "target", "Its exact visible label when it has one, such as Sign in (much faster); otherwise describe it, such as: the second video thumbnail"),

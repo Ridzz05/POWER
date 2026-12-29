@@ -14,7 +14,7 @@ use std::thread;
 use serde_json::Value;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     keybd_event, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VK_END, VK_HOME, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
-    VK_NEXT, VK_PRIOR, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
+    VK_NEXT, VK_PRIOR, VK_VOLUME_DOWN, VK_VOLUME_UP,
 };
 
 use self::{
@@ -352,7 +352,8 @@ fn media(action: &str) -> Result<String, String> {
         // Each press is 2 %: five of them is an audible step.
         "volume_up" => (VK_VOLUME_UP, 5),
         "volume_down" => (VK_VOLUME_DOWN, 5),
-        "mute" => (VK_VOLUME_MUTE, 1),
+        // Not the mute key: that turns it around, so "unmute" silenced a PC that could be heard.
+        "mute" | "unmute" => return device::set_mute(action == "mute"),
         _ => return Err(format!("unknown media action {action}")),
     };
     for _ in 0..times {

@@ -70,7 +70,8 @@ fn volume_wanted(text: &str) -> Option<&'static str> {
         "kecilkan" | "pelankan" | "turunkan" | "kurangi" | "rendahkan" | "perkecil" | "turunin" | "kecilin" | "pelanin" | "kurangin" => {
             Some("volume_down")
         }
-        "matikan" | "nyalakan" | "hidupkan" | "senyapkan" | "bisukan" | "matiin" | "nyalain" | "hilangkan" => Some("mute"),
+        "matikan" | "senyapkan" | "bisukan" | "matiin" | "hilangkan" => Some("mute"),
+        "nyalakan" | "hidupkan" | "nyalain" => Some("unmute"),
         _ => None,
     }
 }
@@ -729,7 +730,8 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         "previous song" | "previous track" | "lagu sebelumnya" => media("previous"),
         "volume up" | "turn it up" | "turn up the volume" => media("volume_up"),
         "volume down" | "turn it down" | "turn down the volume" => media("volume_down"),
-        "mute" | "unmute" | "bisukan" => media("mute"),
+        "mute" | "bisukan" => media("mute"),
+        "unmute" => media("unmute"),
         "open chrome" | "open google chrome" | "buka chrome" | "buka google chrome" => open("chrome"),
         "open notepad" | "buka notepad" => open("notepad"),
         "open calculator" | "open the calculator" | "buka kalkulator" => open("calc"),
@@ -1110,6 +1112,8 @@ mod tests {
             ("Kerasin suaranya dikit dong", "media", "volume_up"),
             ("Kecilkan volumenya", "media", "volume_down"),
             ("Matikan suaranya", "media", "mute"),
+            ("Nyalakan suaranya", "media", "unmute"),
+            ("Unmute", "media", "unmute"),
             ("Lagu berikutnya", "media", "next"),
             ("Bukain aplikasi kalkulator", "open", "calc"),
             ("Tutup aplikasi Chrome", "close_app", "chrome"),
