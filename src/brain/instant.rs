@@ -615,6 +615,8 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
             return Some(("brightness", json!({"step": step})));
         }
     }
+    // The owner is asked for a yes before any command.
+    let run = |command: &str, purpose: &str| Some(("run_command", json!({"command": command, "purpose": purpose})));
     let arrange = |how: &str| Some(("arrange", json!({"how": how})));
     match text.as_str() {
         "minimize"
@@ -684,6 +686,42 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
                 }),
             ))
         }
+        // Without /f, and at once: with a delay Windows would force apps to close and lose unsaved work.
+        "matikan laptop"
+        | "matikan laptopnya"
+        | "matikan laptop saya"
+        | "matikan pc"
+        | "matikan komputer"
+        | "matikan komputernya"
+        | "shut down the pc"
+        | "shut down my pc"
+        | "shut down the computer"
+        | "shut down my computer"
+        | "shut down the laptop"
+        | "shut down my laptop"
+        | "turn off the pc"
+        | "turn off my pc"
+        | "turn off the computer"
+        | "turn off my computer"
+        | "turn off the laptop"
+        | "turn off my laptop" => return run("shutdown /s /t 0", lang::pick("shut this PC down", "mematikan PC ini")),
+        "restart laptop"
+        | "restart laptopnya"
+        | "restart laptop saya"
+        | "restart pc"
+        | "restart komputer"
+        | "nyalakan ulang laptop"
+        | "nyalakan ulang pc"
+        | "nyalakan ulang komputer"
+        | "restart the pc"
+        | "restart my pc"
+        | "restart the computer"
+        | "restart my computer"
+        | "restart the laptop"
+        | "restart my laptop"
+        | "reboot"
+        | "reboot the pc"
+        | "reboot my pc" => return run("shutdown /r /t 0", lang::pick("restart this PC", "menyalakan ulang PC ini")),
         "lock the pc" | "lock my pc" | "lock the computer" | "lock the laptop" | "lock my laptop" | "lock the screen"
         | "lock my computer" | "kunci laptop" | "kunci laptopnya" | "kunci laptop saya" | "kunci pc" | "kunci komputer" | "kunci layar"
         | "kunci layarnya" => return Some(("lock", json!({}))),
@@ -1116,6 +1154,16 @@ mod tests {
         assert_eq!(parse("Ambil screenshot dong."), Some(("screenshot", json!({}))));
         for said in ["Tolong tidurkan laptop saya", "Put my PC to sleep."] {
             assert_eq!(parse(said).map(|p| p.0), Some("run_command"), "{said}");
+        }
+        for (said, command) in [
+            ("Tolong matikan laptop saya", "shutdown /s /t 0"),
+            ("Shut down the computer.", "shutdown /s /t 0"),
+            ("Restart the PC", "shutdown /r /t 0"),
+        ] {
+            assert_eq!(parse(said).unwrap().1["command"], command, "{said}");
+        }
+        for said in ["Jangan matikan laptop", "Matikan laptop jam 10", "Turn off the lights", "Restart the video"] {
+            assert!(parse(said).is_none_or(|p| p.0 != "run_command"), "{said}");
         }
         assert_eq!(parse("Kunci laptopnya."), Some(("lock", json!({}))));
         assert_ne!(parse("Kunci jawaban matematika").map(|p| p.0), Some("lock"));
