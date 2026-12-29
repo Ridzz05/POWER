@@ -35,7 +35,7 @@ pub fn specs() -> Value {
         tool("type_text", "Type into the focused field. Does not press Enter.", "text", "The text"),
         tool("close_other_tabs", "Close every browser tab except the one in front. Use this, not one tab at a time, when the owner asks to close all the other tabs.", "browser", "Leave empty"),
         tool("close_tabs", "Close browser tabs by their place from the left, at once and without looking at the screen; also tells which tabs are open. Always use this, never click, to close or list tabs.", "which", "Places such as 2 or 1,3, or last; or list to close nothing. When unsure which tab is meant, list first"),
-        tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, close_tab, new_tab, address_bar, select_all, copy, paste, refresh or fullscreen"),
+        tool("press_key", "Press a key.", "key", "enter, escape, tab, space, backspace, back, next_tab, previous_tab, close_tab, reopen_tab, new_tab, zoom_in, zoom_out, zoom_reset, address_bar, select_all, copy, paste, refresh or fullscreen"),
         tool("list_files", "List a folder.", "path", "Full path, or ~ for the user's home"),
         tool("system_status", "CPU, memory, battery and uptime.", "", ""),
         tool("open_settings", "Open the page where the owner sets your orb and captions.", "", ""),

@@ -745,6 +745,26 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         }
         "new tab" | "open a new tab" | "tab baru" | "buka tab baru" => key("new_tab"),
         "next tab" | "tab berikutnya" | "tab selanjutnya" | "pindah tab" | "ganti tab" => key("next_tab"),
+        "previous tab" | "tab sebelumnya" => key("previous_tab"),
+        "reopen the tab"
+        | "reopen the closed tab"
+        | "reopen the last tab"
+        | "bring back the tab"
+        | "buka lagi tab tadi"
+        | "buka lagi tab yang tadi"
+        | "buka lagi tab yang ditutup"
+        | "buka lagi tab yang tadi ditutup"
+        | "buka kembali tab yang ditutup"
+        | "buka kembali tab yang tadi ditutup"
+        | "kembalikan tab tadi"
+        | "kembalikan tab yang tadi ditutup" => key("reopen_tab"),
+        "zoom in" | "zoom in the page" | "perbesar tampilan" | "perbesar tampilannya" | "perbesar halaman" | "perbesar halamannya" => {
+            key("zoom_in")
+        }
+        "zoom out" | "zoom out the page" | "perkecil tampilan" | "perkecil tampilannya" | "perkecil halaman" | "perkecil halamannya" => {
+            key("zoom_out")
+        }
+        "reset zoom" | "reset the zoom" | "zoom normal" | "kembalikan zoom" | "kembalikan ukuran halaman" => key("zoom_reset"),
         "refresh"
         | "refresh the page"
         | "muat ulang"
@@ -1179,6 +1199,10 @@ mod tests {
             ("Putar lagunya", "media", "play_pause"),
             ("Putar lagu yang ada di layar", "none", ""),
             ("Pencet enter", "press_key", "enter"),
+            ("Buka lagi tab yang tadi ditutup dong", "press_key", "reopen_tab"),
+            ("Tab sebelumnya", "press_key", "previous_tab"),
+            ("Perbesar halamannya sedikit", "press_key", "zoom_in"),
+            ("Zoom out", "press_key", "zoom_out"),
             ("Skrol ke bawah", "scroll", "down"),
             ("Ketikkan Halo Semua", "type_text", "Halo Semua"),
             ("Cari resep Rendang di YouTube", "open", "https://www.youtube.com/results?search_query=resep%20Rendang"),
