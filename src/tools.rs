@@ -29,9 +29,21 @@ pub use self::{
 };
 use crate::{lang, log, reminders, screen};
 
+/// Keys that may be pressed several times for one request. Not Enter: each one may send something.
+pub const REPEATABLE: [&str; 6] = ["back", "next_tab", "previous_tab", "reopen_tab", "zoom_in", "zoom_out"];
+
+fn repeat(times: u64, mut act: impl FnMut() -> Result<String, String>) -> Result<String, String> {
+    for _ in 1..times.min(10) {
+        act()?;
+        thread::sleep(std::time::Duration::from_millis(150)); // for the window to follow
+    }
+    act()
+}
+
 /// Runs one tool. The model is told of a failure in words, after "Failed: ".
 pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> String {
     let arg = |key: &str| args[key].as_str().unwrap_or_default().trim().to_string();
+    let times = args["times"].as_u64().unwrap_or(1);
     let result = match name {
         "open" => resolve(&web_address(&arg("target"))).and_then(|(name, file, ask)| {
             let question = if lang::indonesian() { format!("Boleh saya buka {name}?") } else { format!("Should I open {name}?") };
@@ -102,7 +114,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "media" => media(&arg("action")),
         "play" => web::play(&arg("what")),
         "weather" => web::weather(&arg("place"), &arg("day")),
-        "scroll" => scroll(&arg("direction")),
+        "scroll" => repeat(times, || scroll(&arg("direction"))),
         "open_settings" => crate::panel::open(false).map(|()| "Opened my settings.".into()),
         "pair_phone" => crate::panel::open(true).map(|()| "The QR code is on the PC's screen, to be scanned with the Power app.".into()),
         "appearance" => crate::widget::adjust(&arg("change")).map(|()| "Changed.".into()),
@@ -140,7 +152,8 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             {
                 Err(refused())
             } else {
-                screen::press(&key).map(|()| format!("Pressed {key}."))
+                let times = if REPEATABLE.contains(&key.as_str()) { times } else { 1 };
+                repeat(times, || screen::press(&key).map(|()| format!("Pressed {key}.")))
             }
         }
         "list_files" => list_files(&expand(&arg("path"))),
@@ -427,6 +440,20 @@ fn system_status() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_action_is_repeated_ten_times_at_most() {
+        for (asked, done) in [(0, 1), (1, 1), (3, 3), (500, 10)] {
+            let mut count = 0;
+            let mut act = || {
+                count += 1;
+                Ok(String::new())
+            };
+            // Without the pauses this would only count.
+            repeat(asked, &mut act).unwrap();
+            assert_eq!(count, done);
+        }
+    }
 
     #[test]
     fn tabs_are_closed_by_their_places() {

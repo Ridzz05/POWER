@@ -457,6 +457,16 @@ fn folder_wanted(text: &str) -> Option<(&'static str, Value)> {
     (!name.is_empty() && !app).then(|| ("open_file", json!({"name": name, "inside": inside, "drive": drive, "kind": kind})))
 }
 
+/// "Scroll down three times", "mundur 2 kali": the command, and how often.
+fn repeated(text: &str) -> Option<(&str, u64)> {
+    if let Some(command) = text.strip_suffix(" twice") {
+        return Some((command, 2));
+    }
+    let (command, times) = text.strip_suffix(" times").or_else(|| text.strip_suffix(" kali"))?.rsplit_once(' ')?;
+    let times = tools::answers::number(times, true).filter(|n| n.fract() == 0.0 && (1.0..=10.0).contains(n))?;
+    Some((command, times as u64))
+}
+
 /// What whisper makes of "tutup setting" and "tutup tab" from across a room.
 fn misheard(text: &str) -> String {
     let text = text.replace("kebawah", "ke bawah").replace("upsetting", "tutup setting");
@@ -553,6 +563,14 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         }
     }
     text = misheard(&text);
+    if let Some((command, times)) = repeated(&text) {
+        if let Some((name, mut args)) = parse(command) {
+            if name == "scroll" || args["key"].as_str().is_some_and(|key| tools::REPEATABLE.contains(&key)) {
+                args["times"] = json!(times);
+                return Some((name, args));
+            }
+        }
+    }
     let scroll = |d: &str| Some(("scroll", json!({"direction": d})));
     let key = |k: &str| Some(("press_key", json!({"key": k})));
     let media = |a: &str| Some(("media", json!({"action": a})));
@@ -1216,6 +1234,22 @@ mod tests {
             let (name, args) = found.unwrap_or(("none", json!({})));
             let value = args.as_object().unwrap().values().next().and_then(Value::as_str).unwrap_or_default();
             assert_eq!((name, value), (tool, what), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_command_can_be_repeated() {
+        for (said, name, times) in [
+            ("Scroll down three times.", "scroll", 3),
+            ("Gulir ke bawah 5 kali", "scroll", 5),
+            ("Go back twice", "press_key", 2),
+            ("Zoom in 2 times please", "press_key", 2),
+        ] {
+            let (tool, args) = parse(said).unwrap();
+            assert_eq!((tool, args["times"].as_u64()), (name, Some(times)), "{said}");
+        }
+        for said in ["Press enter 3 times", "Klik ikon GIMP dua kali", "Scroll down 50 times", "Close the tab twice"] {
+            assert!(parse(said).is_none_or(|p| p.1["times"].is_null()), "{said}");
         }
     }
 
