@@ -48,10 +48,12 @@ asked about.
 
 "Pindah ke Word", "switch to Chrome" or "tampilkan browser" brings a window that is already open to the front.
 "Minimalkan jendela ini", "maximize the window" and "geser jendela ke kiri" (half of the
-screen) work on the window in front, and "tampilkan desktop" puts all of them away.
+screen) work on the window in front, and "tampilkan desktop" puts all of them away. With a name they work on the window of that
+app: "minimize Spotify", "geser Chrome ke kiri".
 
 "Ambil screenshot" or "take a screenshot" keeps a picture of the screen in Pictures\Screenshots.
-"Kunci laptop" or "lock the PC" shows the lock screen. "Tidurkan laptop" or "put my PC to sleep" asks first.
+"Kunci laptop" or "lock the PC" shows the lock screen. "Tidurkan laptop", "matikan laptop" and "restart
+the PC" ask first; an app with unsaved work can still hold up a shutdown.
 
 ## Songs, weather and questions
 - "Play the song Bohemian Rhapsody" or "putar lagu Kangen" pauses what is playing and starts the first video YouTube
@@ -64,9 +66,13 @@ screen) work on the window in front, and "tampilkan desktop" puts all of them aw
 
 ## Quick answers
 Power works these out itself, without the language model, so they are quick and exact:
-- The time and date: "jam berapa sekarang?", "what's the date today?", "jam berapa di Tokyo?".
+- The time and date: "jam berapa sekarang?", "what's the date today?", "jam berapa di Tokyo?", "besok hari apa?", "10 hari lagi tanggal
+  berapa?".
+- Days until a date: "berapa hari lagi 17 Agustus?", "how many days until Christmas?", "until Friday?".
 - Sums: "berapa 15 persen dari 240 ribu?", "what is 2 plus 3 times 4?". Times and divided go before plus and minus.
-- Units: "5 mil berapa kilometer?", "how many cups are in 2 liters?", "100 fahrenheit ke celsius".
+  Also "20 berapa persen dari 80?" and "what is the square root of 144?".
+- Units: "5 mil berapa kilometer?", "how many cups are in 2 liters?", "100 fahrenheit ke celsius", "100 km/jam berapa mph?".
+- Chance: "lempar koin", "roll the dice", "pick a number between 1 and 10".
 - Money: "100 dolar berapa rupiah?", at the European Central Bank's reference rate of the last working day, from
   [Frankfurter](https://frankfurter.dev). Only the two currencies are sent.
 - News: "apa berita hari ini?" reads four headlines from [Antara](https://www.antaranews.com), "what's in the news?" from
@@ -76,11 +82,12 @@ Power works these out itself, without the language model, so they are quick and 
 - What you copied: "bacakan yang saya salin" or "read my clipboard" reads the text aloud, up to about 1000 characters. Like
   any answer it is kept in `power.log` and in the conversation, which goes to the provider of your language model with the next
   question. What a password manager marks as private is not read.
-- This PC: "baterai tinggal berapa?", "how much disk space is left?", "aplikasi apa saja yang terbuka?".
+- This PC: "baterai tinggal berapa?", "how much disk space is left?", "aplikasi apa saja yang terbuka?", "volume berapa?",
+  "aplikasi apa yang paling banyak memakai RAM?".
 
 ## Volume and screen
 "Volume 50", "atur suaranya ke 30 persen" or "set the volume to half" sets the volume to that level. "Volume up" and "kecilkan
-suaranya" change it by a step.
+suaranya" change it by a step, "naikkan volume 15" by that much. "Mute" and "unmute" do what they say, whichever it was before.
 
 "Kecerahan 40 persen", "set the brightness to 70%", "redupkan layar" or "make the screen brighter" does the same for a
 laptop's own screen. A separate monitor cannot be set this way.
@@ -98,12 +105,15 @@ After a reminder was said, "tunda 15 menit", "snooze" (ten minutes) or "remind m
 Reminders repeat every day, every workday or every week: "remind me every Monday at 9 about the meeting", "ingatkan
 saya minum obat setiap hari jam 7 pagi". Other rhythms, such as every 30 minutes, are refused.
 
+"Apa saja pengingat saya?" and "how much time is left on the timer?" are answered at once, without the language model.
+
 On battery power, it warns you at 20% and again at 10%.
 
 ## Lists and notes
 "Tambahkan susu ke daftar belanja", "add milk to the shopping list", "hapus susu dari daftar belanja" and "what's on my to-do list?"
 work with any list you name. "Catat nomor antrean 27" or "take a note: call the bank" goes to your notes, and "bacakan
-catatan saya" reads them. "Kosongkan daftar belanja" asks for a "yes" first. All of it is in `lists.md`, which you can edit.
+catatan saya" reads them. "Kosongkan daftar belanja" asks for a "yes" first. "Kembalikan daftar
+belanja" or "undo my shopping list" takes back the last change, until Power is restarted. All of it is in `lists.md`, which you can edit.
 
 ## The day at a glance
 "Ringkasan pagi", "apa agenda hari ini?" or "what's on my agenda today?" tells the date, the weather in your city, the reminders left
@@ -120,6 +130,9 @@ or `POWER_CITY`.
 - "Close Google Chrome" closes the app as its own close button would, without a command or a "yes". Terminals and
   Claude's window are never closed this way.
 - "Close the YouTube tab" or "tutup tab YouTube" closes the browser tab with that name, in the window in front.
+  "Buka lagi tab yang tadi ditutup" or "reopen the tab" brings the last one back.
+- "Zoom in", "perkecil halaman" and "reset zoom" change the size of the page. Scrolling, going back, changing tabs and zooming
+  can be repeated: "scroll down three times", "mundur 2 kali", at most ten.
 - "Off" sends it to sleep in any form that means Power: "turn off", "Peter, off", "switch off now". Say
   "hey Power" to wake it; `power stop` ends the program.
 - `app-notes.md`, beside `.env`, holds your notes for single apps; only the notes of the app in front are sent.

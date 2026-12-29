@@ -1,5 +1,21 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ilham Fajri's agent: nineteen small things, most of them without the model
+- Files: `config::save` writes reminders, lists, memory and settings to `*.new` and renames it, so none is left half written. Use it
+  for new files of ours.
+- Sound: `media` "mute" and "unmute" set the state; before, "unmute" silenced a PC that could be heard. New: "naikkan volume 10"
+  (`volume_by`), "volume berapa?", and an amount for the brightness.
+- Windows and tabs: "minimize Spotify", "geser Chrome ke kiri" (`screen::arrange` now takes the app's name, empty for the window in
+  front); keys `reopen_tab`, `previous_tab`, `zoom_in`, `zoom_out`, `zoom_reset`; "scroll down three times" (`tools::REPEATABLE`).
+- Answers: other dates, days until a date, "20 berapa persen dari 80", square roots, speeds, coin, die and random numbers
+  (`tools/chance.rs`), the programs using the most memory, the list of reminders and the time left on a timer.
+- Lists: "kembalikan daftar belanja" takes back the last change, for as long as Power runs. Snoozes and the sleep timer know seconds.
+- "Matikan laptop" and "restart the PC" ask first and never force apps to close. In bypass mode they are not asked, like any command.
+- The model sees longer lists of keys and media actions; `the_model_picks` was not run again. The answers were tried with
+  `power ask`, volume and mute on the real speaker. Nothing was tried by voice, and the keys,
+  the windows by name, shutdown and restart were not tried on a real screen.
+- Removed: nothing. On your side: rebuild.
+
 ## 2026-12-29, Ridzz05's agent: one-line install, published as pc-v0.1.0
 - `install.ps1` installs from a release: `power-windows-x64.zip`, checked against GitHub's digest, then `.env` beside the program, `setup`, `autostart on`. It takes the newest release that has the zip, so phone releases do not get in the way.
 - `.github/workflows/release.yml` builds that release on a `pc-v*` tag, marked not latest (the README sends phone users to the latest one). `pc-v0.1.0` is out, and the one line was run against it into a temporary folder, up to the speech download. The next release needs only a new tag.

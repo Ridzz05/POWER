@@ -53,15 +53,15 @@ pub fn abilities(request: &str) -> Option<String> {
     wanted(request).then(|| {
         lang::pick(
             "Here is what I can do, sir. I open apps, folders and files, and switch, move and close windows and tabs. I click, type, \
-             scroll and look at what is on your screen. I set the volume and brightness, take screenshots, and lock the PC or put it \
-             to sleep. I play songs, search the web, and tell you the weather and the news. I answer the time and date, do sums, \
-             convert units and money, and report the battery, disk space and open apps. I keep reminders, timers, lists and notes, \
+             scroll and look at what is on your screen. I set the volume and brightness, take screenshots. I lock the PC, put it \
+             to sleep, restart it or shut it down. I play songs, search the web, and tell you the weather and the news. I answer the time and date, do sums, \
+             convert units and money, and report the battery, disk space, memory and open apps. I count the days to a date and flip a coin. I keep reminders, timers, lists and notes, \
              and brief you on your day. I read out what you copied, stop the music later, work with your phone, change the colour \
              and size of my orb, change how long I listen after a reply, and remember things about you. I can run commands too, and I ask before anything risky.",
             "Ini yang bisa saya kerjakan, Tuan. Membuka aplikasi, folder dan file, serta pindah, geser dan tutup jendela atau tab. \
-             Mengklik, mengetik, menggulir dan melihat isi layar. Mengatur volume dan kecerahan, mengambil screenshot, mengunci \
-             atau menidurkan laptop. Memutar lagu, mencari di web, serta memberi tahu cuaca dan berita. Menjawab jam dan tanggal, \
-             menghitung, mengonversi satuan dan mata uang, dan mengecek baterai, sisa disk serta aplikasi yang terbuka. Mencatat \
+             Mengklik, mengetik, menggulir dan melihat isi layar. Mengatur volume dan kecerahan, mengambil screenshot, mengunci, \
+             menidurkan, me-restart atau mematikan laptop. Memutar lagu, mencari di web, serta memberi tahu cuaca dan berita. Menjawab jam dan tanggal, \
+             menghitung, mengonversi satuan dan mata uang, dan mengecek baterai, sisa disk, pemakaian memori serta aplikasi yang terbuka. Menghitung hari menuju suatu tanggal dan melempar koin. Mencatat \
              pengingat, timer, daftar dan catatan, juga meringkas agenda hari ini. Membacakan teks yang Tuan salin, mematikan musik \
              nanti, tersambung ke HP, mengganti warna dan ukuran orb, mengatur lama saya mendengar setelah menjawab, dan mengingat hal tentang Tuan. Saya juga bisa menjalankan \
              perintah, dan untuk hal yang berisiko saya tanya dulu.",
