@@ -126,7 +126,7 @@ fn keep(look: Look) {
     }
     crate::phone::tint(super::orb_colour());
     crate::phone::language(look.indonesian());
-    if let Err(e) = std::fs::write(config::root().join("settings.json"), format!("{:#}\n", look.json())) {
+    if let Err(e) = config::save("settings.json", &format!("{:#}\n", look.json())) {
         log!("error: settings not saved: {e}");
     }
 }

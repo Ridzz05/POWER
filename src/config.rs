@@ -1,6 +1,6 @@
 //! Settings, read from `.env`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::lang;
 
@@ -20,6 +20,18 @@ pub fn root() -> PathBuf {
     let beside = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.to_path_buf()));
     let project = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     [Some(here), beside].into_iter().flatten().find(|folder| folder.join(".env").is_file()).unwrap_or(project)
+}
+
+/// Write one of Power's own files whole or not at all: a power cut half way must not cost the reminders or the memory.
+pub fn save(file: &str, text: &str) -> std::io::Result<()> {
+    replace(&root().join(file), text)
+}
+
+fn replace(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut new = path.as_os_str().to_owned();
+    new.push(".new");
+    std::fs::write(&new, text)?;
+    std::fs::rename(&new, path)
 }
 
 impl Config {
@@ -43,5 +55,20 @@ impl Config {
             api_key: get("POWER_API_KEY")?,
             server: get("POWER_SERVER").ok(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_is_replaced_whole() {
+        let file = std::env::temp_dir().join(format!("power-save-{}.txt", std::process::id()));
+        replace(&file, "a longer first text").unwrap();
+        replace(&file, "second").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "second");
+        assert!(!file.with_extension("txt.new").exists());
+        std::fs::remove_file(file).unwrap();
     }
 }

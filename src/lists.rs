@@ -174,7 +174,7 @@ pub fn carry_out(wish: &Wish, confirm: &mut dyn FnMut(&str) -> bool) -> Result<S
     }
     let (new, said) = change(&text, wish)?;
     if let Some(new) = new {
-        std::fs::write(&path, new).map_err(|e| format!("lists.md not saved: {e}"))?;
+        config::save("lists.md", &new).map_err(|e| format!("lists.md not saved: {e}"))?;
     }
     Ok(said)
 }

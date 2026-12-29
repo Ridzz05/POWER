@@ -99,7 +99,7 @@ fn read() -> Result<Vec<Value>, String> {
 }
 
 fn write(all: &[Value]) -> Result<(), String> {
-    std::fs::write(config::root().join("reminders.json"), format!("{:#}\n", json!(all))).map_err(|e| format!("reminders not saved: {e}"))
+    config::save("reminders.json", &format!("{:#}\n", json!(all))).map_err(|e| format!("reminders not saved: {e}"))
 }
 
 /// "friday", "jumat" or "hari Jumat".

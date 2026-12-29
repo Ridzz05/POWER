@@ -38,7 +38,7 @@ fn change(new: impl Fn(&str) -> Option<String>) -> Option<String> {
     let file = config::root().join("memory.md");
     // The version before, in case the review got it wrong.
     let _ = std::fs::write(file.with_extension("md.bak"), &memory);
-    match std::fs::write(&file, &new) {
+    match config::save("memory.md", &new) {
         Ok(()) => {
             let changes = changes(&memory, &new);
             log!("  (memory updated: {changes})");
