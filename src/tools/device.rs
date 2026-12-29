@@ -218,7 +218,8 @@ pub fn asked(request: &str) -> Option<String> {
         "power", "tolong", "coba", "sekarang", "now", "please", "my", "the", "saya", "ini", "itu", "currently", "right", "sih", "ya",
         "laptop", "laptopku", "pc", "komputer", "on", "di",
     ];
-    let words: Vec<&str> = text.split_whitespace().filter(|w| !idle.contains(w)).collect();
+    let words = text.split_whitespace().filter(|w| !idle.contains(w));
+    let words: Vec<&str> = words.map(|w| if matches!(w, "ram" | "memory") { "memori" } else { w }).collect();
     match words.join(" ").as_str() {
         "berapa baterai"
         | "berapa persen baterai"
@@ -269,6 +270,21 @@ pub fn asked(request: &str) -> Option<String> {
         | "how much free space do i have"
         | "disk space"
         | "check storage" => Some(space()),
+        "apa yang memakai memori"
+        | "apa yang paling banyak memakai memori"
+        | "aplikasi yang paling banyak memakai memori"
+        | "aplikasi apa yang paling banyak memakai memori"
+        | "aplikasi apa yang paling banyak pakai memori"
+        | "aplikasi apa yang paling banyak makan memori"
+        | "aplikasi apa yang paling boros memori"
+        | "what is using memori"
+        | "what is using most memori"
+        | "what is using up memori"
+        | "what uses most memori"
+        | "which app uses most memori"
+        | "which app is using most memori"
+        | "which apps use most memori"
+        | "which apps are using most memori" => Some(hungriest()),
         "bacakan clipboard"
         | "bacakan isi clipboard"
         | "baca clipboard"
@@ -329,6 +345,30 @@ fn space() -> String {
         return lang::pick("I cannot read the drives, sir.", "Drive-nya tidak bisa saya baca, Tuan.").into();
     }
     format!("{}{}{}", each[..1].to_uppercase(), &each[1..], lang::pick(", sir.", ", Tuan."))
+}
+
+/// The three programs that hold the most memory, each with all its processes together.
+fn hungriest() -> String {
+    let mut programs = std::collections::HashMap::<String, u64>::new();
+    if let Ok(mut system) = sysinfo::System::new() {
+        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        for process in system.processes().values() {
+            let name = std::path::Path::new(process.name()).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            *programs.entry(name).or_default() += process.memory();
+        }
+    }
+    let mut programs: Vec<_> = programs.into_iter().collect();
+    programs.sort_by_key(|(_, bytes)| std::cmp::Reverse(*bytes));
+    let id = lang::indonesian();
+    let each = programs.iter().take(3).map(|(name, bytes)| {
+        let gb = (*bytes as f64 / 1024f64.powi(3) * 10.0).round() / 10.0;
+        format!("{name} {} GB", super::answers::written(gb, id))
+    });
+    match each.collect::<Vec<_>>().join(", ") {
+        none if none.is_empty() => lang::pick("I cannot read the programs, sir.", "Programnya tidak bisa saya baca, Tuan.").into(),
+        each if id => format!("Yang paling banyak memakai memori: {each}, Tuan."),
+        each => format!("Using the most memory: {each}, sir."),
+    }
 }
 
 fn open_windows() -> String {
@@ -392,6 +432,8 @@ mod tests {
             "What windows are open?",
             "Volume sekarang berapa?",
             "What's the volume?",
+            "Aplikasi apa yang paling banyak memakai RAM?",
+            "What's using the most memory?",
         ] {
             assert!(asked(said).is_some_and(|answer| answer.len() > 10), "{said}");
         }
