@@ -140,13 +140,26 @@ Qualquer pessoa com o código pode falar com o seu PC; portanto, não o comparti
 
 ## Como funciona
 
+```mermaid
+flowchart TD
+    mic["Microfone ou aplicativo do celular"] -->|"fala"| whisper["whisper.cpp: de fala para texto"]
+    whisper -->|"frase de ativação, tecla pressionada ou continuação"| rules["Regras para comandos simples"]
+    rules -->|"reconhecido"| tools["Ferramentas"]
+    rules -->|"resposta exata, como uma conta"| voice["Voz, legendas e holograma"]
+    rules -->|"todo o restante"| model["Modelo de linguagem, neste PC ou em um provedor"]
+    model -->|"chamada de ferramenta"| tools
+    tools -->|"resultado"| model
+    tools -->|"na hora, ou após o seu sim se houver risco"| windows["Windows: aplicativos, arquivos, tela, mouse, teclado"]
+    model -->|"resposta"| voice
+```
+
 1. **Escuta.** O Power divide o som em enunciados e encerra cada um após 0,6 segundo de silêncio.
 2. **Reconhecimento.** O whisper.cpp converte o enunciado em texto e reconhece o idioma. Sem a frase de ativação, e fora dos 30 segundos após uma resposta, o Power ignora o que ouviu.
 3. **Decisão.** Regras do programa executam imediatamente os comandos simples. Todo o restante vai para o modelo de linguagem, que pode chamar várias ferramentas em sequência antes de responder.
 4. **Ação.** As ferramentas atuam por meio do próprio Windows. Antes de uma ação arriscada, o Power pergunta e espera por um "yes".
 5. **Resposta.** A resposta é falada enquanto ainda está sendo gerada, e o holograma a exibe como legenda.
 
-O README em inglês traz [um diagrama, os componentes do Windows e as portas locais](../../README.md#how-it-works).
+O README em inglês traz [os componentes do Windows e as portas locais](../../README.md#how-it-works).
 
 ## Segurança e privacidade
 

@@ -140,13 +140,26 @@ Siapa pun yang memiliki kode itu dapat berbicara dengan PC Anda, jadi jangan mem
 
 ## Cara kerja
 
+```mermaid
+flowchart TD
+    mic["Mikrofon atau aplikasi HP"] -->|"ucapan"| whisper["whisper.cpp: ucapan menjadi teks"]
+    whisper -->|"frasa pemanggil, tombol yang ditahan, atau lanjutan"| rules["Aturan untuk perintah sederhana"]
+    rules -->|"dikenali"| tools["Alat"]
+    rules -->|"jawaban pasti, misalnya hitungan"| voice["Suara, teks, dan hologram"]
+    rules -->|"selebihnya"| model["Model bahasa, di PC ini atau di penyedia"]
+    model -->|"panggilan alat"| tools
+    tools -->|"hasil"| model
+    tools -->|"langsung, atau setelah Anda menjawab ya bila berisiko"| windows["Windows: aplikasi, file, layar, mouse, keyboard"]
+    model -->|"jawaban"| voice
+```
+
 1. **Mendengarkan.** Power memisahkan suara menjadi ujaran dan menutup satu ujaran setelah hening selama 0,6 detik.
 2. **Mengenali.** whisper.cpp mengubah ujaran menjadi teks dan mengenali bahasanya. Tanpa frasa pemanggil, dan di luar 30 detik setelah jawaban, Power mengabaikan apa yang didengarnya.
 3. **Memutuskan.** Perintah sederhana langsung dijalankan oleh aturan di dalam program. Selebihnya diteruskan ke model bahasa, yang dapat memanggil beberapa alat berturut-turut sebelum menjawab.
 4. **Bertindak.** Alat bekerja melalui Windows sendiri. Sebelum tindakan yang berisiko, Power bertanya dan menunggu jawaban "ya".
 5. **Menjawab.** Jawaban mulai diucapkan selagi masih disusun, dan hologram menampilkannya sebagai teks.
 
-README bahasa Inggris memuat [diagram, komponen Windows, dan port lokal](../../README.md#how-it-works).
+README bahasa Inggris memuat [komponen Windows dan port lokal](../../README.md#how-it-works).
 
 ## Keamanan dan privasi
 

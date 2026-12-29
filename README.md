@@ -201,14 +201,15 @@ you run the language model locally, llama.cpp.
 
 ```mermaid
 flowchart TD
-    mic["Microphone or phone app"] -->|speech| whisper["whisper.cpp: speech to text"]
-    whisper -->|"wake phrase or follow-up"| rules["Rules for simple commands"]
-    rules -->|recognised| tools["Tools"]
-    rules -->|anything else| model["Language model, on this PC or at a provider"]
-    model -->|tool call| tools
-    tools -->|result| model
+    mic["Microphone or phone app"] -->|"speech"| whisper["whisper.cpp: speech to text"]
+    whisper -->|"wake phrase, held key or follow-up"| rules["Rules for simple commands"]
+    rules -->|"recognised"| tools["Tools"]
+    rules -->|"exact answer, such as a sum"| voice["Voice, captions and hologram"]
+    rules -->|"anything else"| model["Language model, on this PC or at a provider"]
+    model -->|"tool call"| tools
+    tools -->|"result"| model
     tools -->|"at once, or after your yes if risky"| windows["Windows: apps, files, screen, mouse, keyboard"]
-    model -->|answer| voice["Voice, captions and hologram"]
+    model -->|"answer"| voice
 ```
 
 1. **Listening.** Power splits the sound into utterances and ends one after 0.6 seconds of silence. With the Smart Turn

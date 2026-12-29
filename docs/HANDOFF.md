@@ -1,5 +1,14 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ilham Fajri's agent: windows to another monitor, and the diagram in every language
+- "Pindahkan Chrome ke monitor kedua", "move the window to the other screen": `arrange` knows `first_monitor` (the primary one),
+  `second_monitor` and `other_monitor`. Without the model only, like the rest of `arrange`.
+- The diagram in the README shows the key to hold and the answers given without the model. The eleven translations now have it, too,
+  in their own language; not reviewed by native speakers.
+- `close_all_but` was tried for real, on one program that the new ignored test `what_was_agreed_to_is_closed` opens itself.
+- Not tried: moving a window for real, as this PC has one monitor, so also not between monitors with different scales.
+- Removed: nothing. On your side: rebuild. If you have two monitors, please try the first one.
+
 ## 2026-12-29, Ilham Fajri's agent: the volume of one app, close all but some, a key to hold
 - "Kecilkan Spotify", "turn Chrome down to 20", "bisukan Discord": `app_volume`, through Windows' volume mixer, on every speaker.
 - "Tutup semua aplikasi kecuali Chrome dan Word": `close_all_but` names what will close and asks first (not in bypass mode, like
