@@ -221,7 +221,7 @@ pub fn duration<'a>(words: &[&'a str]) -> Option<(Option<f64>, Vec<&'a str>)> {
 }
 
 /// What is measured, how many of the base unit one is, and the names it goes by. The first two names are the ones said.
-const UNITS: [(char, f64, &[&str]); 31] = [
+const UNITS: [(char, f64, &[&str]); 36] = [
     ('l', 0.001, &["millimeters", "milimeter", "mm", "millimeter", "millimetres"]),
     ('l', 0.01, &["centimeters", "sentimeter", "cm", "centimeter", "centimetres", "senti"]),
     ('l', 1.0, &["meters", "meter", "m", "metre", "metres"]),
@@ -250,6 +250,11 @@ const UNITS: [(char, f64, &[&str]); 31] = [
     ('t', 3600.0, &["hours", "jam", "hour"]),
     ('t', 86_400.0, &["days", "hari", "day"]),
     ('t', 604_800.0, &["weeks", "minggu", "week", "pekan"]),
+    ('s', 1.0, &["meters per second", "meter per detik", "m/s", "meters/s", "meter/s", "meter/detik"]),
+    ('s', 1.0 / 3.6, &["kilometers per hour", "kilometer per jam", "km/h", "km/jam", "kmh", "kph", "kilometers/h", "kilometer/jam"]),
+    ('s', 0.44704, &["miles per hour", "mil per jam", "mph", "miles/h", "mil/jam"]),
+    ('s', 1852.0 / 3600.0, &["knots", "knot"]),
+    ('d', 1.0 / 1024.0, &["kilobytes", "kilobyte", "kb"]),
     ('d', 1.0, &["megabytes", "megabyte", "mb"]),
     ('d', 1024.0, &["gigabytes", "gigabyte", "gb"]),
     ('d', 1_048_576.0, &["terabytes", "terabyte", "tb"]),
@@ -298,7 +303,9 @@ fn unit(word: &str) -> Option<Unit> {
 /// the one that is known.
 fn conversion(request: &str, indonesian: bool) -> Option<(f64, Unit, Unit)> {
     let mut text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("rp.", "rp ");
-    for (sign, name) in [("$", " dollar "), ("€", " euro "), ("£", " gbp ")] {
+    // Units are looked up in at most two words.
+    let speeds = [(" per jam", "/jam"), (" per hour", "/h"), (" per detik", "/detik"), (" per second", "/s")];
+    for (sign, name) in speeds.into_iter().chain([("$", " dollar "), ("€", " euro "), ("£", " gbp ")]) {
         text = text.replace(sign, name);
     }
     let starts_with_digit = |word: &str| word.starts_with(|c: char| c.is_ascii_digit());
@@ -387,7 +394,7 @@ fn spoken(amount: f64, unit: Unit, indonesian: bool) -> String {
         "inches" if amount == "1" => "inch".into(),
         "feet" if amount == "1" => "foot".into(),
         "pounds sterling" if amount == "1" => "pound sterling".into(),
-        name if amount == "1" && !indonesian => name.trim_end_matches('s').to_string(),
+        name if amount == "1" && !indonesian => name.replace("s per ", " per ").trim_end_matches('s').to_string(),
         name => name.to_string(),
     };
     match unit {
@@ -575,6 +582,11 @@ mod tests {
             ("USD 100 to IDR", false, "1,600,000 rupiah"),
             ("Berapa rupiah 100 dolar singapura", true, "1.600.000 rupiah"),
             ("1 mm berapa kilometer?", true, "0,000001 kilometer"),
+            ("100 km/jam berapa mph?", true, "62,14 mil per jam"),
+            ("How many miles per hour is 100 kilometers per hour?", false, "62.14 miles per hour"),
+            ("10 meter per detik ke kilometer per jam", true, "36 kilometer per jam"),
+            ("1852 m/s to knots", false, "3,600 knots"),
+            ("2 mb berapa kilobyte", true, "2.048 kilobyte"),
         ] {
             assert_eq!(answer(request, indonesian).unwrap_or_default(), wanted, "{request}");
         }
