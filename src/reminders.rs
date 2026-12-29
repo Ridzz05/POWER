@@ -419,6 +419,49 @@ pub fn date_in(days: i64) -> String {
     }
 }
 
+/// "Berapa hari lagi Natal?", "how many days until 17 August?", "until Friday": how many. Whole requests only.
+fn days_until(request: &str, now: i64) -> Option<i64> {
+    let text = request.to_lowercase().replace(['.', ',', '?', '!'], " ");
+    let text = text.split_whitespace().filter(|w| !matches!(*w, "power" | "peter" | "tolong" | "the")).collect::<Vec<_>>().join(" ");
+    let leads = [
+        "berapa hari lagi ",
+        "berapa hari sampai ",
+        "berapa hari menuju ",
+        "how many days until ",
+        "how many days till ",
+        "how many days to ",
+        "how many days are there until ",
+        "how many days left until ",
+    ];
+    let rest = leads.iter().find_map(|lead| text.strip_prefix(lead))?;
+    let words: Vec<&str> = rest.split(' ').filter(|w| !matches!(*w, "sampai" | "menuju" | "ke" | "hari" | "tanggal" | "of")).collect();
+    let month = |name: &str| MONTHS.iter().position(|m| m.0.to_lowercase() == name || m.1.to_lowercase() == name).map(|m| m as u16 + 1);
+    let day = |word: &str| word.trim_end_matches(char::is_alphabetic).parse::<u16>().ok();
+    let (day, month) = match words[..] {
+        ["natal" | "christmas"] => (25, 12),
+        ["tahun", "baru"] | ["new", "year" | "years" | "year's"] => (1, 1),
+        [name] => {
+            let ahead = (weekday(name)? as i64 - clock(now).wDayOfWeek as i64).rem_euclid(7);
+            return Some(if ahead == 0 { 7 } else { ahead });
+        }
+        [a, b] => month(b).and_then(|m| Some((day(a)?, m))).or_else(|| month(a).and_then(|m| Some((day(b)?, m))))?,
+        _ => return None,
+    };
+    let (today, year) = (now / DAY, clock(now).wYear);
+    // Up to eight years on, as 29 February can be that far away.
+    let days = (year..=year + 8).filter_map(|y| seconds(&SYSTEMTIME { wYear: y, wMonth: month, wDay: day, ..clock(0) }));
+    days.map(|at| at / DAY - today).find(|ahead| *ahead >= 0)
+}
+
+pub fn until(request: &str) -> Option<String> {
+    Some(match (days_until(request, now())?, lang::indonesian()) {
+        (0, id) => if id { "Hari ini juga, Tuan." } else { "That is today, sir." }.into(),
+        (1, id) => if id { "Besok, Tuan." } else { "Tomorrow, sir." }.into(),
+        (days, true) => format!("{days} hari lagi, Tuan."),
+        (days, false) => format!("In {days} days, sir."),
+    })
+}
+
 /// What is still to come before midnight.
 pub fn today() -> Result<String, String> {
     let now = now();
@@ -722,6 +765,26 @@ mod tests {
         }
         for said in ["Pasang timer 10 menit", "Batalkan pengingat saya", "Berapa lama lagi keretanya?", "Ingatkan saya cek timer"] {
             assert_eq!(list_wanted(said), None, "{said}");
+        }
+    }
+
+    #[test]
+    fn the_days_until_a_date_are_counted() {
+        let now = seconds(&SYSTEMTIME { wYear: 2026, wMonth: 12, wDay: 29, wHour: 21, ..clock(0) }).unwrap(); // a Tuesday
+        for (said, days) in [
+            ("Berapa hari lagi tahun baru?", 3),
+            ("Berapa hari lagi sampai 17 Agustus?", 231),
+            ("How many days until December 29th?", 0),
+            ("How many days until the 1st of March, Power?", 62),
+            ("How many days until Friday?", 3),
+            ("Berapa hari lagi hari Selasa?", 7),
+            ("How many days until 29 February", 427),
+        ] {
+            assert_eq!(days_until(said, now), Some(days), "{said}");
+        }
+        for said in ["Berapa hari lagi Lebaran?", "Berapa hari lagi paketnya sampai?", "Berapa hari lagi 31 Februari?", "Berapa hari lagi?"]
+        {
+            assert_eq!(days_until(said, now), None, "{said}");
         }
     }
 

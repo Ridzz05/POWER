@@ -271,6 +271,7 @@ pub fn answer(request: &str) -> Option<String> {
         None => None,
     };
     clock
+        .or_else(|| reminders::until(request))
         .or_else(|| answers::sum(request))
         .or_else(|| answers::convert(request))
         .or_else(|| device::asked(request))
