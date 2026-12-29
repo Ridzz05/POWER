@@ -1,6 +1,8 @@
 //! Lists and notes in the owner's own words, kept in `lists.md` to read and correct: a heading for each list, a line for
 //! each thing. All of it is understood by its words, so that a small model cannot change what was dictated.
 
+use std::sync::Mutex;
+
 use crate::{config, lang, tools};
 
 /// What was asked of which list.
@@ -10,7 +12,11 @@ pub enum Wish {
     Remove(String, String),
     Read(String),
     Clear(String),
+    Undo(String),
 }
+
+/// `lists.md` as it was before the last change, for as long as Power runs.
+static BEFORE: Mutex<Option<String>> = Mutex::new(None);
 
 /// The list of loose notes: "catat ...", "take a note ...".
 const NOTES: &str = "catatan";
@@ -58,6 +64,9 @@ pub fn wanted(request: &str) -> Option<Wish> {
     }
     if let Some(from) = after(&["kosongkan ", "hapus semua isi ", "hapus isi ", "clear ", "empty "]) {
         return list_named(&lower[from..]).map(Wish::Clear);
+    }
+    if let Some(from) = after(&["kembalikan isi ", "kembalikan ", "restore ", "undo "]) {
+        return list_named(&lower[from..]).map(Wish::Undo);
     }
     let reads = [
         "apa isi ", "apa saja isi ", "apa saja di ", "apa yang ada di ", "bacakan isi ", "baca isi ", "bacakan ", "baca ", "read me ",
@@ -124,7 +133,7 @@ fn title(list: &str) -> String {
 
 /// Carry it out on the text of `lists.md`: the new text, when it changes, and what to say.
 fn change(text: &str, wish: &Wish) -> Result<(Option<String>, String), String> {
-    let (Wish::Add(list, _) | Wish::Remove(list, _) | Wish::Read(list) | Wish::Clear(list)) = wish;
+    let (Wish::Add(list, _) | Wish::Remove(list, _) | Wish::Read(list) | Wish::Clear(list) | Wish::Undo(list)) = wish;
     let (mut things, name) = (find(text, list).map(|f| f.0).unwrap_or_default(), title(list));
     let id = lang::indonesian();
     Ok(match wish {
@@ -150,6 +159,19 @@ fn change(text: &str, wish: &Wish) -> Result<(Option<String>, String), String> {
             (Some(with(text, list, &things)), said)
         }
         Wish::Clear(_) => (Some(with(text, list, &[])), if id { format!("Sudah kosong: {name}.") } else { format!("Emptied {name}.") }),
+        Wish::Undo(_) => {
+            let before = BEFORE.lock().unwrap().as_ref().map(|text| find(text, list).map(|f| f.0).unwrap_or_default());
+            let Some(before) = before.filter(|before| *before != things) else {
+                return Err(if id {
+                    format!("Tidak ada yang perlu dikembalikan di {name}, Tuan.")
+                } else {
+                    format!("There is nothing to undo on {name}, sir.")
+                });
+            };
+            let now = if before.is_empty() { lang::pick("empty", "kosong").into() } else { before.join(", ") };
+            let said = if id { format!("Sudah seperti semula, {name}: {now}.") } else { format!("As it was before, {name}: {now}.") };
+            (Some(with(text, list, &before)), said)
+        }
         Wish::Read(_) if things.is_empty() => {
             (None, if id { format!("Belum ada isinya, Tuan: {name}.") } else { format!("There is nothing on {name}, sir.") })
         }
@@ -175,6 +197,7 @@ pub fn carry_out(wish: &Wish, confirm: &mut dyn FnMut(&str) -> bool) -> Result<S
     let (new, said) = change(&text, wish)?;
     if let Some(new) = new {
         config::save("lists.md", &new).map_err(|e| format!("lists.md not saved: {e}"))?;
+        *BEFORE.lock().unwrap() = Some(text);
     }
     Ok(said)
 }
@@ -197,15 +220,27 @@ mod tests {
             ("What's on my to-do list?", Some(Wish::Read("tugas".into()))),
             ("Bacakan catatan saya", Some(Wish::Read("catatan".into()))),
             ("Kosongkan daftar belanja", Some(Wish::Clear("belanja".into()))),
+            ("Kembalikan isi daftar belanja", Some(Wish::Undo("belanja".into()))),
+            ("Undo my shopping list", Some(Wish::Undo("belanja".into()))),
         ] {
             assert_eq!(wanted(said), wish, "{said}");
         }
         for said in [
             "Tambahkan volume", "Hapus file ini dari desktop", "Baca layar ini", "Catat halo di notepad", "Apa isi folder skripsi?",
-            "catat", "Put it on the table",
+            "Kembalikan ukuran jendela", "catat", "Put it on the table",
         ] {
             assert_eq!(wanted(said), None, "{said}");
         }
+    }
+
+    #[test]
+    fn an_emptied_list_comes_back() {
+        let (full, empty) = ("## belanja\n- susu\n- roti\n\n## tugas\n- bayar\n", "## belanja\n\n## tugas\n- bayar\n- telepon\n");
+        let undo = |list: &str| change(empty, &Wish::Undo(list.into()));
+        assert!(undo("belanja").is_err(), "nothing was changed yet");
+        *BEFORE.lock().unwrap() = Some(full.into());
+        assert_eq!(undo("belanja").unwrap().0.unwrap(), "## belanja\n- susu\n- roti\n\n## tugas\n- bayar\n- telepon\n");
+        assert!(undo("catatan").is_err());
     }
 
     #[test]
