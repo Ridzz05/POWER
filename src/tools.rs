@@ -18,14 +18,15 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VK_NEXT, VK_PRIOR, VK_VOLUME_DOWN, VK_VOLUME_UP,
 };
 
-use self::{
-    command::{powershell, warning},
-    launch::{expand, open, resolve, web_address},
-};
 pub use self::{
+    apps::read_again as read_apps,
     launch::{browser, browser_asked, encode, is_browser},
     specs::specs,
     web::{city, search, weather_wanted},
+};
+use self::{
+    command::{powershell, warning},
+    launch::{expand, open, resolve, web_address},
 };
 use crate::{lang, log, reminders, screen};
 
@@ -324,7 +325,7 @@ pub fn is_open(name: &str) -> bool {
 
 /// Whether `name` is certainly an installed app, so that it can be opened without asking the model.
 pub fn is_app(name: &str) -> bool {
-    apps::find(name).is_some_and(|(_, sure)| sure)
+    apps::is_known(name)
 }
 
 /// Asked when a new colour was wanted but not understood.

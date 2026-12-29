@@ -1,5 +1,20 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ilham Fajri's agent: shorter functions, and no wait for the list of apps
+- `brain/instant.rs` is now the order of the rules only; the rules are in `brain/instant/` by topic, and whole sentences are a table in
+  `phrases.rs`: add new ones there. `converse`, `answer`, `tools::run`, the hologram's window, sums and conversions are split, too.
+- "Buka pintu garasi" or "buka file laporan" waited 0.7 to 1.4 s while the installed apps were read. The list is now read in the
+  background at start, on waking and after a name that is not on it (`apps::is_known`); opening an app still reads it again itself.
+- Changed on purpose: "page down" scrolls even if a window called "page" is open; after "stop", a web page that was not opened is not
+  waited for, and "Not done: ..." is no longer read out.
+- The old and the new parser gave the same command for 2.6 million sentences but for that first change, and so did the sums for 1.1 million. New
+  tests hold a conversation with a stand-in model.
+- Tried with Qwen3.5 4B: three spoken requests from a recording, six typed ones, and `the_model_picks`: 79 of 81 (81 before the lists of
+  keys and media actions grew; they and the prompts are as they were). Awake, Power and its two servers held 2.3 GB of memory and 5.9 GB
+  of the GPU's; asleep 0.6 and 1.9 GB.
+- Not tried: Indonesian by voice. `session.rs` and your other functions are as they were.
+- Removed: nothing. On your side: rebuild; if you were changing one of these files, expect to merge by hand.
+
 ## 2026-12-29, Ilham Fajri's agent: windows to another monitor, and the diagram in every language
 - "Pindahkan Chrome ke monitor kedua", "move the window to the other screen": `arrange` knows `first_monitor` (the primary one),
   `second_monitor` and `other_monitor`. Without the model only, like the rest of `arrange`.

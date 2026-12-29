@@ -90,8 +90,9 @@ impl Brain {
         }
     }
 
-    /// Get the model ready in the background, before it is needed.
+    /// Get the model and the list of apps ready in the background, before they are needed.
     pub fn warm_up(&self) {
+        tools::read_apps();
         self.client.warm_up();
     }
 

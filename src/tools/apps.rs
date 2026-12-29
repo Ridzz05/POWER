@@ -1,6 +1,12 @@
 //! Which installed app, or shortcut on the desktop, the owner means.
 
-use std::sync::Mutex;
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    thread,
+};
 
 use windows::{
     core::{Result, GUID},
@@ -131,15 +137,44 @@ fn pick(said: &str, apps: Vec<App>) -> Option<(App, bool)> {
     best.map(|(rank, _, app)| (app, rank <= 235))
 }
 
+/// The list as it was last read. Reading it takes from a third of a second to a whole one.
+static KNOWN: Mutex<Vec<App>> = Mutex::new(Vec::new());
+
+/// To open it: the list is read again for what is not certainly on it.
 pub fn find(said: &str) -> Option<(App, bool)> {
-    // Reading the list takes a third of a second, so it is only read again for what is not certainly on it.
-    static KNOWN: Mutex<Vec<App>> = Mutex::new(Vec::new());
-    let mut known = KNOWN.lock().unwrap();
-    if let Some(found) = pick(said, known.clone()).filter(|(_, sure)| *sure) {
+    let known = KNOWN.lock().unwrap().clone();
+    if let Some(found) = pick(said, known).filter(|(_, sure)| *sure) {
         return Some(found);
     }
-    *known = installed();
-    pick(said, known.clone())
+    let all = installed();
+    KNOWN.lock().unwrap().clone_from(&all);
+    pick(said, all)
+}
+
+/// Whether it is certainly installed, at once: "buka pintu garasi" must not wait for the list. What was installed a moment
+/// ago is known the next time, and `find` sees it already.
+pub fn is_known(said: &str) -> bool {
+    let known = KNOWN.lock().unwrap().clone();
+    if known.is_empty() {
+        return find(said).is_some_and(|(_, sure)| sure);
+    }
+    let sure = pick(said, known).is_some_and(|(_, sure)| sure);
+    if !sure {
+        read_again();
+    }
+    sure
+}
+
+/// In the background, once at a time.
+pub fn read_again() {
+    static READING: AtomicBool = AtomicBool::new(false);
+    if !READING.swap(true, Ordering::Relaxed) {
+        thread::spawn(|| {
+            let all = installed();
+            *KNOWN.lock().unwrap() = all;
+            READING.store(false, Ordering::Relaxed);
+        });
+    }
 }
 
 #[cfg(test)]
@@ -208,5 +243,6 @@ mod tests {
     fn windows_tells_what_is_installed() {
         let (app, sure) = find("File Explorer").expect("every Windows has it");
         assert!(sure && app.file.starts_with(r"shell:AppsFolder\"), "{app:?}");
+        assert!(is_known("File Explorer") && !is_known("pintu garasi"));
     }
 }
