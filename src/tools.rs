@@ -267,6 +267,7 @@ pub fn answer(request: &str) -> Option<String> {
         Some(answers::Clock::Time(None)) => Some(reminders::time()),
         Some(answers::Clock::Time(Some(city))) => Some(web::time_in(&city).unwrap_or_else(|why| why)),
         Some(answers::Clock::Date) => Some(reminders::date()),
+        Some(answers::Clock::Day(days)) => Some(reminders::date_in(days)),
         None => None,
     };
     clock

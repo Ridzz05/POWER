@@ -398,12 +398,24 @@ pub fn time_at(place: &str, offset: i64) -> String {
 
 /// Today's date, as it is said: "Senin, 28 Desember."
 pub fn date() -> String {
-    let t = clock(now());
+    date_in(0)
+}
+
+/// The date so many days from now: "Besok Rabu, 30 Desember."
+pub fn date_in(days: i64) -> String {
+    let t = clock(now() + days * DAY);
     let (weekday, month) = (WEEKDAYS[t.wDayOfWeek as usize % 7], MONTHS[(t.wMonth as usize + 11) % 12]);
+    let lead = match (days, lang::indonesian()) {
+        (0, id) => if id { "Hari ini" } else { "It is" }.into(),
+        (1, id) => if id { "Besok" } else { "Tomorrow is" }.into(),
+        (-1, id) => if id { "Kemarin" } else { "Yesterday was" }.into(),
+        (_, true) => format!("{days} hari lagi"),
+        (_, false) => format!("In {days} days it is"),
+    };
     if lang::indonesian() {
-        format!("Hari ini {}, {} {}.", weekday.1, t.wDay, month.1)
+        format!("{lead} {}, {} {}.", weekday.1, t.wDay, month.1)
     } else {
-        format!("It is {}{}, {} {}.", weekday.0[..1].to_uppercase(), &weekday.0[1..], month.0, t.wDay)
+        format!("{lead} {}{}, {} {}.", weekday.0[..1].to_uppercase(), &weekday.0[1..], month.0, t.wDay)
     }
 }
 

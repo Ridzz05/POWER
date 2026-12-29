@@ -426,6 +426,43 @@ pub fn convert(request: &str) -> Option<String> {
 pub enum Clock {
     Time(Option<String>),
     Date,
+    /// The date so many days from now.
+    Day(i64),
+}
+
+/// "Besok hari apa", "what is the date tomorrow", "10 hari lagi tanggal berapa": how many days from now.
+fn other_day(text: &str) -> Option<i64> {
+    let text = text.replace("the day after tomorrow", "lusa").replace("day after tomorrow", "lusa");
+    let (mut asked, mut named, mut amount, mut days) = (false, false, None, None);
+    for word in text.split_whitespace() {
+        let said = match word {
+            "besok" | "tomorrow" => 1,
+            "lusa" => 2,
+            "kemarin" | "yesterday" => -1,
+            "hari" | "day" | "days" if amount.is_some() => amount.take()?,
+            "minggu" | "week" | "weeks" if amount.is_some() => amount.take()? * 7,
+            "hari" | "tanggal" | "day" | "date" => {
+                named = true;
+                continue;
+            }
+            "apa" | "berapa" | "what" => {
+                asked = true;
+                continue;
+            }
+            "the" | "is" | "it" | "was" | "will" | "be" | "in" | "from" | "lagi" | "itu" => continue,
+            _ => {
+                let n = number(word, true).filter(|n| n.fract() == 0.0 && *n <= 3650.0)?;
+                if amount.replace(n as i64).is_some() {
+                    return None;
+                }
+                continue;
+            }
+        };
+        if days.replace(said).is_some() {
+            return None;
+        }
+    }
+    days.filter(|_| asked && named && amount.is_none())
 }
 
 pub fn clock_wanted(request: &str) -> Option<Clock> {
@@ -455,7 +492,7 @@ pub fn clock_wanted(request: &str) -> Option<Clock> {
         | "what date is it"
         | "what is today is date"
         | "what is todays date" => Some(Clock::Date),
-        _ => None,
+        _ => other_day(&text).map(Clock::Day),
     }
 }
 
@@ -574,10 +611,22 @@ mod tests {
             ("Jam berapa di New York sekarang?", Clock::Time(Some("new york".into()))),
             ("Hari ini tanggal berapa?", Clock::Date),
             ("What's the date today?", Clock::Date),
+            ("Besok hari apa?", Clock::Day(1)),
+            ("Kemarin tanggal berapa?", Clock::Day(-1)),
+            ("What day is the day after tomorrow?", Clock::Day(2)),
+            ("10 hari lagi tanggal berapa?", Clock::Day(10)),
+            ("What date is it in 2 weeks?", Clock::Day(14)),
         ] {
             assert_eq!(clock_wanted(request), Some(wanted), "{request}");
         }
-        for not in ["Jam berapa kereta berangkat?", "Tanggal berapa lebaran?", "What time is it in the movie when they meet"] {
+        for not in [
+            "Jam berapa kereta berangkat?",
+            "Tanggal berapa lebaran?",
+            "Besok ada apa?",
+            "Berapa hari lagi?",
+            "Besok hari Minggu",
+            "What time is it in the movie when they meet",
+        ] {
             assert_eq!(clock_wanted(not), None, "{not}");
         }
     }
