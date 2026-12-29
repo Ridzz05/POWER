@@ -167,53 +167,25 @@ pub fn strip_echo(text: &str, saying: &str) -> String {
     rest.split_whitespace().skip_while(|w| words(w).iter().all(|w| saying.contains(w))).collect::<Vec<_>>().join(" ")
 }
 
+/// "You" says who is meant; politeness says nothing.
+const IDLE: &[&str] = &[
+    "yourself", "self", "you", "can", "could", "just", "please", "now", "ok", "okay", "hey", "sir", "then", "dong", "ya", "saja", "aja",
+    "sekarang", "tolong", "coba", "bisa", "kamu", "oke", "deh", "tuan", "yeah", "yes", "your", "bitte", "bit",
+];
+
+const SLEEP: &[&str] = &[
+    "再见", "拜拜", "晚安", "睡觉", "去睡觉", "睡觉吧", "go to sleep", "sleep", "go away", "shut down", "tidur", "tidurlah", "tidur dulu",
+    "istirahat", "istirahatlah", "istirahat dulu", "matikan", "matikan dirimu", "matikan diri", "nonaktif", "nonaktifkan dirimu",
+    "tidur sana", "pergi", "pergi sana", "sembunyi",
+];
+
 /// Said to send Power to sleep until the wake phrase. Nothing said aloud ends the program: with
 /// nobody listening there would be no way to call it back.
 pub fn is_farewell(request: &str) -> bool {
     let all = words(request);
     // "you", "yourself" and Power's name say who is meant; politeness says nothing.
     let meant = all.iter().any(|w| is_name(w) || matches!(w.as_str(), "yourself" | "self"));
-    let rest = all
-        .iter()
-        .map(String::as_str)
-        .filter(|w| !is_name(w))
-        .filter(|w| {
-            !matches!(
-                *w,
-                "yourself"
-                    | "self"
-                    | "you"
-                    | "can"
-                    | "could"
-                    | "just"
-                    | "please"
-                    | "now"
-                    | "ok"
-                    | "okay"
-                    | "hey"
-                    | "sir"
-                    | "then"
-                    | "dong"
-                    | "ya"
-                    | "saja"
-                    | "aja"
-                    | "sekarang"
-                    | "tolong"
-                    | "coba"
-                    | "bisa"
-                    | "kamu"
-                    | "oke"
-                    | "deh"
-                    | "tuan"
-                    | "yeah"
-                    | "yes"
-                    | "your"
-                    | "bitte"
-                    | "bit"
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
+    let rest = all.iter().map(String::as_str).filter(|w| !is_name(w)).filter(|w| !IDLE.contains(w)).collect::<Vec<_>>().join(" ");
     // "Sudah. Selamat tinggal", "terima kasih, sampai jumpa".
     let last = ["sudah", "udah", "cukup", "terima kasih", "makasih", "thanks", "thank"]
         .iter()
@@ -226,34 +198,7 @@ pub fn is_farewell(request: &str) -> bool {
     // "of" is how "off" is often heard, but alone it is nothing: it needs the name.
     bye || off
         || (meant && matches!(rest.as_str(), "of" | "shut up and sleep" | "mati" | "matikan" | "shutdown"))
-        || matches!(
-            rest.as_str(),
-            "再见"
-                | "拜拜"
-                | "晚安"
-                | "睡觉"
-                | "去睡觉"
-                | "睡觉吧"
-                | "go to sleep"
-                | "sleep"
-                | "go away"
-                | "shut down"
-                | "tidur"
-                | "tidurlah"
-                | "tidur dulu"
-                | "istirahat"
-                | "istirahatlah"
-                | "istirahat dulu"
-                | "matikan"
-                | "matikan dirimu"
-                | "matikan diri"
-                | "nonaktif"
-                | "nonaktifkan dirimu"
-                | "tidur sana"
-                | "pergi"
-                | "pergi sana"
-                | "sembunyi"
-        )
+        || SLEEP.contains(&rest.as_str())
 }
 
 pub fn is_only_stop(request: &str) -> bool {

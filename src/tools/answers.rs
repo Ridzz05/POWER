@@ -46,6 +46,38 @@ pub fn number(word: &str, indonesian: bool) -> Option<f64> {
         .ok()
 }
 
+/// The signs as they are said or written, longer ones first.
+const SIGNS: &[(&str, &str)] = &[
+    ("divided by", "/"),
+    ("multiplied by", "*"),
+    ("dibagi dengan", "/"),
+    ("dikali dengan", "*"),
+    ("sama dengan berapa", " "),
+    ("persen dari", "% * "),
+    ("% dari", "% * "),
+    ("percent of", "% * "),
+    ("% of", "% * "),
+    ("+", " + "),
+    ("^", " ^ "),
+    ("×", " * "),
+    ("÷", " / "),
+    ("*", " * "),
+    ("/", " / "),
+    ("%", " % "),
+    ("=", " "),
+    ("(", " ( "),
+    (")", " ) "),
+];
+
+fn scale(word: &str) -> Option<f64> {
+    match word {
+        "ribu" | "thousand" => Some(1e3),
+        "juta" | "million" => Some(1e6),
+        "miliar" | "milyar" | "billion" => Some(1e9),
+        _ => None,
+    }
+}
+
 fn parts(request: &str, indonesian: bool) -> Option<Vec<Part>> {
     let mut text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("'s", " is");
     // Dates, and "always"; and one number as a part of another, which is no sum of these signs.
@@ -53,32 +85,17 @@ fn parts(request: &str, indonesian: bool) -> Option<Vec<Part>> {
     if text.matches('/').count() > 1 || ["9/11", "24/7"].iter().chain(&part_of).any(|said| text.contains(said)) {
         return None;
     }
-    for (said, sign) in [
-        ("divided by", "/"),
-        ("multiplied by", "*"),
-        ("dibagi dengan", "/"),
-        ("dikali dengan", "*"),
-        ("sama dengan berapa", " "),
-        ("persen dari", "% * "),
-        ("% dari", "% * "),
-        ("percent of", "% * "),
-        ("% of", "% * "),
-        ("+", " + "),
-        ("^", " ^ "),
-        ("×", " * "),
-        ("÷", " / "),
-        ("*", " * "),
-        ("/", " / "),
-        ("%", " % "),
-        ("=", " "),
-        ("(", " ( "),
-        (")", " ) "),
-    ] {
+    for (said, sign) in SIGNS {
         text = text.replace(said, sign);
     }
     let mut found = Vec::new();
     for word in text.split_whitespace().map(|w| w.trim_end_matches(',')) {
-        let sign = match word {
+        if let Some(times) = scale(word) {
+            let Some(Part::Number(last)) = found.last_mut() else { return None };
+            *last *= times;
+            continue;
+        }
+        found.push(Part::Sign(match word {
             "kali" | "dikali" | "dikalikan" | "times" | "x" | "*" => '*',
             "bagi" | "dibagi" | "per" | "over" | "/" => '/',
             "tambah" | "ditambah" | "plus" | "+" => '+',
@@ -88,29 +105,16 @@ fn parts(request: &str, indonesian: bool) -> Option<Vec<Part>> {
             "(" | ")" => return None,
             "berapa" | "hitung" | "hitungkan" | "itu" | "hasil" | "hasilnya" | "dari" | "what" | "is" | "calculate" | "how" | "much"
             | "tolong" | "coba" | "please" | "power" | "equals" | "sekarang" => continue,
-            "ribu" | "thousand" | "juta" | "million" | "miliar" | "milyar" | "billion" => {
-                let Some(Part::Number(last)) = found.last_mut() else { return None };
-                *last *= match word {
-                    "ribu" | "thousand" => 1e3,
-                    "juta" | "million" => 1e6,
-                    _ => 1e9,
-                };
+            _ => {
+                // A minus written against its number: "10 -3".
+                let less = word.strip_prefix('-').and_then(|rest| number(rest, indonesian));
+                if less.is_some() {
+                    found.push(Part::Sign('-'));
+                }
+                found.push(Part::Number(less.or_else(|| number(word, indonesian))?));
                 continue;
             }
-            // A minus written against its number: "10 -3".
-            _ => match word.strip_prefix('-').and_then(|rest| number(rest, indonesian)) {
-                Some(n) => {
-                    found.push(Part::Sign('-'));
-                    found.push(Part::Number(n));
-                    continue;
-                }
-                None => {
-                    found.push(Part::Number(number(word, indonesian)?));
-                    continue;
-                }
-            },
-        };
-        found.push(Part::Sign(sign));
+        }));
     }
     Some(found)
 }
@@ -302,33 +306,8 @@ fn unit(word: &str) -> Option<Unit> {
 /// "5 mil berapa kilometer", "how many cups are in 2 liters": how much, of what, and in what. The unit after the number is
 /// the one that is known.
 fn conversion(request: &str, indonesian: bool) -> Option<(f64, Unit, Unit)> {
-    let mut text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("rp.", "rp ");
-    // Units are looked up in at most two words.
-    let speeds = [(" per jam", "/jam"), (" per hour", "/h"), (" per detik", "/detik"), (" per second", "/s")];
-    for (sign, name) in speeds.into_iter().chain([("$", " dollar "), ("€", " euro "), ("£", " gbp ")]) {
-        text = text.replace(sign, name);
-    }
-    let starts_with_digit = |word: &str| word.starts_with(|c: char| c.is_ascii_digit());
-    let mut words: Vec<&str> = Vec::new();
-    for word in text.split_whitespace().map(|w| w.trim_end_matches(',')) {
-        match word.strip_prefix("rp").filter(|rest| starts_with_digit(rest)) {
-            Some(rest) => words.extend(["rp", rest]),
-            None => words.push(word),
-        }
-    }
-    // Said in front of its number, "$5 million" or "USD 100", a currency is put behind it. Not in "berapa rupiah 100 dolar".
-    let is_money = |words: &[&str]| matches!(unit(&words.join(" ")), Some(Unit::Money(_)));
-    let mut at = 0;
-    while at + 1 < words.len() {
-        let scaled = words.get(at + 2).is_some_and(|w| matches!(*w, "ribu" | "thousand" | "juta" | "million"));
-        let last = at + 1 + usize::from(scaled);
-        let named = |many: usize| words.get(last + 1..last + 1 + many).is_some_and(is_money);
-        if is_money(&words[at..=at]) && starts_with_digit(words[at + 1]) && !named(1) && !named(2) {
-            words[at..=last].rotate_left(1);
-            at = last;
-        }
-        at += 1;
-    }
+    let text = unit_signs(request);
+    let words = units_last(&text);
     let (mut amount, mut known, mut wanted, mut at) = (None, None, None, 0);
     while at < words.len() {
         // Names of two words before those of one: "dolar singapura".
@@ -364,6 +343,39 @@ fn conversion(request: &str, indonesian: bool) -> Option<(f64, Unit, Unit)> {
         at += 1;
     }
     Some((amount?, known?, wanted?))
+}
+
+/// "$" and "km per jam" as units of at most two words, as they are looked up.
+fn unit_signs(request: &str) -> String {
+    let text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("rp.", "rp ");
+    let speeds = [(" per jam", "/jam"), (" per hour", "/h"), (" per detik", "/detik"), (" per second", "/s")];
+    let signs = speeds.into_iter().chain([("$", " dollar "), ("€", " euro "), ("£", " gbp ")]);
+    signs.fold(text, |text, (sign, name)| text.replace(sign, name))
+}
+
+/// Said in front of its number, "$5 million" or "USD 100", a currency is put behind it. Not in "berapa rupiah 100 dolar".
+fn units_last(text: &str) -> Vec<&str> {
+    let starts_with_digit = |word: &str| word.starts_with(|c: char| c.is_ascii_digit());
+    let mut words: Vec<&str> = Vec::new();
+    for word in text.split_whitespace().map(|w| w.trim_end_matches(',')) {
+        match word.strip_prefix("rp").filter(|rest| starts_with_digit(rest)) {
+            Some(rest) => words.extend(["rp", rest]),
+            None => words.push(word),
+        }
+    }
+    let is_money = |words: &[&str]| matches!(unit(&words.join(" ")), Some(Unit::Money(_)));
+    let mut at = 0;
+    while at + 1 < words.len() {
+        let scaled = words.get(at + 2).is_some_and(|w| matches!(*w, "ribu" | "thousand" | "juta" | "million"));
+        let last = at + 1 + usize::from(scaled);
+        let named = |many: usize| words.get(last + 1..last + 1 + many).is_some_and(is_money);
+        if is_money(&words[at..=at]) && starts_with_digit(words[at + 1]) && !named(1) && !named(2) {
+            words[at..=last].rotate_left(1);
+            at = last;
+        }
+        at += 1;
+    }
+    words
 }
 
 fn converted(amount: f64, from: Unit, to: Unit, rate: impl FnOnce(&str, &str) -> Result<f64, String>) -> Option<Result<f64, String>> {

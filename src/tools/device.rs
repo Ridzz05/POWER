@@ -263,6 +263,46 @@ fn aloud(text: &str) -> String {
     }
 }
 
+// The questions, without the words that `asked` leaves out.
+#[rustfmt::skip]
+const BATTERY: &[&str] = &[
+    "berapa baterai", "berapa persen baterai", "baterai berapa", "baterai berapa persen", "berapa sisa baterai", "sisa baterai",
+    "sisa baterai berapa", "baterainya berapa", "baterainya berapa persen", "baterai tinggal berapa",
+    "baterai tinggal berapa persen", "cek baterai", "what is battery level", "battery level", "how much battery is left",
+    "how much battery do i have", "how much battery do i have left", "what is battery percentage", "check battery",
+];
+const VOLUME: &[&str] = &[
+    "berapa volume", "berapa volumenya", "berapa volume suara", "volume berapa", "volumenya berapa", "volume berapa persen",
+    "volumenya berapa persen", "cek volume", "what is volume", "what is volume level", "what volume is it", "how loud is it",
+    "check volume",
+];
+#[rustfmt::skip]
+const SPACE: &[&str] = &[
+    "berapa sisa penyimpanan", "sisa penyimpanan", "sisa penyimpanan berapa", "sisa memori penyimpanan", "berapa sisa ruang disk",
+    "berapa sisa hardisk", "sisa hardisk berapa", "berapa sisa ssd", "cek penyimpanan", "how much space is left",
+    "how much disk space is left", "how much storage is left", "how much storage do i have left", "how much disk space do i have",
+    "how much free space do i have", "disk space", "check storage",
+];
+#[rustfmt::skip]
+const MEMORY: &[&str] = &[
+    "apa yang memakai memori", "apa yang paling banyak memakai memori", "aplikasi yang paling banyak memakai memori",
+    "aplikasi apa yang paling banyak memakai memori", "aplikasi apa yang paling banyak pakai memori",
+    "aplikasi apa yang paling banyak makan memori", "aplikasi apa yang paling boros memori", "what is using memori",
+    "what is using most memori", "what is using up memori", "what uses most memori", "which app uses most memori",
+    "which app is using most memori", "which apps use most memori", "which apps are using most memori",
+];
+const COPIED: &[&str] = &[
+    "bacakan clipboard", "bacakan isi clipboard", "baca clipboard", "baca isi clipboard", "bacakan papan klip", "bacakan yang salin",
+    "bacakan yang tadi salin", "bacakan teks yang salin", "apa isi clipboard", "read clipboard", "read clipboard aloud",
+    "read what i copied", "read out clipboard", "what is in clipboard",
+];
+#[rustfmt::skip]
+const OPEN: &[&str] = &[
+    "apa saja yang terbuka", "aplikasi apa saja yang terbuka", "jendela apa saja yang terbuka", "aplikasi apa yang terbuka",
+    "aplikasi apa yang sedang terbuka", "aplikasi apa saja yang sedang terbuka", "jendela apa yang terbuka", "what is open",
+    "what apps are open", "what windows are open", "which windows are open", "which apps are open",
+];
+
 /// A question about the PC that has one exact answer: its battery, its free space, or what is open. Whole requests only.
 pub fn asked(request: &str) -> Option<String> {
     if let Some(minutes) = music_stop_wanted(request) {
@@ -275,99 +315,23 @@ pub fn asked(request: &str) -> Option<String> {
     ];
     let words = text.split_whitespace().filter(|w| !idle.contains(w));
     let words: Vec<&str> = words.map(|w| if matches!(w, "ram" | "memory") { "memori" } else { w }).collect();
-    match words.join(" ").as_str() {
-        "berapa baterai"
-        | "berapa persen baterai"
-        | "baterai berapa"
-        | "baterai berapa persen"
-        | "berapa sisa baterai"
-        | "sisa baterai"
-        | "sisa baterai berapa"
-        | "baterainya berapa"
-        | "baterainya berapa persen"
-        | "baterai tinggal berapa"
-        | "baterai tinggal berapa persen"
-        | "cek baterai"
-        | "what is battery level"
-        | "battery level"
-        | "how much battery is left"
-        | "how much battery do i have"
-        | "how much battery do i have left"
-        | "what is battery percentage"
-        | "check battery" => Some(battery()),
-        "berapa volume"
-        | "berapa volumenya"
-        | "berapa volume suara"
-        | "volume berapa"
-        | "volumenya berapa"
-        | "volume berapa persen"
-        | "volumenya berapa persen"
-        | "cek volume"
-        | "what is volume"
-        | "what is volume level"
-        | "what volume is it"
-        | "how loud is it"
-        | "check volume" => Some(loudness()),
-        "berapa sisa penyimpanan"
-        | "sisa penyimpanan"
-        | "sisa penyimpanan berapa"
-        | "sisa memori penyimpanan"
-        | "berapa sisa ruang disk"
-        | "berapa sisa hardisk"
-        | "sisa hardisk berapa"
-        | "berapa sisa ssd"
-        | "cek penyimpanan"
-        | "how much space is left"
-        | "how much disk space is left"
-        | "how much storage is left"
-        | "how much storage do i have left"
-        | "how much disk space do i have"
-        | "how much free space do i have"
-        | "disk space"
-        | "check storage" => Some(space()),
-        "apa yang memakai memori"
-        | "apa yang paling banyak memakai memori"
-        | "aplikasi yang paling banyak memakai memori"
-        | "aplikasi apa yang paling banyak memakai memori"
-        | "aplikasi apa yang paling banyak pakai memori"
-        | "aplikasi apa yang paling banyak makan memori"
-        | "aplikasi apa yang paling boros memori"
-        | "what is using memori"
-        | "what is using most memori"
-        | "what is using up memori"
-        | "what uses most memori"
-        | "which app uses most memori"
-        | "which app is using most memori"
-        | "which apps use most memori"
-        | "which apps are using most memori" => Some(hungriest()),
-        "bacakan clipboard"
-        | "bacakan isi clipboard"
-        | "baca clipboard"
-        | "baca isi clipboard"
-        | "bacakan papan klip"
-        | "bacakan yang salin"
-        | "bacakan yang tadi salin"
-        | "bacakan teks yang salin"
-        | "apa isi clipboard"
-        | "read clipboard"
-        | "read clipboard aloud"
-        | "read what i copied"
-        | "read out clipboard"
-        | "what is in clipboard" => Some(copied().map_or_else(|why| why, |text| aloud(&text))),
-        "apa saja yang terbuka"
-        | "aplikasi apa saja yang terbuka"
-        | "jendela apa saja yang terbuka"
-        | "aplikasi apa yang terbuka"
-        | "aplikasi apa yang sedang terbuka"
-        | "aplikasi apa saja yang sedang terbuka"
-        | "jendela apa yang terbuka"
-        | "what is open"
-        | "what apps are open"
-        | "what windows are open"
-        | "which windows are open"
-        | "which apps are open" => Some(open_windows()),
-        _ => None,
-    }
+    let said = words.join(" ");
+    let asks = |questions: &[&str]| questions.contains(&said.as_str());
+    Some(if asks(BATTERY) {
+        battery()
+    } else if asks(VOLUME) {
+        loudness()
+    } else if asks(SPACE) {
+        space()
+    } else if asks(MEMORY) {
+        hungriest()
+    } else if asks(COPIED) {
+        copied().map_or_else(|why| why, |text| aloud(&text))
+    } else if asks(OPEN) {
+        open_windows()
+    } else {
+        return None;
+    })
 }
 
 fn battery() -> String {

@@ -10,7 +10,7 @@ mod launch;
 mod specs;
 mod web;
 
-use std::thread;
+use std::{thread, time::Duration};
 
 use serde_json::Value;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -32,10 +32,13 @@ use crate::{lang, log, reminders, screen};
 /// Keys that may be pressed several times for one request. Not Enter: each one may send something.
 pub const REPEATABLE: [&str; 6] = ["back", "next_tab", "previous_tab", "reopen_tab", "zoom_in", "zoom_out"];
 
+/// For a window or a browser to follow what was pressed.
+const SETTLE: Duration = Duration::from_millis(150);
+
 fn repeat(times: u64, mut act: impl FnMut() -> Result<String, String>) -> Result<String, String> {
     for _ in 1..times.min(10) {
         act()?;
-        thread::sleep(std::time::Duration::from_millis(150)); // for the window to follow
+        thread::sleep(SETTLE);
     }
     act()
 }
@@ -43,15 +46,11 @@ fn repeat(times: u64, mut act: impl FnMut() -> Result<String, String>) -> Result
 /// Runs one tool. The model is told of a failure in words, after "Failed: ".
 pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> String {
     let arg = |key: &str| args[key].as_str().unwrap_or_default().trim().to_string();
+    let percent = args["percent"].as_u64().map(|p| p as u32);
+    let step = args["step"].as_i64().unwrap_or_default() as i32;
     let times = args["times"].as_u64().unwrap_or(1);
     let result = match name {
-        "open" => resolve(&web_address(&arg("target"))).and_then(|(name, file, ask)| {
-            let question = if lang::indonesian() { format!("Boleh saya buka {name}?") } else { format!("Should I open {name}?") };
-            if ask && !confirm(&question) {
-                return Err(refused());
-            }
-            open(&file).map(|_| format!("Opened {name}."))
-        }),
+        "open" => open_target(&arg("target"), confirm),
         "open_folder" | "open_file" => folders::open(args, confirm),
         "close_app" => screen::close_app(&app_called(&arg("app"))),
         "close_all_but" => {
@@ -62,67 +61,31 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "lock" => device::lock(),
         "arrange" => screen::arrange(&arg("how"), &app_called(&arg("app"))),
         "switch_to" => screen::switch_to(&app_called(&arg("app"))),
-        // By keys: finding and clicking each tab took some five seconds a tab.
-        "close_other_tabs" if !browser_in_front() => {
-            Err(lang::pick("the window in front is not a browser, sir", "jendela di depan bukan browser, Tuan").into())
-        }
-        "close_other_tabs" => close_others(
-            || screen::front().0,
-            |key| {
-                screen::press(key)?;
-                thread::sleep(std::time::Duration::from_millis(150)); // for the browser to show it
-                Ok(())
-            },
-        )
-        .map(|closed| format!("Closed {closed} other tabs.")),
+        "close_other_tabs" => close_other_tabs(),
         "close_tabs" if arg("which") != "list" && !may_close_tab(confirm) => Err(refused()),
         "close_tabs" => close_numbered(&arg("which"), screen::tabs, screen::select_tab_at, || {
-            thread::sleep(std::time::Duration::from_millis(150)); // for the browser to show it
+            thread::sleep(SETTLE);
             screen::press("close_tab")?;
-            thread::sleep(std::time::Duration::from_millis(150));
+            thread::sleep(SETTLE);
             Ok(())
         }),
         "close_tab" if !may_close_tab(confirm) => Err(refused()),
-        "close_tab" => match screen::select_tab(&arg("title")) {
-            Ok(true) => {
-                thread::sleep(std::time::Duration::from_millis(150)); // for the browser to show it
-                screen::press("close_tab").map(|_| "Closed the tab.".into())
-            }
-            Ok(false) if lang::indonesian() => {
-                Err(format!("Saya tidak menemukan satu tab bernama {} di jendela depan, Tuan.", arg("title")))
-            }
-            Ok(false) => Err(format!("I did not find one tab called {} in the front window, sir.", arg("title"))),
-            Err(e) => Err(e),
-        },
+        "close_tab" => close_titled(&arg("title")),
         // Power's own page, or else the settings of Windows.
-        "close_settings" => {
-            if crate::panel::close() {
-                Ok("Closed my settings.".into())
-            } else {
-                screen::close_app("Settings")
-            }
-        }
+        "close_settings" if crate::panel::close() => Ok("Closed my settings.".into()),
+        "close_settings" => screen::close_app("Settings"),
         "language" => {
             crate::widget::apply(&serde_json::json!({"language": arg("to")}));
             Ok("Changed the language of the labels.".into())
         }
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
-        "volume" => device::set_volume(args["percent"].as_u64().unwrap_or_default() as u32),
-        "volume_by" => device::step_volume(args["step"].as_i64().unwrap_or_default() as i32),
-        "app_volume" => {
-            let app = app_called(&arg("app"));
-            match args["mute"].as_bool() {
-                Some(mute) => device::mute_app(&app, mute),
-                None => device::set_app_volume(
-                    &app,
-                    args["percent"].as_u64().map(|p| p as u32),
-                    args["step"].as_i64().unwrap_or_default() as i32,
-                ),
-            }
-        }
-        "brightness" => {
-            device::set_brightness(args["percent"].as_u64().map(|p| p as u32), args["step"].as_i64().unwrap_or_default() as i32)
-        }
+        "volume" => device::set_volume(percent.unwrap_or_default()),
+        "volume_by" => device::step_volume(step),
+        "app_volume" => match args["mute"].as_bool() {
+            Some(mute) => device::mute_app(&app_called(&arg("app")), mute),
+            None => device::set_app_volume(&app_called(&arg("app")), percent, step),
+        },
+        "brightness" => device::set_brightness(percent, step),
         "media" => media(&arg("action")),
         "play" => web::play(&arg("what")),
         "weather" => web::weather(&arg("place"), &arg("day")),
@@ -130,73 +93,105 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "open_settings" => crate::panel::open(false).map(|()| "Opened my settings.".into()),
         "pair_phone" => crate::panel::open(true).map(|()| "The QR code is on the PC's screen, to be scanned with the Power app.".into()),
         "appearance" => crate::widget::adjust(&arg("change")).map(|()| "Changed.".into()),
-        "type_text" => {
-            let text = arg("text");
-            if screen::terminal_in_front()
-                && !confirm(&if lang::indonesian() {
-                    format!("Yang terbuka di depan adalah terminal. Boleh saya ketik {text} di sana?")
-                } else {
-                    format!("A terminal is in front. Should I type {text} into it?")
-                })
-            {
-                Err(refused())
-            } else {
-                screen::type_text(&text).map(|()| "Typed.".into())
-            }
-        }
-        "press_key" if arg("key") == "close_tab" && !may_close_tab(confirm) => Err(refused()),
-        // Elsewhere the address would be typed into whatever is open there, such as a terminal.
-        "press_key" if arg("key") == "address_bar" && !browser_in_front() => Err(lang::pick(
-            "the window in front is not a browser. Open the address with the open tool instead",
-            "jendela di depan bukan browser. Buka alamatnya dengan alat open saja",
-        )
-        .into()),
-        "press_key" => {
-            let key = arg("key");
-            // Enter in Claude's window or a terminal workspace runs what is there, too.
-            let runs = matches!(key.as_str(), "enter" | "paste") && (screen::terminal_in_front() || screen::agent_in_front());
-            if runs
-                && !confirm(&if lang::indonesian() {
-                    format!("Itu bisa menjalankan perintah. Boleh saya tekan {key} di sana?")
-                } else {
-                    format!("That can run commands. Should I press {key} there?")
-                })
-            {
-                Err(refused())
-            } else {
-                let times = if REPEATABLE.contains(&key.as_str()) { times } else { 1 };
-                repeat(times, || screen::press(&key).map(|()| format!("Pressed {key}.")))
-            }
-        }
+        "type_text" => type_text(&arg("text"), confirm),
+        "press_key" => press_key(&arg("key"), times, confirm),
         "list_files" => list_files(&expand(&arg("path"))),
         "system_status" => Ok(system_status()),
         "remind" => reminders::set(args),
         "list_reminders" => reminders::list(),
         "cancel_reminder" => reminders::cancel(&arg("which")),
-        "run_command" => {
-            let command = arg("command");
-            log!("  command: {command}");
-            // Spoken in words: nobody can follow code read aloud. The command itself is printed above.
-            let purpose = arg("purpose");
-            let purpose = if purpose.is_empty() {
-                lang::pick("something I cannot describe", "sesuatu yang tidak bisa saya jelaskan")
-            } else {
-                purpose.trim_end_matches(['.', '?'])
-            };
-            let warning = warning(&command);
-            if confirm(&if lang::indonesian() {
-                format!("Boleh saya jalankan perintah untuk {}?{warning}", purpose.trim_start_matches("untuk "))
-            } else {
-                format!("Should I run a command to {}?{warning}", purpose.trim_start_matches("to "))
-            }) {
-                powershell(&command)
-            } else {
-                Err(refused())
-            }
-        }
+        "run_command" => run_command(&arg("command"), &arg("purpose"), confirm),
         _ => Err(format!("unknown tool {name}")),
     };
     result.unwrap_or_else(|e| format!("Failed: {e}"))
+}
+
+fn open_target(target: &str, confirm: &mut dyn FnMut(&str) -> bool) -> Result<String, String> {
+    let (name, file, ask) = resolve(&web_address(target))?;
+    let question = if lang::indonesian() { format!("Boleh saya buka {name}?") } else { format!("Should I open {name}?") };
+    if ask && !confirm(&question) {
+        return Err(refused());
+    }
+    open(&file).map(|_| format!("Opened {name}."))
+}
+
+/// By keys: finding and clicking each tab took some five seconds a tab.
+fn close_other_tabs() -> Result<String, String> {
+    if !browser_in_front() {
+        return Err(lang::pick("the window in front is not a browser, sir", "jendela di depan bukan browser, Tuan").into());
+    }
+    let press = |key: &str| {
+        screen::press(key)?;
+        thread::sleep(SETTLE);
+        Ok(())
+    };
+    close_others(|| screen::front().0, press).map(|closed| format!("Closed {closed} other tabs."))
+}
+
+fn close_titled(title: &str) -> Result<String, String> {
+    if !screen::select_tab(title)? {
+        return Err(match lang::indonesian() {
+            true => format!("Saya tidak menemukan satu tab bernama {title} di jendela depan, Tuan."),
+            false => format!("I did not find one tab called {title} in the front window, sir."),
+        });
+    }
+    thread::sleep(SETTLE);
+    screen::press("close_tab").map(|_| "Closed the tab.".into())
+}
+
+fn type_text(text: &str, confirm: &mut dyn FnMut(&str) -> bool) -> Result<String, String> {
+    let question = match lang::indonesian() {
+        true => format!("Yang terbuka di depan adalah terminal. Boleh saya ketik {text} di sana?"),
+        false => format!("A terminal is in front. Should I type {text} into it?"),
+    };
+    if screen::terminal_in_front() && !confirm(&question) {
+        return Err(refused());
+    }
+    screen::type_text(text).map(|()| "Typed.".into())
+}
+
+fn press_key(key: &str, times: u64, confirm: &mut dyn FnMut(&str) -> bool) -> Result<String, String> {
+    if key == "close_tab" && !may_close_tab(confirm) {
+        return Err(refused());
+    }
+    // Elsewhere the address would be typed into whatever is open there, such as a terminal.
+    if key == "address_bar" && !browser_in_front() {
+        return Err(lang::pick(
+            "the window in front is not a browser. Open the address with the open tool instead",
+            "jendela di depan bukan browser. Buka alamatnya dengan alat open saja",
+        )
+        .into());
+    }
+    // Enter in Claude's window or a terminal workspace runs what is there, too.
+    let runs = matches!(key, "enter" | "paste") && (screen::terminal_in_front() || screen::agent_in_front());
+    let question = match lang::indonesian() {
+        true => format!("Itu bisa menjalankan perintah. Boleh saya tekan {key} di sana?"),
+        false => format!("That can run commands. Should I press {key} there?"),
+    };
+    if runs && !confirm(&question) {
+        return Err(refused());
+    }
+    let times = if REPEATABLE.contains(&key) { times } else { 1 };
+    repeat(times, || screen::press(key).map(|()| format!("Pressed {key}.")))
+}
+
+fn run_command(command: &str, purpose: &str, confirm: &mut dyn FnMut(&str) -> bool) -> Result<String, String> {
+    log!("  command: {command}");
+    // Spoken in words: nobody can follow code read aloud. The command itself is printed above.
+    let purpose = match purpose {
+        "" => lang::pick("something I cannot describe", "sesuatu yang tidak bisa saya jelaskan"),
+        purpose => purpose.trim_end_matches(['.', '?']),
+    };
+    let warning = warning(command);
+    let question = match lang::indonesian() {
+        true => format!("Boleh saya jalankan perintah untuk {}?{warning}", purpose.trim_start_matches("untuk ")),
+        false => format!("Should I run a command to {}?{warning}", purpose.trim_start_matches("to ")),
+    };
+    if confirm(&question) {
+        powershell(command)
+    } else {
+        Err(refused())
+    }
 }
 
 /// "Browser" is the default one.

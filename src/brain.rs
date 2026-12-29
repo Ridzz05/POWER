@@ -118,60 +118,16 @@ impl Brain {
     }
 
     fn answer(&mut self, text: &str, host: &mut dyn Host) -> Result<Option<String>, String> {
+        // Only from the owner's own words: the model has no tool for these two.
         if let Some(on) = instant::bypass_wanted(text) {
-            self.bypass = on.then(Instant::now);
-            log!("  bypass mode {}", if on { "on" } else { "off" });
-            return Ok(Some(
-                match on {
-                    true => lang::pick(
-                        "Bypass mode is on for ten minutes, sir. Until then I will not ask before I act.",
-                        "Mode bypass aktif selama 10 menit, Tuan. Selama itu saya tidak akan bertanya ya atau tidak.",
-                    ),
-                    false => lang::pick(
-                        "Back to normal, sir. I will ask first again.",
-                        "Kembali ke mode awal, Tuan. Saya akan bertanya dulu lagi.",
-                    ),
-                }
-                .into(),
-            ));
+            return Ok(Some(self.set_bypass(on)));
         }
-        // Only from the owner's own words: the model has no tool for it.
-        if let Some(asked) = instant::follow_up_wanted(text) {
-            let seconds = asked.min(widget::FOLLOW_UP_MOST);
-            widget::apply(&json!({"follow_up": seconds}));
-            log!("  follow-up window {seconds} s");
-            let (count, unit, satuan) = match seconds % 60 {
-                0 => (seconds / 60, if seconds == 60 { "minute" } else { "minutes" }, "menit"),
-                _ => (seconds, "seconds", "detik"),
-            };
-            return Ok(Some(match seconds {
-                0 => lang::pick(
-                    "Very well, sir. Call my name each time from now on.",
-                    "Baik, Tuan. Mulai sekarang panggil nama saya setiap kali.",
-                )
-                .into(),
-                _ if lang::indonesian() => format!("Baik, Tuan. Setelah menjawab, saya menunggu {count} {satuan} tanpa perlu dipanggil."),
-                _ => format!("Very well, sir. After I answer, you have {count} {unit} to go on without my name."),
-            }));
+        if let Some(seconds) = instant::follow_up_wanted(text) {
+            return Ok(Some(set_follow_up(seconds)));
         }
         let knew = memory::read();
         memory::note_home(text);
-        // Said as the tool puts it, without the model: at once, and with the right numbers.
-        let known = briefing::wanted(text)
-            .then(briefing::today)
-            .or_else(|| reminders::snooze(text))
-            .or_else(|| reminders::asked(text))
-            .or_else(|| said_last(text, &self.last_said))
-            .or_else(|| about::abilities(text))
-            .or_else(|| tools::browser_asked(text))
-            .or_else(|| tools::answer(text))
-            .or_else(|| Some(self.tool("weather", &tools::weather_wanted(text)?, true, host)))
-            .or_else(|| {
-                let wish = lists::wanted(text)?;
-                log!("  [list {wish:?}]");
-                Some(lists::carry_out(&wish, &mut |question| host.confirm(question)).unwrap_or_else(|why| why))
-            });
-        let known = known.or_else(|| memory::asked_to_remember(text).then(|| self.remember(text, &knew)));
+        let known = self.known(text, host).or_else(|| memory::asked_to_remember(text).then(|| self.remember(text, &knew)));
         if let Some(said) = known {
             let said = said.strip_prefix("Failed: ").unwrap_or(&said).to_string();
             self.history.push(json!({"role": "user", "content": text}));
@@ -182,15 +138,7 @@ impl Brain {
         forget_old_results(&mut self.history);
         let before = self.history.len();
         self.history.push(asked(text));
-        // A small local model may make up what is on the screen or how the PC is doing. So it is told first.
-        // Any model: a plain question about the screen is looked at first, which saves asking the model twice.
-        if let Some(name) = needed(text).filter(|_| self.client.local() || asks_about_screen(text)) {
-            let args = if name == "system_status" { json!({}) } else { json!({"question": text}) };
-            let seen = self.tool(name, &args, true, host);
-            self.history.push(json!({"role": "assistant", "content": "", "tool_calls": [
-                {"id": "first", "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}));
-            self.history.push(json!({"role": "tool", "tool_call_id": "first", "content": seen}));
-        }
+        self.look_first(text, host);
         let reply = self.converse(host);
         if !matches!(reply, Ok(Some(_))) {
             undo(&mut self.history, before);
@@ -213,6 +161,50 @@ impl Brain {
             self.client.learn(text, again);
         }
         reply
+    }
+
+    fn set_bypass(&mut self, on: bool) -> String {
+        self.bypass = on.then(Instant::now);
+        log!("  bypass mode {}", if on { "on" } else { "off" });
+        match on {
+            true => lang::pick(
+                "Bypass mode is on for ten minutes, sir. Until then I will not ask before I act.",
+                "Mode bypass aktif selama 10 menit, Tuan. Selama itu saya tidak akan bertanya ya atau tidak.",
+            ),
+            false => {
+                lang::pick("Back to normal, sir. I will ask first again.", "Kembali ke mode awal, Tuan. Saya akan bertanya dulu lagi.")
+            }
+        }
+        .into()
+    }
+
+    /// Said as the tool puts it, without the model: at once, and with the right numbers.
+    fn known(&mut self, text: &str, host: &mut dyn Host) -> Option<String> {
+        briefing::wanted(text)
+            .then(briefing::today)
+            .or_else(|| reminders::snooze(text))
+            .or_else(|| reminders::asked(text))
+            .or_else(|| said_last(text, &self.last_said))
+            .or_else(|| about::abilities(text))
+            .or_else(|| tools::browser_asked(text))
+            .or_else(|| tools::answer(text))
+            .or_else(|| Some(self.tool("weather", &tools::weather_wanted(text)?, true, host)))
+            .or_else(|| {
+                let wish = lists::wanted(text)?;
+                log!("  [list {wish:?}]");
+                Some(lists::carry_out(&wish, &mut |question| host.confirm(question)).unwrap_or_else(|why| why))
+            })
+    }
+
+    /// A small local model may make up what is on the screen or how the PC is doing. So it is told first.
+    /// Any model: a plain question about the screen is looked at first, which saves asking the model twice.
+    fn look_first(&mut self, text: &str, host: &mut dyn Host) {
+        let Some(name) = needed(text).filter(|_| self.client.local() || asks_about_screen(text)) else { return };
+        let args = if name == "system_status" { json!({}) } else { json!({"question": text}) };
+        let seen = self.tool(name, &args, true, host);
+        self.history.push(json!({"role": "assistant", "content": "", "tool_calls": [
+            {"id": "first", "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}));
+        self.history.push(json!({"role": "tool", "tool_call_id": "first", "content": seen}));
     }
 
     /// Saved first and answered after, so that it never claims to remember what it did not keep.
@@ -329,37 +321,7 @@ impl Brain {
         let begun = self.history.iter().rposition(|m| m["role"] == "user").unwrap_or_default();
         let mut done: Vec<(String, Value)> = Vec::new();
         for round in 0..MAX_ROUNDS {
-            let mut message = self.complete(None)?;
-            // A small model may promise a reminder and not set it.
-            if promises_reminder(&self.history[begun..], message["content"].as_str().unwrap_or_default()) {
-                message = self.complete(Some("remind"))?;
-                if message["tool_calls"].as_array().is_none_or(Vec::is_empty) {
-                    // Better than a promise that nothing will keep.
-                    message = json!({"role": "assistant", "content": lang::pick(
-                        "I could not do that, sir. Please say the reminder once more, with the time.",
-                        "Maaf, Tuan, itu belum berhasil. Tolong sebutkan lagi pengingatnya, beserta waktunya.",
-                    )});
-                }
-            }
-            // Or say that an app is closed and leave it open.
-            if claims_close(&self.history[begun..], message["content"].as_str().unwrap_or_default()) {
-                message = self.complete(Some("close_app"))?;
-                if message["tool_calls"].as_array().is_none_or(Vec::is_empty) {
-                    message = json!({"role": "assistant", "content": lang::pick(
-                        "I did not close it, sir. Please say it once more.",
-                        "Maaf, Tuan, itu belum saya tutup. Tolong ulangi sekali lagi.",
-                    )});
-                }
-            }
-            // Or that its colour is changed.
-            match claims_look(&self.history[begun..], message["content"].as_str().unwrap_or_default()) {
-                Some(Some(to)) => {
-                    message = json!({"role": "assistant", "content": "", "tool_calls": [{"id": "look", "type": "function",
-                        "function": {"name": "appearance", "arguments": json!({"change": to}).to_string()}}]});
-                }
-                Some(None) => message = json!({"role": "assistant", "content": tools::which_colour()}),
-                None => {}
-            }
+            let message = self.next_message(begun)?;
             // Only before the first action: a half-done request is not thrown away.
             if round == 0 && host.abandon() {
                 return Ok(None);
@@ -379,66 +341,123 @@ impl Brain {
             let mut stopped = false;
             for call in calls {
                 let name = call["function"]["name"].as_str().unwrap_or_default();
-                let mut unkept = None;
-                let mut args = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}")).unwrap_or(Value::Null);
-                if name == "remind" && args.is_object() {
-                    let mut said = self.history.iter().rev().filter(|m| m["role"] == "user").filter_map(|m| m["content"].as_str());
-                    let request = said.next().unwrap_or_default().split("\n(").next().unwrap_or_default().to_string();
-                    reminders::correct_day(&mut args, &request, said.next().unwrap_or_default());
-                    unkept = reminders::correct_repeat(&mut args, &request).err();
-                }
-                // Without a check the local model repeats a click that changed nothing until it runs out of steps.
-                let repeated = matches!(name, "click" | "double_click" | "open" | "web_search" | "close_app")
-                    && done.iter().filter(|d| d.0 == name && d.1 == args).count() >= 2;
-                done.push((name.to_string(), args.clone()));
                 // Every call still gets an answer: the history is refused without one.
                 stopped = stopped || host.stopped();
-                let mut result = if stopped {
+                let result = if stopped {
                     "Not done: the owner said stop.".into()
-                } else if repeated {
-                    "Failed: done twice already and it did not help. Try something else, or tell the owner that it did not work.".into()
-                } else if only_reading(&self.history[begun..], name) {
-                    "Failed: the owner only asked a question. Answer it now from what was found, or say that it was not found.".into()
-                } else if name == "cancel_reminder" && !self.lately(asks_to_cancel) {
-                    "Failed: the owner did not ask to cancel anything; a new reminder does not replace another. Go on without this.".into()
-                } else if name == "list_reminders" && sets_reminder(&self.last_request()) {
-                    "Failed: this only lists them. The owner wants a new one: call remind.".into()
-                } else if name == "remind" && !self.lately(asks_for_reminder) {
-                    "Failed: the owner asked for no reminder. Just answer what they said.".into()
-                } else if let Some(why) = unkept {
-                    format!("Failed: {why}")
                 } else {
-                    self.tool(name, &args, false, host)
+                    self.carry_out(&call["function"], begun, &mut done, host)
                 };
-                if matches!(name, "open" | "web_search") && !result.starts_with("Failed") {
-                    thread::sleep(LOAD_TIME);
-                    if (name == "web_search" || result.starts_with("Opened http")) && !tools::show_browser() {
-                        result += " It is behind the window the owner is using, so you cannot look at it or click in it: tell them.";
-                    }
-                }
-                let answer =
-                    (only && (name.contains("remind") || name == "weather") && !result.starts_with("Failed")).then(|| result.clone());
-                // Told of a "no", a small model makes up a reason why it could not be done.
-                let answer = answer.or_else(|| Some(tools::refused()).filter(|no| only && result == format!("Failed: {no}")));
+                let answer = Some(&result).filter(|result| only && !stopped && is_answer(name, result)).cloned();
                 self.history.push(json!({"role": "tool", "tool_call_id": call["id"], "content": result}));
                 if let Some(answer) = answer {
-                    self.history.push(json!({"role": "assistant", "content": answer}));
-                    return Ok(Some(answer));
+                    return Ok(Some(self.close_with(answer.strip_prefix("Failed: ").unwrap_or(&answer))));
                 }
             }
             if stopped {
-                let reply = lang::pick("Stopped, sir.", "Baik, Tuan, saya berhenti.");
-                self.history.push(json!({"role": "assistant", "content": reply}));
-                return Ok(Some(reply.into()));
+                return Ok(Some(self.close_with(lang::pick("Stopped, sir.", "Baik, Tuan, saya berhenti."))));
             }
         }
         // An answer, not an error: the history must keep what was already done.
-        let gave_up = lang::pick(
+        Ok(Some(self.close_with(lang::pick(
             "I stopped after too many steps, so check the screen.",
             "Langkahnya terlalu banyak, jadi saya berhenti dulu. Coba periksa layarnya, Tuan.",
-        );
-        self.history.push(json!({"role": "assistant", "content": gave_up}));
-        Ok(Some(gave_up.into()))
+        ))))
+    }
+
+    /// Power's own words end the exchange.
+    fn close_with(&mut self, reply: &str) -> String {
+        self.history.push(json!({"role": "assistant", "content": reply}));
+        reply.into()
+    }
+
+    /// What the model says next. A small one may claim what it did not do: then it is made to do it, or Power owns up.
+    fn next_message(&self, begun: usize) -> Result<Value, String> {
+        let exchange = &self.history[begun..];
+        let said = |message: &Value| message["content"].as_str().unwrap_or_default().to_string();
+        let insist = |tool: &str, sorry: &str| -> Result<Value, String> {
+            let message = self.complete(Some(tool))?;
+            let idle = message["tool_calls"].as_array().is_none_or(Vec::is_empty);
+            // Better than a promise that nothing will keep.
+            Ok(if idle { json!({"role": "assistant", "content": sorry}) } else { message })
+        };
+        let mut message = self.complete(None)?;
+        if promises_reminder(exchange, &said(&message)) {
+            message = insist(
+                "remind",
+                lang::pick(
+                    "I could not do that, sir. Please say the reminder once more, with the time.",
+                    "Maaf, Tuan, itu belum berhasil. Tolong sebutkan lagi pengingatnya, beserta waktunya.",
+                ),
+            )?;
+        }
+        if claims_close(exchange, &said(&message)) {
+            message = insist(
+                "close_app",
+                lang::pick(
+                    "I did not close it, sir. Please say it once more.",
+                    "Maaf, Tuan, itu belum saya tutup. Tolong ulangi sekali lagi.",
+                ),
+            )?;
+        }
+        Ok(match claims_look(exchange, &said(&message)) {
+            Some(Some(to)) => json!({"role": "assistant", "content": "", "tool_calls": [{"id": "look", "type": "function",
+                "function": {"name": "appearance", "arguments": json!({"change": to}).to_string()}}]}),
+            Some(None) => json!({"role": "assistant", "content": tools::which_colour()}),
+            None => message,
+        })
+    }
+
+    /// One tool the model called for, unless there is a reason not to. `done`: what it called for before.
+    fn carry_out(&mut self, function: &Value, begun: usize, done: &mut Vec<(String, Value)>, host: &mut dyn Host) -> String {
+        let name = function["name"].as_str().unwrap_or_default();
+        let mut args = serde_json::from_str(function["arguments"].as_str().unwrap_or("{}")).unwrap_or(Value::Null);
+        let unkept = if name == "remind" && args.is_object() { self.correct_reminder(&mut args).err() } else { None };
+        // Without a check the local model repeats a click that changed nothing until it runs out of steps.
+        let repeated = matches!(name, "click" | "double_click" | "open" | "web_search" | "close_app")
+            && done.iter().filter(|d| d.0 == name && d.1 == args).count() >= 2;
+        done.push((name.to_string(), args.clone()));
+        let refusal = if repeated {
+            Some("done twice already and it did not help. Try something else, or tell the owner that it did not work.".into())
+        } else {
+            self.not_asked_for(name, begun).map(String::from).or(unkept)
+        };
+        if let Some(why) = refusal {
+            return format!("Failed: {why}");
+        }
+        let mut result = self.tool(name, &args, false, host);
+        if matches!(name, "open" | "web_search") && !result.starts_with("Failed") {
+            thread::sleep(LOAD_TIME);
+            if (name == "web_search" || result.starts_with("Opened http")) && !tools::show_browser() {
+                result += " It is behind the window the owner is using, so you cannot look at it or click in it: tell them.";
+            }
+        }
+        result
+    }
+
+    /// The day and the rhythm as the owner said them, not as the model understood them.
+    fn correct_reminder(&self, args: &mut Value) -> Result<(), String> {
+        let mut said = self.history.iter().rev().filter(|m| m["role"] == "user").filter_map(|m| m["content"].as_str());
+        let request = said.next().unwrap_or_default().split("\n(").next().unwrap_or_default();
+        reminders::correct_day(args, request, said.next().unwrap_or_default());
+        reminders::correct_repeat(args, request)
+    }
+
+    /// Why the model may not use this tool now: a small one does more than it was asked to.
+    fn not_asked_for(&self, name: &str, begun: usize) -> Option<&'static str> {
+        match name {
+            _ if only_reading(&self.history[begun..], name) => {
+                Some("the owner only asked a question. Answer it now from what was found, or say that it was not found.")
+            }
+            "cancel_reminder" if !self.lately(asks_to_cancel) => {
+                Some("the owner did not ask to cancel anything; a new reminder does not replace another. Go on without this.")
+            }
+            "list_reminders" if sets_reminder(&self.last_request()) => {
+                Some("this only lists them. The owner wants a new one: call remind.")
+            }
+            "remind" if !self.lately(asks_for_reminder) => Some("the owner asked for no reminder. Just answer what they said."),
+            _ => None,
+        }
     }
 
     /// A small model now and then answers in the other language. Then it is asked once more.
@@ -504,6 +523,28 @@ impl Brain {
             body["max_tokens"] = json!(200);
         }
         self.client.post(body)
+    }
+}
+
+/// Whether what a tool reported can be said as it is. Told of a "no", a small model makes up a reason why it could not be done.
+fn is_answer(name: &str, result: &str) -> bool {
+    (name.contains("remind") || name == "weather") && !result.starts_with("Failed")
+        || result.strip_prefix("Failed: ") == Some(tools::refused().as_str())
+}
+
+fn set_follow_up(asked: u64) -> String {
+    let seconds = asked.min(widget::FOLLOW_UP_MOST);
+    widget::apply(&json!({"follow_up": seconds}));
+    log!("  follow-up window {seconds} s");
+    let (count, unit, satuan) = match seconds % 60 {
+        0 => (seconds / 60, if seconds == 60 { "minute" } else { "minutes" }, "menit"),
+        _ => (seconds, "seconds", "detik"),
+    };
+    match seconds {
+        0 => lang::pick("Very well, sir. Call my name each time from now on.", "Baik, Tuan. Mulai sekarang panggil nama saya setiap kali.")
+            .into(),
+        _ if lang::indonesian() => format!("Baik, Tuan. Setelah menjawab, saya menunggu {count} {satuan} tanpa perlu dipanggil."),
+        _ => format!("Very well, sir. After I answer, you have {count} {unit} to go on without my name."),
     }
 }
 
@@ -662,6 +703,87 @@ mod tests {
             self.0.push(question.into());
             false
         }
+    }
+
+    /// A model on this PC that gives these messages, one for each request.
+    fn scripted(replies: Vec<Value>) -> Brain {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let api_base = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            for message in replies {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let (mut line, mut length) = (String::new(), 0);
+                while reader.read_line(&mut line).unwrap() > 2 {
+                    if let Some(n) = line.to_lowercase().strip_prefix("content-length:") {
+                        length = n.trim().parse().unwrap();
+                    }
+                    line.clear();
+                }
+                reader.read_exact(&mut vec![0; length]).unwrap();
+                let body = json!({"choices": [{"message": message}]}).to_string();
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            }
+        });
+        Brain::new(Config { api_base, api_key: String::new(), model: String::new(), vision_model: String::new(), server: None })
+    }
+
+    fn says(words: &str) -> Value {
+        json!({"role": "assistant", "content": words})
+    }
+
+    fn calls(name: &str, args: Value) -> Value {
+        json!({"role": "assistant", "content": "", "tool_calls": [
+            {"id": "1", "type": "function", "function": {"name": name, "arguments": args.to_string()}}]})
+    }
+
+    /// The answer, and what the tools reported.
+    fn talk(request: &str, replies: Vec<Value>, host: &mut dyn Host) -> (Option<String>, Vec<String>) {
+        let mut brain = scripted(replies);
+        brain.history = vec![asked(request)];
+        let answer = brain.converse(host).unwrap();
+        let reported = brain.history.iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap().into()).collect();
+        (answer, reported)
+    }
+
+    #[test]
+    fn a_conversation_runs_its_tools_and_answers() {
+        let mut no = No(Vec::new());
+        assert_eq!(talk("Hello.", vec![says(" Good evening, sir. ")], &mut no), (Some("Good evening, sir.".into()), vec![]));
+        // A promise without its tool is asked for once more, and then owned up to.
+        let (answer, _) =
+            talk("Remind me to call Budi at 7.", vec![says("I will remind you at 7, sir."), says("I have set it, sir.")], &mut no);
+        assert_eq!(answer.unwrap(), "I could not do that, sir. Please say the reminder once more, with the time.");
+        // What nobody asked for is not done.
+        let (answer, reported) =
+            talk("Hello there, my friend.", vec![calls("cancel_reminder", json!({"which": "all"})), says("Hello, sir.")], &mut no);
+        assert_eq!(answer.unwrap(), "Hello, sir.");
+        assert!(reported[0].starts_with("Failed: the owner did not ask to cancel anything"), "{reported:?}");
+        // The same step does not help a third time.
+        let again = || calls("close_app", json!({"app": "zzqqxx"}));
+        let (_, reported) = talk("Close zzqqxx and say hello.", vec![again(), again(), again(), says("It is not open, sir.")], &mut no);
+        assert!(!reported[1].contains("done twice") && reported[2].starts_with("Failed: done twice already"), "{reported:?}");
+    }
+
+    #[test]
+    fn a_task_ends_when_told_to_stop_or_when_the_owner_goes_on() {
+        struct Ends(bool);
+        impl Host for Ends {
+            fn confirm(&mut self, _: &str) -> bool {
+                false
+            }
+            fn abandon(&mut self) -> bool {
+                self.0
+            }
+            fn stopped(&mut self) -> bool {
+                true
+            }
+        }
+        let close = || vec![calls("close_app", json!({"app": "zzqqxx"}))];
+        assert_eq!(talk("Close zzqqxx.", close(), &mut Ends(true)), (None, vec![]));
+        let (answer, reported) = talk("Close zzqqxx.", close(), &mut Ends(false));
+        assert_eq!((answer.as_deref(), reported), (Some("Stopped, sir."), vec!["Not done: the owner said stop.".into()]));
     }
 
     #[test]
