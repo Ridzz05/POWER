@@ -496,11 +496,37 @@ pub fn clock_wanted(request: &str) -> Option<Clock> {
     }
 }
 
+/// "20 berapa persen dari 80", "what percent of 80 is 20": the whole is the number after "dari" or "of".
+fn share(request: &str, indonesian: bool) -> Option<f64> {
+    let text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("percentage", "persen");
+    let text = text.replace("percent", "persen").replace('%', " persen ");
+    let words: Vec<&str> = text.split_whitespace().map(|w| w.trim_end_matches(',')).collect();
+    if !words.windows(2).any(|two| matches!(two, ["berapa" | "what", "persen"])) {
+        return None;
+    }
+    let mut numbers: Vec<(f64, bool)> = Vec::new();
+    for (at, &word) in words.iter().enumerate() {
+        match word {
+            "berapa" | "what" | "persen" | "dari" | "of" | "is" | "itu" | "adalah" | "hitung" | "tolong" | "please" | "power" => {}
+            "ribu" | "thousand" => numbers.last_mut()?.0 *= 1e3,
+            "juta" | "million" => numbers.last_mut()?.0 *= 1e6,
+            _ => numbers.push((number(word, indonesian)?, at > 0 && matches!(words[at - 1], "dari" | "of"))),
+        }
+    }
+    match numbers[..] {
+        [(part, false), (whole, true)] | [(whole, true), (part, false)] => Some((part / whole * 10_000.0).round() / 100.0),
+        _ => None,
+    }
+}
+
 pub fn sum(request: &str) -> Option<String> {
     let indonesian = lang::indonesian();
-    let answer = work_out(&parts(request, indonesian)?)?;
+    let share = share(request, indonesian);
+    let answer = share.or_else(|| work_out(&parts(request, indonesian)?))?;
     Some(if !answer.is_finite() {
         lang::pick("That has no answer, sir.", "Itu tidak ada hasilnya, Tuan.").into()
+    } else if share.is_some() {
+        format!("{}{}", written(answer, indonesian), lang::pick(" percent, sir.", " persen, Tuan."))
     } else if indonesian {
         format!("Hasilnya {}, Tuan.", written(answer, true))
     } else {
@@ -579,6 +605,21 @@ mod tests {
         assert_eq!(sum("100 plus 50 minus 10%").as_deref(), Some("135"));
         assert_eq!(sum("200 ribu dikali 2 dikurangi 10 persen").as_deref(), Some("360.000"));
         assert_eq!(sum("berapa 0.125 kali 8").as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn one_number_is_a_share_of_another() {
+        for (said, percent) in [
+            ("20 berapa persen dari 80?", 25.0),
+            ("Berapa persen 50 ribu dari 2 juta?", 2.5),
+            ("What percent of 80 is 20?", 25.0),
+            ("1 is what % of 3", 33.33),
+        ] {
+            assert_eq!(share(said, true), Some(percent), "{said}");
+        }
+        for said in ["Berapa 20 persen dari 80?", "Berapa persen baterai saya?", "Berapa persen dari 80?", "What is 20 percent of 80?"] {
+            assert_eq!(share(said, true), None, "{said}");
+        }
     }
 
     #[test]
