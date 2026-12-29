@@ -32,13 +32,25 @@ pub fn set_volume(percent: u32) -> Result<String, String> {
     Ok(format!("The volume is {} %.", percent.min(100)))
 }
 
+fn loudness() -> String {
+    match (volume(), lang::indonesian()) {
+        (Err(why), _) => why,
+        (Ok((percent, true)), true) => format!("Suaranya sedang dimatikan, Tuan. Volumenya {percent}%."),
+        (Ok((percent, false)), true) => format!("Volumenya {percent}%, Tuan."),
+        (Ok((percent, true)), false) => format!("The sound is muted, sir. The volume is {percent}%."),
+        (Ok((percent, false)), false) => format!("The volume is {percent}%, sir."),
+    }
+}
+
 /// The volume in percent, and whether the speaker is muted.
 fn volume() -> Result<(u32, bool), String> {
     let read = || unsafe {
         let speaker = speaker()?;
         Ok(((speaker.GetMasterVolumeLevelScalar()? * 100.0).round() as u32, speaker.GetMute()?.as_bool()))
     };
-    read().map_err(unchanged)
+    read().map_err(|e: windows::core::Error| {
+        format!("{}: {}", lang::pick("I cannot read the volume", "volumenya tidak terbaca"), e.message())
+    })
 }
 
 /// So many percent louder, or quieter below zero.
@@ -227,6 +239,19 @@ pub fn asked(request: &str) -> Option<String> {
         | "how much battery do i have left"
         | "what is battery percentage"
         | "check battery" => Some(battery()),
+        "berapa volume"
+        | "berapa volumenya"
+        | "berapa volume suara"
+        | "volume berapa"
+        | "volumenya berapa"
+        | "volume berapa persen"
+        | "volumenya berapa persen"
+        | "cek volume"
+        | "what is volume"
+        | "what is volume level"
+        | "what volume is it"
+        | "how loud is it"
+        | "check volume" => Some(loudness()),
         "berapa sisa penyimpanan"
         | "sisa penyimpanan"
         | "sisa penyimpanan berapa"
@@ -364,10 +389,14 @@ mod tests {
             "How much battery is left?",
             "Berapa sisa penyimpanan laptop saya?",
             "What windows are open?",
+            "Volume sekarang berapa?",
+            "What's the volume?",
         ] {
             assert!(asked(said).is_some_and(|answer| answer.len() > 10), "{said}");
         }
-        for said in ["Baterai HP yang bagus apa?", "Berapa harga baterai laptop?", "Toko apa saja yang terbuka hari ini?"] {
+        for said in
+            ["Berapa volume kubus?", "Baterai HP yang bagus apa?", "Berapa harga baterai laptop?", "Toko apa saja yang terbuka hari ini?"]
+        {
             assert_eq!(asked(said), None, "{said}");
         }
     }
