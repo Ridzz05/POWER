@@ -569,8 +569,13 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         return Some(("volume_by", json!({"step": step})));
     }
     let brightness = ["kecerahan", "kecerahannya", "kecerahan layar", "brightness", "layar", "layarnya", "screen", "terang"];
-    if let Some(percent) = level_wanted(&text, &brightness).filter(|_| ["cerah", "bright", "terang"].iter().any(|w| text.contains(w))) {
-        return Some(("brightness", json!({"percent": percent})));
+    if ["cerah", "bright", "terang"].iter().any(|w| text.contains(w)) {
+        if let Some(percent) = level_wanted(&text, &brightness) {
+            return Some(("brightness", json!({"percent": percent})));
+        }
+        if let Some(step) = step_wanted(&text, &brightness) {
+            return Some(("brightness", json!({"step": step})));
+        }
     }
     let arrange = |how: &str| Some(("arrange", json!({"how": how})));
     match text.as_str() {
@@ -1034,6 +1039,8 @@ mod tests {
             ("Kecerahan layar 40 persen", json!({"percent": 40})),
             ("Set the brightness to 70%", json!({"percent": 70})),
             ("Redupkan layarnya", json!({"step": -20})),
+            ("Naikkan kecerahan layar 15 persen", json!({"step": 15})),
+            ("Decrease the brightness by 30%", json!({"step": -30})),
         ] {
             assert_eq!(parse(said), Some(("brightness", args)), "{said}");
         }
