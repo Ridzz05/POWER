@@ -496,6 +496,18 @@ pub fn clock_wanted(request: &str) -> Option<Clock> {
     }
 }
 
+/// "Akar 144", "what is the square root of 2".
+fn root(request: &str, indonesian: bool) -> Option<f64> {
+    let text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("what's", "what is").replace('√', "akar ");
+    let idle = ["berapa", "hitung", "tolong", "coba", "dari", "power", "what", "is", "the", "of", "calculate", "please"];
+    match text.split_whitespace().filter(|w| !idle.contains(w)).collect::<Vec<_>>()[..] {
+        ["akar", n] | ["akar", "kuadrat", n] | ["akar", "pangkat", "dua" | "2", n] | ["square", "root", n] => {
+            Some(number(n, indonesian)?.sqrt())
+        }
+        _ => None,
+    }
+}
+
 /// "20 berapa persen dari 80", "what percent of 80 is 20": the whole is the number after "dari" or "of".
 fn share(request: &str, indonesian: bool) -> Option<f64> {
     let text = request.trim().trim_end_matches(['.', '?', '!']).to_lowercase().replace("percentage", "persen");
@@ -522,7 +534,7 @@ fn share(request: &str, indonesian: bool) -> Option<f64> {
 pub fn sum(request: &str) -> Option<String> {
     let indonesian = lang::indonesian();
     let share = share(request, indonesian);
-    let answer = share.or_else(|| work_out(&parts(request, indonesian)?))?;
+    let answer = share.or_else(|| root(request, indonesian)).or_else(|| work_out(&parts(request, indonesian)?))?;
     Some(if !answer.is_finite() {
         lang::pick("That has no answer, sir.", "Itu tidak ada hasilnya, Tuan.").into()
     } else if share.is_some() {
@@ -605,6 +617,17 @@ mod tests {
         assert_eq!(sum("100 plus 50 minus 10%").as_deref(), Some("135"));
         assert_eq!(sum("200 ribu dikali 2 dikurangi 10 persen").as_deref(), Some("360.000"));
         assert_eq!(sum("berapa 0.125 kali 8").as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn square_roots_are_worked_out() {
+        for (said, n) in [("Berapa akar 144?", 12.0), ("Akar kuadrat dari 2,25", 1.5), ("What's the square root of 81?", 9.0), ("√16", 4.0)]
+        {
+            assert_eq!(root(said, true), Some(n), "{said}");
+        }
+        for said in ["Akar masalahnya apa?", "akar 144 tambah 2", "akar pohon"] {
+            assert_eq!(root(said, true), None, "{said}");
+        }
     }
 
     #[test]
