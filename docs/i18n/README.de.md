@@ -99,6 +99,7 @@ Power liest diese Einstellungen aus `.env`:
 | `POWER_CITY` | Optional: Ihre Stadt für das Wetter; sonst der Wohnort, den Sie Power genannt haben |
 | `POWER_SEARCH_KEY` | Optional: ein Schlüssel für [Tavily](https://tavily.com), um Antworten aus dem Web ohne Browser zu erhalten |
 | `POWER_LOG_IGNORED` | Optional: `1` schreibt auch Gespräche, die nicht an Power gerichtet waren, in `power.log`, um herauszufinden, warum sie ignoriert wurden |
+| `POWER_TALK_KEY` | Optional: eine Taste, die Sie beim Sprechen gedrückt halten, etwa `ctrl+space` oder `f9`; das Aktivierungswort ist dann nicht nötig |
 
 ### Sprachmodell lokal ausführen
 

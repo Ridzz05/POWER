@@ -53,14 +53,15 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
             open(&file).map(|_| format!("Opened {name}."))
         }),
         "open_folder" | "open_file" => folders::open(args, confirm),
-        "close_app" => {
-            let app = arg("app");
-            screen::close_app(&browser().filter(|_| is_browser(&app)).map_or(app, |(name, _)| name))
+        "close_app" => screen::close_app(&app_called(&arg("app"))),
+        "close_all_but" => {
+            let keep: Vec<String> = args["keep"].as_array().into_iter().flatten().filter_map(Value::as_str).map(app_called).collect();
+            screen::close_all_but(&keep, confirm)
         }
         "screenshot" => screen::take_picture(),
         "lock" => device::lock(),
-        "arrange" => screen::arrange(&arg("how"), &browser().filter(|_| is_browser(&arg("app"))).map_or(arg("app"), |(name, _)| name)),
-        "switch_to" => screen::switch_to(&browser().filter(|_| is_browser(&arg("app"))).map_or(arg("app"), |(name, _)| name)),
+        "arrange" => screen::arrange(&arg("how"), &app_called(&arg("app"))),
+        "switch_to" => screen::switch_to(&app_called(&arg("app"))),
         // By keys: finding and clicking each tab took some five seconds a tab.
         "close_other_tabs" if !browser_in_front() => {
             Err(lang::pick("the window in front is not a browser, sir", "jendela di depan bukan browser, Tuan").into())
@@ -108,6 +109,17 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
         "volume" => device::set_volume(args["percent"].as_u64().unwrap_or_default() as u32),
         "volume_by" => device::step_volume(args["step"].as_i64().unwrap_or_default() as i32),
+        "app_volume" => {
+            let app = app_called(&arg("app"));
+            match args["mute"].as_bool() {
+                Some(mute) => device::mute_app(&app, mute),
+                None => device::set_app_volume(
+                    &app,
+                    args["percent"].as_u64().map(|p| p as u32),
+                    args["step"].as_i64().unwrap_or_default() as i32,
+                ),
+            }
+        }
         "brightness" => {
             device::set_brightness(args["percent"].as_u64().map(|p| p as u32), args["step"].as_i64().unwrap_or_default() as i32)
         }
@@ -185,6 +197,16 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         _ => Err(format!("unknown tool {name}")),
     };
     result.unwrap_or_else(|e| format!("Failed: {e}"))
+}
+
+/// "Browser" is the default one.
+fn app_called(name: &str) -> String {
+    browser().filter(|_| is_browser(name)).map_or_else(|| name.into(), |(browser, _)| browser)
+}
+
+/// Whether an app has a window or a place in Windows' volume mixer, so that a word can only mean that app.
+pub fn is_running(name: &str) -> bool {
+    is_browser(name) || is_open(name) || device::has_sound(name)
 }
 
 fn browser_in_front() -> bool {

@@ -99,6 +99,7 @@ Power membaca setelan berikut dari `.env`:
 | `POWER_CITY` | Opsional: kota Anda untuk cuaca; bila kosong, kota tempat tinggal yang pernah Anda sebutkan kepada Power |
 | `POWER_SEARCH_KEY` | Opsional: kunci [Tavily](https://tavily.com), agar jawaban dari web didapat tanpa membuka browser |
 | `POWER_LOG_IGNORED` | Opsional: `1` juga mencatat ucapan yang tidak ditujukan kepada Power ke `power.log`, untuk mencari tahu mengapa ucapan itu diabaikan |
+| `POWER_TALK_KEY` | Opsional: tombol yang ditahan selama berbicara, misalnya `ctrl+space` atau `f9`; ucapan saat itu tidak memerlukan frasa pemanggil |
 
 ### Menjalankan model bahasa secara lokal
 

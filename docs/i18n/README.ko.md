@@ -99,6 +99,7 @@ Power는 `.env`에서 다음 설정을 읽습니다.
 | `POWER_CITY` | 선택 사항: 날씨를 확인할 도시. 지정하지 않으면 Power에게 거주지로 알려 준 도시 |
 | `POWER_SEARCH_KEY` | 선택 사항: [Tavily](https://tavily.com) 키. 브라우저를 열지 않고 웹에서 답을 가져옵니다 |
 | `POWER_LOG_IGNORED` | 선택 사항: `1`로 설정하면 Power에게 한 말이 아닌 대화도 `power.log`에 기록하여 무시된 이유를 확인할 수 있습니다 |
+| `POWER_TALK_KEY` | 선택 사항: 말하는 동안 누르고 있을 키(예: `ctrl+space`, `f9`). 이때 하는 말에는 호출어가 필요 없습니다 |
 
 ### 언어 모델을 로컬에서 실행하기
 

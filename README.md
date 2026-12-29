@@ -140,6 +140,7 @@ Power reads these settings from `.env`:
 | `POWER_CITY` | Optional: your city for the weather; else the one you told Power you live in |
 | `POWER_SEARCH_KEY` | Optional: a [Tavily](https://tavily.com) key, for answers from the web without opening the browser |
 | `POWER_LOG_IGNORED` | Optional: `1` also writes speech that was not meant for Power to `power.log`, to find out why it was ignored |
+| `POWER_TALK_KEY` | Optional: a key to hold while you talk, such as `ctrl+space` or `f9`; what you say then needs no wake phrase |
 
 ### Running the language model locally
 Set `POWER_SERVER` to a `llama-server` command, as shown in `.env.example`, and point `POWER_API_BASE` at its port. Power

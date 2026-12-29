@@ -99,6 +99,7 @@ Power lit ces paramètres dans `.env` :
 | `POWER_CITY` | Facultatif : votre ville pour la météo ; sinon celle où vous avez dit à Power que vous habitez |
 | `POWER_SEARCH_KEY` | Facultatif : une clé [Tavily](https://tavily.com), pour obtenir des réponses du web sans ouvrir le navigateur |
 | `POWER_LOG_IGNORED` | Facultatif : `1` écrit aussi dans `power.log` les paroles qui ne s'adressaient pas à Power, pour savoir pourquoi elles ont été ignorées |
+| `POWER_TALK_KEY` | Facultatif : une touche à maintenir enfoncée pendant que vous parlez, comme `ctrl+space` ou `f9` ; la phrase d'activation n'est alors pas nécessaire |
 
 ### Exécuter le modèle de langage en local
 

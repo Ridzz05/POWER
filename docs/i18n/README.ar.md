@@ -101,6 +101,7 @@
 | <code dir="ltr">POWER_CITY</code> | اختياري: مدينتك لمعرفة الطقس؛ وإلا فالمدينة التي أخبرت Power أنك تسكنها |
 | <code dir="ltr">POWER_SEARCH_KEY</code> | اختياري: مفتاح [Tavily](https://tavily.com)، للحصول على إجابات من الويب دون فتح المتصفح |
 | <code dir="ltr">POWER_LOG_IGNORED</code> | اختياري: القيمة <code dir="ltr">1</code> تكتب أيضًا الكلام غير الموجّه إلى Power في <code dir="ltr">power.log</code>، لمعرفة سبب تجاهله |
+| <code dir="ltr">POWER_TALK_KEY</code> | اختياري: مفتاح تضغط عليه مطوّلًا أثناء الكلام، مثل <code dir="ltr">ctrl+space</code> أو <code dir="ltr">f9</code>؛ ولا يحتاج ما تقوله حينها إلى عبارة التنبيه |
 
 ### تشغيل النموذج اللغوي محليًا
 

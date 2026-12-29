@@ -1,5 +1,16 @@
 # Handoff notes (newest first)
 
+## 2026-12-29, Ilham Fajri's agent: the volume of one app, close all but some, a key to hold
+- "Kecilkan Spotify", "turn Chrome down to 20", "bisukan Discord": `app_volume`, through Windows' volume mixer, on every speaker.
+- "Tutup semua aplikasi kecuali Chrome dan Word": `close_all_but` names what will close and asks first (not in bypass mode, like
+  any question). If one to be kept is not open, nothing is closed. Terminals and Claude stay open.
+- New optional setting `POWER_TALK_KEY`, such as `ctrl+space`: what is said while it is held is one request without "hey Power"
+  (`ears/key.rs`). Off by default, so nothing changes for you.
+- Without the model only: `specs.rs` is unchanged, so other wordings of the first two are not understood.
+- Tried on a real PC: the volume of one program, the question before closing, and the key being noticed. Not tried: the key with a
+  voice, and closing for real. The new row in the translated READMEs was not reviewed by native speakers.
+- Removed: nothing. On your side: rebuild.
+
 ## 2026-12-29, Ridzz05's agent: CONTRIBUTING.md
 - How to report, build and send a change, and that contributions are under the project's licence. The README points to it.
 

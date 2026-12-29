@@ -67,6 +67,9 @@ impl Room {
         let mut cut = None;
         let cut_off = voice.say(text, || {
             ears.poll();
+            if ears.has_key() {
+                return true;
+            }
             if checked.elapsed() < Duration::from_millis(600) {
                 return false;
             }
@@ -183,6 +186,9 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
         indonesian: false,
         bypass: false,
     };
+    if room.ears.is_live() {
+        ears::watch_key();
+    }
     widget::show();
     widget::awake(!asleep);
     if asleep {
@@ -235,13 +241,14 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
             }
             return Ok(()); // end of a recording
         }
+        let by_key = room.ears.by_key;
         // Judged by when the sentence began, not when it was done.
         let length = audio.as_ref().map_or(0.0, |a| a.len() as f32 / ears::RATE as f32);
         let began = Instant::now() - Duration::from_secs_f32(length);
         let heard = audio.as_ref().and_then(|a| room.hear(a, true));
         if !widget::is_awake() {
-            // Asleep, nothing but the wake phrase counts, and nothing else is written down.
-            if heard.as_deref().and_then(ears::strip_wake).is_none() {
+            // Asleep, nothing but the wake phrase or the talk key counts, and nothing else is written down.
+            if !(by_key && heard.is_some()) && heard.as_deref().and_then(ears::strip_wake).is_none() {
                 continue;
             }
             widget::awake(true);
@@ -263,6 +270,7 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
                 };
                 match addressed {
                     Some(rest) => rest,
+                    None if by_key => text,
                     None if follow_until.is_some_and(|until| began < until) => text,
                     // While the hologram is up, sending it away needs no wake phrase.
                     None if ears::is_farewell(&text) => text,
@@ -285,6 +293,8 @@ pub fn run(brain: &mut Brain, ears: Ears, asleep: bool) -> Result<(), String> {
             let sounds_unfinished = |a: &Vec<f32>| room.turn.as_mut().is_some_and(|turn| turn.is_unfinished(a));
             let wait = if request.is_empty() {
                 AFTER_WAKE
+            } else if room.ears.by_key {
+                break; // letting go of the key ends the sentence
             } else if ears::is_unfinished(&request) || latest.as_ref().is_some_and(sounds_unfinished) {
                 CONTINUATION
             } else {

@@ -140,17 +140,23 @@ pub fn capture() -> Result<String, String> {
 
 /// Titles of the windows that are open and not minimised, the front one first.
 pub fn windows() -> Vec<String> {
-    titles().into_iter().filter(|w| !w.1).map(|w| w.0).collect()
+    open_windows().into_iter().filter(|w| !w.2).map(|w| w.1).collect()
 }
 
 /// The titles of all open windows, minimised ones as well.
 pub fn open_titles() -> Vec<String> {
-    titles().into_iter().map(|w| w.0).collect()
+    open_windows().into_iter().map(|w| w.1).collect()
 }
 
-/// Each window's title, and whether it is minimised.
-fn titles() -> Vec<(String, bool)> {
-    unsafe extern "system" fn add(hwnd: HWND, titles: LPARAM) -> i32 {
+/// The last part of a title names the app: "Inbox - Gmail - Google Chrome". A name may have a hyphen of its own.
+pub fn app_of(title: &str) -> String {
+    let title = title.replace(" \u{2013} ", " - ").replace(" \u{2014} ", " - ").replace(" | ", " - ");
+    title.rsplit(" - ").next().unwrap_or(&title).trim().to_string()
+}
+
+/// Each window with its title, and whether it is minimised.
+fn open_windows() -> Vec<(HWND, String, bool)> {
+    unsafe extern "system" fn add(hwnd: HWND, windows: LPARAM) -> i32 {
         unsafe {
             let (mut cloaked, mut process, mut area) = (0u32, 0u32, std::mem::zeroed::<RECT>());
             DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, &mut cloaked as *mut u32 as _, 4);
@@ -165,15 +171,15 @@ fn titles() -> Vec<(String, bool)> {
                 let mut title = [0u16; 128];
                 let length = GetWindowTextW(hwnd, title.as_mut_ptr(), 128).max(0) as usize;
                 if length > 0 {
-                    (*(titles as *mut Vec<(String, bool)>)).push((String::from_utf16_lossy(&title[..length]), minimised));
+                    (*(windows as *mut Vec<(HWND, String, bool)>)).push((hwnd, String::from_utf16_lossy(&title[..length]), minimised));
                 }
             }
         }
         1
     }
-    let mut titles = Vec::new();
-    unsafe { EnumWindows(Some(add), &mut titles as *mut Vec<(String, bool)> as LPARAM) };
-    titles
+    let mut windows = Vec::new();
+    unsafe { EnumWindows(Some(add), &mut windows as *mut Vec<(HWND, String, bool)> as LPARAM) };
+    windows
 }
 
 /// Left click at a point on the 0-1000 grid the model answers in.
@@ -288,8 +294,12 @@ pub fn press(name: &str) -> Result<(), String> {
 /// Typing into a terminal runs code, so it has to be asked first.
 // shortcut: a terminal built into another app (an editor) is not recognised.
 pub fn terminal_in_front() -> bool {
+    is_terminal(unsafe { GetForegroundWindow() })
+}
+
+fn is_terminal(window: HWND) -> bool {
     let mut class = [0u16; 64];
-    let length = unsafe { GetClassNameW(GetForegroundWindow(), class.as_mut_ptr(), class.len() as i32) };
+    let length = unsafe { GetClassNameW(window, class.as_mut_ptr(), class.len() as i32) };
     let class = String::from_utf16_lossy(&class[..length.max(0) as usize]);
     ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "PseudoConsoleWindow"].contains(&class.as_str())
 }
@@ -314,6 +324,61 @@ pub fn close_app(name: &str) -> Result<String, String> {
         (0, false) => Err(format!("no window of {name} is open")),
         _ => Ok(format!("Closed {name}.")),
     }
+}
+
+/// Ask every app but those in `keep` ("" for the one in front) to close, after a yes that names them. Nothing is closed when
+/// one of `keep` is not open: it may have been misheard. Terminals and Claude stay open, as in `close_app`.
+pub fn close_all_but(keep: &[String], confirm: &mut dyn FnMut(&str) -> bool) -> Result<String, String> {
+    let mut kept = Vec::new();
+    for name in keep {
+        let windows = if name.is_empty() { vec![(window_of("")?, front().0, front().1)] } else { windows_of(name) };
+        if windows.is_empty() {
+            return Err(match lang::indonesian() {
+                true => format!("{name} tidak sedang terbuka, Tuan, jadi tidak ada yang saya tutup."),
+                false => format!("{name} is not open, sir, so I closed nothing."),
+            });
+        }
+        kept.extend(windows);
+    }
+    let mut closing: Vec<(HWND, String)> = Vec::new();
+    for (window, title, _) in open_windows() {
+        let program = describe(window).1;
+        // A dialog goes with its window, and a tool window, such as an overlay, is not one the owner opened.
+        let own = unsafe { GetWindow(window, GW_OWNER).is_null() && GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW == 0 };
+        if own && !is_terminal(window) && !runs_commands(&title, &program) && !stays(window, &program, &kept) {
+            closing.push((window, app_of(&title)));
+        }
+    }
+    let mut names: Vec<&str> = closing.iter().map(|(_, name)| name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    let names = names.join(", ");
+    if names.is_empty() {
+        return Err(lang::pick("There is nothing else to close, sir.", "Tidak ada yang lain untuk ditutup, Tuan.").into());
+    }
+    if !confirm(&match lang::indonesian() {
+        true => format!("Yang akan ditutup: {names}. Boleh?"),
+        false => format!("This closes {names}. Should I?"),
+    }) {
+        return Err(crate::tools::refused());
+    }
+    let mut refused = Vec::new();
+    for (window, name) in closing {
+        if unsafe { PostMessageW(window, WM_CLOSE, 0, 0) } == 0 {
+            refused.push(name);
+        }
+    }
+    match (refused.join(", "), lang::indonesian()) {
+        (none, _) if none.is_empty() => Ok(format!("Asked to close: {names}.")),
+        (left, true) => Err(format!("Windows tidak mengizinkan saya menutup {left}, Tuan.")),
+        (left, false) => Err(format!("Windows does not let me close {left}, sir.")),
+    }
+}
+
+/// One of the windows to keep, or another of the same program. Store apps share one program, so there only the window counts.
+fn stays(window: HWND, program: &str, kept: &[(HWND, String, String)]) -> bool {
+    let shared = program.is_empty() || program.to_lowercase().ends_with("applicationframehost.exe");
+    kept.iter().any(|(one, _, its)| *one == window || !shared && its == program)
 }
 
 /// Windows' own picture of the whole screen, which it keeps in Pictures\Screenshots.
@@ -417,6 +482,13 @@ pub fn is_open(name: &str) -> bool {
     !windows_of(name).is_empty()
 }
 
+/// Whether the program at this path is the app called `name`: by its file name, or by a window of that app.
+pub fn runs_as(name: &str, programs: &[String]) -> Vec<bool> {
+    let windows = windows_of(name);
+    let same = |program: &String| is_app(name, "-", program) || !program.is_empty() && windows.iter().any(|w| w.2 == *program);
+    programs.iter().map(same).collect()
+}
+
 /// The windows of the app called `name`, with their titles and programs.
 fn windows_of(name: &str) -> Vec<(HWND, String, String)> {
     unsafe extern "system" fn add(hwnd: HWND, windows: LPARAM) -> i32 {
@@ -475,11 +547,18 @@ pub fn front() -> (String, String) {
 
 fn describe(window: HWND) -> (String, String) {
     let mut title = [0u16; 256];
-    let mut path = [0u16; 512];
     unsafe {
         let length = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
         let mut id = 0;
         GetWindowThreadProcessId(window, &mut id);
+        (String::from_utf16_lossy(&title[..length.max(0) as usize]), program_of(id))
+    }
+}
+
+/// The path of the program a process runs; empty when Windows does not tell.
+pub fn program_of(id: u32) -> String {
+    let mut path = [0u16; 512];
+    unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id);
         let mut size = path.len() as u32;
         if process.is_null() || QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut size) == 0 {
@@ -488,7 +567,7 @@ fn describe(window: HWND) -> (String, String) {
         if !process.is_null() {
             CloseHandle(process);
         }
-        (String::from_utf16_lossy(&title[..length.max(0) as usize]), String::from_utf16_lossy(&path[..size as usize]))
+        String::from_utf16_lossy(&path[..size as usize])
     }
 }
 
@@ -592,6 +671,29 @@ mod tests {
         assert!(!is_app("chrome", "Chrome tips - Notepad", r"C:\Windows\notepad.exe"));
         assert!(!is_app("explorer", "Program Manager", r"C:\Windows\explorer.exe"));
         assert!(!is_app("", "x", chrome) && !is_app("power", "Power", r"C:\x\power.exe"));
+    }
+
+    #[test]
+    fn what_was_to_be_kept_stays_open() {
+        let (one, two, three) = (1 as HWND, 2 as HWND, 3 as HWND);
+        let (word, host) = (r"C:\x\WINWORD.EXE", r"C:\Windows\System32\ApplicationFrameHost.exe");
+        let kept = [(one, "Skripsi - Word".into(), word.into()), (two, "Calculator".into(), host.into())];
+        assert!(stays(one, word, &kept) && stays(three, word, &kept) && stays(two, host, &kept));
+        assert!(!stays(three, host, &kept) && !stays(three, "", &kept) && !stays(three, r"C:\x\chrome.exe", &kept));
+        // Misheard: nothing is asked and nothing is closed.
+        assert!(close_all_but(&["no such application".into()], &mut |_| panic!("asked")).is_err());
+    }
+
+    #[test]
+    #[ignore = "reads what is open on this PC; closes nothing"]
+    fn what_would_be_closed_is_asked_first() {
+        let mut asked = String::new();
+        let told = close_all_but(&[], &mut |question| {
+            asked = question.into();
+            false
+        });
+        println!("{asked}\n{told:?}");
+        assert!(told.is_err());
     }
 
     #[test]

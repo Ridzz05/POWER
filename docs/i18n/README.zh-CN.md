@@ -99,6 +99,7 @@ Power 从 `.env` 读取以下配置项：
 | `POWER_CITY` | 可选：用于查询天气的城市；默认使用您告诉过 Power 的居住城市 |
 | `POWER_SEARCH_KEY` | 可选：[Tavily](https://tavily.com) 密钥，无需打开浏览器即可获取网上的答案 |
 | `POWER_LOG_IGNORED` | 可选：设为 `1` 时，并非对 Power 说的话也会写入 `power.log`，以便查明其被忽略的原因 |
+| `POWER_TALK_KEY` | 可选：说话时按住的按键，例如 `ctrl+space` 或 `f9`；此时说的话无需唤醒词 |
 
 ### 在本机运行语言模型
 

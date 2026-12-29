@@ -131,6 +131,81 @@ fn step_wanted(text: &str, names: &[&str]) -> Option<i64> {
     named.then_some(way? * step?)
 }
 
+/// "Kecilkan Spotify", "turn Chrome down to 20", "bisukan Word": the volume of one app. One run of words is left over, its name.
+fn app_volume_wanted(text: &str) -> Option<(String, Value)> {
+    let percent = text.contains('%') || text.contains(" persen") || text.contains(" percent");
+    let text = text.replace('%', " ").replace("'s ", " ");
+    let (mut way, mut to, mut sound, mut level) = (None::<i64>, false, false, None::<i64>);
+    let (mut mute, mut off, mut on) = (None, false, false);
+    let mut name: Vec<(usize, &str)> = Vec::new();
+    for (at, word) in text.split_whitespace().enumerate() {
+        match word {
+            "naikkan" | "naikin" | "keraskan" | "kerasin" | "besarkan" | "besarin" | "gedein" | "tambah" | "tambahkan" | "raise"
+            | "increase" | "up" | "louder" => way = Some(1),
+            "turunkan" | "turunin" | "kecilkan" | "kecilin" | "pelankan" | "pelanin" | "kurangi" | "kurangin" | "lower" | "decrease"
+            | "reduce" | "down" | "quieter" => way = Some(-1),
+            "mute" | "bisukan" | "senyapkan" => mute = Some(true),
+            "unmute" => mute = Some(false),
+            "matikan" | "matiin" | "off" => off = true,
+            "nyalakan" | "nyalain" | "hidupkan" | "on" => on = true,
+            "suara" | "suaranya" | "volume" | "volumenya" | "sound" => sound = true,
+            "ke" | "jadi" | "menjadi" | "to" | "at" => to = true,
+            "turn" | "set" | "make" | "the" | "of" | "by" | "atur" | "ubah" | "buat" | "sebesar" | "persen" | "percent" | "aplikasi"
+            | "di" => {}
+            _ => match word.parse().ok().filter(|n| (0..=100).contains(n)) {
+                Some(_) if level.is_some() => return None,
+                Some(n) => level = Some(n),
+                None => name.push((at, word)),
+            },
+        }
+    }
+    let whole = name.first()?.0 + name.len() == name.last()?.0 + 1;
+    // "Matikan Spotify" closes it; only its sound is muted.
+    let mute = mute.or((sound && off != on && way.is_none()).then_some(off).filter(|_| off || on));
+    let change = match (mute, way, level) {
+        (Some(mute), None, None) => json!({"mute": mute}),
+        (None, Some(way), None) if !off && !on => json!({"step": way * 10}),
+        (None, Some(way), Some(n)) if !to => json!({"step": way * n}),
+        // "Set the timer to 30" is not about sound.
+        (None, way, Some(n)) if way.is_some() || sound || percent => json!({"percent": n}),
+        _ => return None,
+    };
+    whole.then(|| (name.iter().map(|(_, word)| *word).collect::<Vec<_>>().join(" "), change))
+}
+
+/// "Tutup semua aplikasi kecuali Chrome dan Word", "close everything except Spotify": what stays open, "" for the window in
+/// front. `original` still has the commas between the names.
+fn all_but_wanted(text: &str, original: &str) -> Option<Vec<String>> {
+    let sep = [" kecuali ", " selain ", " except for ", " except ", " but "].into_iter().find(|sep| text.contains(sep))?;
+    let (order, _) = text.split_once(sep)?;
+    let what = ["tutup ", "close ", "quit "].iter().find_map(|verb| order.strip_prefix(verb))?;
+    let words: Vec<&str> = what.split_whitespace().collect();
+    let all = ["semua", "semuanya", "all", "everything"];
+    let about = [
+        "aplikasi", "aplikasinya", "program", "programnya", "jendela", "jendelanya", "app", "apps", "programs", "windows", "the", "my",
+        "open", "yang", "terbuka", "saya",
+    ];
+    if !words.iter().any(|w| all.contains(w)) || !words.iter().all(|w| all.contains(w) || about.contains(w)) {
+        return None;
+    }
+    let lower = original.to_lowercase();
+    let names = lower.split_once(sep)?.1.replace(" dan ", ",").replace(" and ", ",").replace(" & ", ",");
+    let mut keep = Vec::new();
+    for name in names.split(',') {
+        let idle =
+            ["the", "my", "aplikasi", "jendela", "dan", "and", "dong", "ya", "power", "peter", "please", "tuan", "saja", "aja", "app"];
+        let words: Vec<&str> = name.split_whitespace().filter(|w| !idle.contains(w)).collect();
+        match words.join(" ").as_str() {
+            "" => {}
+            "ini" | "yang ini" | "this" | "this one" | "this window" => keep.push(String::new()),
+            // Tabs are the browser's own, and "yang di layar" is for the model to find.
+            name if words.iter().any(|w| matches!(*w, "tab" | "tabs" | "yang" | "itu" | "that")) || name.is_empty() => return None,
+            name => keep.push(name.into()),
+        }
+    }
+    (!keep.is_empty()).then_some(keep)
+}
+
 /// "Close all the other tabs": every word must belong to that order, so "don't close them" is not one.
 fn other_tabs_wanted(text: &str) -> bool {
     let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
@@ -764,6 +839,13 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     if let Some(action) = volume_wanted(&text) {
         return media(action);
     }
+    if let Some((app, mut change)) = app_volume_wanted(&text).filter(|(app, _)| tools::is_running(app)) {
+        change["app"] = json!(app);
+        return Some(("app_volume", change));
+    }
+    if let Some(keep) = all_but_wanted(&text, original) {
+        return Some(("close_all_but", json!({"keep": keep})));
+    }
     if let Some(to) = language_wanted(&text) {
         return Some(("language", json!({"to": to})));
     }
@@ -1323,6 +1405,57 @@ mod tests {
         }
         // Not a window that is open: the model's.
         assert!(parse("Minimize the noise in this photo").is_none());
+    }
+
+    #[test]
+    fn one_app_is_made_quieter() {
+        for (said, app, change) in [
+            ("kecilkan spotify", "spotify", json!({"step": -10})),
+            ("turn spotify down", "spotify", json!({"step": -10})),
+            ("turn up google chrome", "google chrome", json!({"step": 10})),
+            ("naikkan volume spotify 15", "spotify", json!({"step": 15})),
+            ("kecilkan suara chrome ke 20 persen", "chrome", json!({"percent": 20})),
+            ("volume spotify 30", "spotify", json!({"percent": 30})),
+            ("set spotify's volume to 0%", "spotify", json!({"percent": 0})),
+            ("bisukan browser", "browser", json!({"mute": true})),
+            ("unmute discord", "discord", json!({"mute": false})),
+            ("matikan suara spotify", "spotify", json!({"mute": true})),
+            ("nyalakan suara spotify", "spotify", json!({"mute": false})),
+            ("turn off the sound of spotify", "spotify", json!({"mute": true})),
+        ] {
+            assert_eq!(app_volume_wanted(said), Some((app.into(), change)), "{said}");
+        }
+        for said in [
+            "matikan spotify", "turn off spotify", "set timer to 30", "kecilkan suaranya", "volume 50", "volume spotify",
+            "volume spotify 30 40", "chrome kecilkan spotify",
+        ] {
+            assert_eq!(app_volume_wanted(said), None, "{said}");
+        }
+        // No such app is running: the model's.
+        assert!(parse("Kecilkan api kompornya").is_none() && parse("Turn down the job offer").is_none());
+    }
+
+    #[test]
+    fn everything_but_what_was_named_is_closed() {
+        for (said, keep) in [
+            ("Tutup semua aplikasi kecuali Chrome.", vec!["chrome"]),
+            ("Tolong tutup semua kecuali Chrome, Word, dan Spotify dong", vec!["chrome", "word", "spotify"]),
+            ("Close everything except Chrome and Visual Studio Code, please.", vec!["chrome", "visual studio code"]),
+            ("Close all apps but the browser", vec!["browser"]),
+            ("Tutup semua jendela kecuali yang ini", vec![""]),
+        ] {
+            assert_eq!(parse(said), Some(("close_all_but", json!({"keep": keep}))), "{said}");
+        }
+        for said in [
+            "Jangan tutup semua aplikasi kecuali Chrome",
+            "Tutup semua tab kecuali YouTube",
+            "Tutup semua aplikasi kecuali tab YouTube",
+            "Tutup semua aplikasi",
+            "Hapus semua file kecuali skripsi",
+            "Tutup semua file di Word kecuali skripsi",
+        ] {
+            assert!(parse(said).is_none_or(|p| p.0 != "close_all_but"), "{said}");
+        }
     }
 
     #[test]

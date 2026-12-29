@@ -6,19 +6,74 @@ use std::{
     time::Duration,
 };
 
+use windows::core::Interface;
 use windows::Win32::{
-    Media::Audio::{eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator},
+    Media::Audio::{
+        eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
+        ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+    },
     System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
 };
 
-use crate::{lang, log};
+use crate::{lang, log, screen};
 
-fn speaker() -> windows::core::Result<IAudioEndpointVolume> {
+fn devices() -> windows::core::Result<IMMDeviceEnumerator> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_ALL, None)
+        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
     }
+}
+
+fn speaker() -> windows::core::Result<IAudioEndpointVolume> {
+    unsafe { devices()?.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_ALL, None) }
+}
+
+/// The volumes in Windows' mixer that belong to the app called `name`, on every speaker: it may play on another than the default.
+fn sounds_of(name: &str) -> windows::core::Result<Vec<ISimpleAudioVolume>> {
+    let (mut programs, mut sounds) = (Vec::new(), Vec::new());
+    unsafe {
+        let speakers = devices()?.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+        for speaker in 0..speakers.GetCount()? {
+            let sessions = speakers.Item(speaker)?.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)?.GetSessionEnumerator()?;
+            for session in 0..sessions.GetCount()? {
+                let session: IAudioSessionControl2 = sessions.GetSession(session)?.cast()?;
+                programs.push(screen::program_of(session.GetProcessId().unwrap_or(0)));
+                sounds.push(session.cast()?);
+            }
+        }
+    }
+    let its = screen::runs_as(name, &programs);
+    Ok(sounds.into_iter().zip(its).filter(|(_, its)| *its).map(|(sound, _)| sound).collect())
+}
+
+pub fn has_sound(app: &str) -> bool {
+    sounds_of(app).is_ok_and(|sounds| !sounds.is_empty())
+}
+
+/// One app louder or quieter and the rest left alone: to `percent`, or by `step`. As with the speaker, that also unmutes it.
+pub fn set_app_volume(app: &str, percent: Option<u32>, step: i32) -> Result<String, String> {
+    each_sound(app, |sound| unsafe {
+        let now = || Ok::<_, windows::core::Error>((sound.GetMasterVolume()? * 100.0).round() as i32 + step);
+        let to = percent.map_or_else(now, |percent| Ok(percent as i32))?.clamp(0, 100);
+        sound.SetMasterVolume(to as f32 / 100.0, null())?;
+        sound.SetMute(to == 0, null())
+    })
+}
+
+pub fn mute_app(app: &str, mute: bool) -> Result<String, String> {
+    each_sound(app, |sound| unsafe { sound.SetMute(mute, null()) })
+}
+
+fn each_sound(app: &str, change: impl Fn(&ISimpleAudioVolume) -> windows::core::Result<()>) -> Result<String, String> {
+    let sounds = sounds_of(app).map_err(unchanged)?;
+    if sounds.is_empty() {
+        return Err(match lang::indonesian() {
+            true => format!("{app} belum mengeluarkan suara, Tuan, jadi volumenya belum bisa diatur."),
+            false => format!("{app} has not played any sound yet, sir, so it has no volume to change."),
+        });
+    }
+    sounds.iter().try_for_each(change).map_err(unchanged)?;
+    Ok(format!("Changed the volume of {app}."))
 }
 
 /// The volume of the default speaker, in percent as Windows shows it. A muted speaker is heard again.
@@ -372,11 +427,9 @@ fn hungriest() -> String {
 }
 
 fn open_windows() -> String {
-    // The last part of a title names the app: "Inbox - Gmail - Google Chrome". A name may have a hyphen of its own.
     let mut names: Vec<String> = Vec::new();
     for title in crate::screen::open_titles() {
-        let title = title.replace(" \u{2013} ", " - ").replace(" \u{2014} ", " - ").replace(" | ", " - ");
-        let name = title.rsplit(" - ").next().unwrap_or(&title).trim().to_string();
+        let name = crate::screen::app_of(&title);
         if !name.is_empty() && !names.contains(&name) {
             names.push(name);
         }
@@ -464,6 +517,45 @@ mod tests {
         }
         assert!((after - 0.37).abs() < 0.01, "{after}");
         assert!((now() - before).abs() < 0.01);
+    }
+
+    /// A player of silence, started and ended here: nobody else's volume is touched.
+    #[test]
+    #[ignore = "opens the speaker for a moment"]
+    fn one_app_is_made_quieter_alone() {
+        let file = std::env::temp_dir().join("power-silence.wav");
+        let mut wav = b"RIFF\xa4\x3e\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x80\x3e\0\0".to_vec();
+        wav.resize(44 + 16_000, 0);
+        std::fs::write(&file, wav).unwrap();
+        let script = format!("(New-Object Media.SoundPlayer '{}').PlayLooping(); Start-Sleep 20", file.display());
+        let mut player = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).spawn().unwrap();
+        let started = std::time::Instant::now();
+        while !has_sound("powershell") && started.elapsed() < Duration::from_secs(15) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let now = || unsafe {
+            let sounds = sounds_of("powershell").unwrap();
+            let sound = sounds.last().expect("the player is not in the mixer");
+            ((sound.GetMasterVolume().unwrap() * 100.0).round() as i32, sound.GetMute().unwrap().as_bool())
+        };
+        let (speaker, first) = (volume().unwrap(), now());
+        let mut seen = Vec::new();
+        for change in [
+            || set_app_volume("powershell", Some(40), 0),
+            || set_app_volume("powershell", None, -15),
+            || mute_app("powershell", true),
+            || set_app_volume("powershell", None, 10),
+        ] {
+            change().unwrap();
+            seen.push(now());
+        }
+        set_app_volume("powershell", Some(first.0 as u32), 0).unwrap();
+        player.kill().unwrap();
+        player.wait().unwrap();
+        std::fs::remove_file(file).unwrap();
+        assert_eq!(seen, [(40, false), (25, false), (25, true), (35, false)]);
+        assert_eq!(volume().unwrap(), speaker, "the speaker itself was changed");
+        assert!(set_app_volume("no such application", Some(10), 0).is_err());
     }
 
     #[test]

@@ -99,6 +99,7 @@ O Power lê estas configurações de `.env`:
 | `POWER_CITY` | Opcional: sua cidade para a previsão do tempo; caso contrário, aquela em que você disse ao Power que mora |
 | `POWER_SEARCH_KEY` | Opcional: uma chave do [Tavily](https://tavily.com), para obter respostas da web sem abrir o navegador |
 | `POWER_LOG_IGNORED` | Opcional: `1` também grava em `power.log` o que não foi dirigido ao Power, para descobrir por que foi ignorado |
+| `POWER_TALK_KEY` | Opcional: uma tecla para manter pressionada enquanto você fala, como `ctrl+space` ou `f9`; o que é dito assim dispensa a frase de ativação |
 
 ### Executar o modelo de linguagem localmente
 

@@ -32,6 +32,11 @@ parts as one request. To interrupt a reply, say "stop" or "hey Power"; to hear o
 "what did you say?". Simple commands such as "scroll down",
 "open Chrome" and "search for ..." run at once, without the language model.
 
+With `POWER_TALK_KEY=ctrl+space` in `.env` you can also hold those keys while you talk. Everything until you let go is one
+request, pauses included, without "hey Power"; it wakes Power and cuts off a reply, too. `f9` or `ctrl+alt+t` work as well. The
+app in front no longer gets that key as long as Power runs. The wake phrase still works. In a room with other people,
+`POWER_FOLLOW_UP=0` keeps Power from taking their talk for a follow-up.
+
 With `POWER_LANGUAGE=id`, Power also understands Indonesian ("Hai Power, buka YouTube") and answers in the language you
 used. While you speak Indonesian, it takes a sentence for English only when it is clearly English.
 
@@ -89,6 +94,9 @@ Power works these out itself, without the language model, so they are quick and 
 "Volume 50", "atur suaranya ke 30 persen" or "set the volume to half" sets the volume to that level. "Volume up" and "kecilkan
 suaranya" change it by a step, "naikkan volume 15" by that much. "Mute" and "unmute" do what they say, whichever it was before.
 
+One app alone: "kecilkan Spotify", "turn Chrome down to 20", "bisukan Discord", "nyalakan suara Spotify". The app has to have
+played something since it was started, and Windows remembers its level for the next time.
+
 "Kecerahan 40 persen", "set the brightness to 70%", "redupkan layar" or "make the screen brighter" does the same for a
 laptop's own screen. A separate monitor cannot be set this way.
 
@@ -129,6 +137,8 @@ or `POWER_CITY`.
 - Enter in a search box needs no "yes". Anywhere else Power still asks before it submits.
 - "Close Google Chrome" closes the app as its own close button would, without a command or a "yes". Terminals and
   Claude's window are never closed this way.
+- "Tutup semua aplikasi kecuali Chrome dan Word" or "close everything except this window" names what will close and asks first.
+  When an app to be kept is not open, nothing is closed. Terminals and Claude's window stay; unsaved work is asked about.
 - "Close the YouTube tab" or "tutup tab YouTube" closes the browser tab with that name, in the window in front.
   "Buka lagi tab yang tadi ditutup" or "reopen the tab" brings the last one back.
 - "Zoom in", "perkecil halaman" and "reset zoom" change the size of the page. Scrolling, going back, changing tabs and zooming
