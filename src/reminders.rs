@@ -318,6 +318,60 @@ pub fn list() -> Result<String, String> {
     })
 }
 
+/// "Apa saja pengingat saya?", "how long is left on the timer?": whether only the timers are asked about. Whole requests only.
+fn list_wanted(request: &str) -> Option<bool> {
+    let text = request.to_lowercase().replace(['.', ',', '!', '?'], " ");
+    let idle = ["power", "peter", "tolong", "coba", "please", "my", "the", "me", "saya", "itu", "dong", "ya", "sekarang", "now"];
+    let words = text.split_whitespace().map(|w| w.strip_suffix("nya").or_else(|| w.strip_suffix("ku")).unwrap_or(w));
+    match words.filter(|w| !idle.contains(w)).collect::<Vec<_>>().join(" ").as_str() {
+        "berapa lama lagi timer"
+        | "timer berapa lama lagi"
+        | "timer tinggal berapa lama"
+        | "timer tinggal berapa menit"
+        | "berapa sisa timer"
+        | "sisa timer"
+        | "sisa timer berapa"
+        | "berapa sisa waktu timer"
+        | "how long is left on timer"
+        | "how much time is left on timer"
+        | "how much longer on timer" => Some(true),
+        "apa saja pengingat"
+        | "apa pengingat"
+        | "pengingat apa saja"
+        | "ada pengingat apa saja"
+        | "daftar pengingat"
+        | "sebutkan pengingat"
+        | "bacakan pengingat"
+        | "cek pengingat"
+        | "what are reminders"
+        | "what reminders do i have"
+        | "what reminders are set"
+        | "do i have any reminders"
+        | "list reminders"
+        | "read reminders"
+        | "show reminders"
+        | "check reminders" => Some(false),
+        _ => None,
+    }
+}
+
+/// Said at once: a small model garbles times when it repeats them.
+pub fn asked(request: &str) -> Option<String> {
+    Some(if list_wanted(request)? { timers() } else { list() }.unwrap_or_else(|why| why))
+}
+
+fn timers() -> Result<String, String> {
+    let (all, now) = (read()?, now());
+    let mut ends: Vec<i64> = all.iter().filter(|r| r["text"] == "").filter_map(|r| r["at"].as_i64()).filter(|at| *at > now).collect();
+    ends.sort_unstable();
+    let each = ends.iter().map(|at| moment(*at, now)).collect::<Vec<_>>().join(lang::pick(" and ", " dan "));
+    Ok(match (each.as_str(), lang::indonesian()) {
+        ("", _) => lang::pick("No timer is running, sir.", "Tidak ada timer yang berjalan, Tuan.").into(),
+        (_, true) => format!("Timernya selesai {each}, Tuan."),
+        (_, false) => format!("The timer ends {each}, sir."),
+    })
+}
+
 /// "It is 14:05."
 pub fn time() -> String {
     let t = clock(now());
@@ -641,6 +695,21 @@ mod tests {
             "10 menit",
         ] {
             assert_eq!(snooze_wanted(said), None, "{said}");
+        }
+    }
+
+    #[test]
+    fn what_is_set_is_told_without_the_model() {
+        for (said, timers) in [
+            ("Timernya berapa lama lagi?", true),
+            ("How much time is left on the timer, Power?", true),
+            ("Apa saja pengingat saya?", false),
+            ("What reminders do I have?", false),
+        ] {
+            assert_eq!(list_wanted(said), Some(timers), "{said}");
+        }
+        for said in ["Pasang timer 10 menit", "Batalkan pengingat saya", "Berapa lama lagi keretanya?", "Ingatkan saya cek timer"] {
+            assert_eq!(list_wanted(said), None, "{said}");
         }
     }
 

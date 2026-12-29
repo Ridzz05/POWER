@@ -160,6 +160,7 @@ impl Brain {
         let known = briefing::wanted(text)
             .then(briefing::today)
             .or_else(|| reminders::snooze(text))
+            .or_else(|| reminders::asked(text))
             .or_else(|| said_last(text, &self.last_said))
             .or_else(|| about::abilities(text))
             .or_else(|| tools::browser_asked(text))
