@@ -457,6 +457,26 @@ fn folder_wanted(text: &str) -> Option<(&'static str, Value)> {
     (!name.is_empty() && !app).then(|| ("open_file", json!({"name": name, "inside": inside, "drive": drive, "kind": kind})))
 }
 
+/// "Minimize Spotify", "geser Chrome ke kiri": what to do with the window of which app.
+fn window_named(text: &str) -> Option<(&'static str, &str)> {
+    let whole = [
+        ("minimize", &["minimize ", "minimise ", "minimalkan ", "kecilkan jendela "][..]),
+        ("maximize", &["maximize ", "maximise ", "maksimalkan ", "besarkan jendela "]),
+    ];
+    let found = whole.iter().find_map(|(how, verbs)| Some((*how, verbs.iter().find_map(|verb| text.strip_prefix(verb))?)));
+    let sides = [
+        ("left", [" ke kiri", " di kiri", " to the left", " on the left", " left"]),
+        ("right", [" ke kanan", " di kanan", " to the right", " on the right", " right"]),
+    ];
+    let (how, name) = found.or_else(|| {
+        let moved = ["geser ", "pindahkan ", "taruh ", "snap ", "put ", "move "].iter().find_map(|verb| text.strip_prefix(verb))?;
+        sides.iter().find_map(|(how, ends)| Some((*how, ends.iter().find_map(|end| moved.strip_suffix(end))?)))
+    })?;
+    let name = ["the ", "jendela ", "aplikasi "].iter().fold(name, |name, lead| name.strip_prefix(lead).unwrap_or(name));
+    let name = name.strip_suffix(" window").unwrap_or(name);
+    (!name.is_empty()).then_some((how, name))
+}
+
 /// "Scroll down three times", "mundur 2 kali": the command, and how often.
 fn repeated(text: &str) -> Option<(&str, u64)> {
     if let Some(command) = text.strip_suffix(" twice") {
@@ -842,6 +862,9 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
         _ => {
             if other_tabs_wanted(&text) {
                 return Some(("close_other_tabs", json!({})));
+            }
+            if let Some((how, app)) = window_named(&text).filter(|(_, app)| tools::is_open(app) || tools::is_browser(app)) {
+                return Some(("arrange", json!({"how": how, "app": app})));
             }
             if let Some(title) = tab_wanted(&text) {
                 return Some(("close_tab", json!({"title": title})));
@@ -1235,6 +1258,23 @@ mod tests {
             let value = args.as_object().unwrap().values().next().and_then(Value::as_str).unwrap_or_default();
             assert_eq!((name, value), (tool, what), "{said}");
         }
+    }
+
+    #[test]
+    fn a_window_is_known_by_its_app() {
+        for (said, how, app) in [
+            ("minimize spotify", "minimize", "spotify"),
+            ("maksimalkan jendela word", "maximize", "word"),
+            ("geser chrome ke kiri", "left", "chrome"),
+            ("snap the notepad window to the right", "right", "notepad"),
+        ] {
+            assert_eq!(window_named(said), Some((how, app)), "{said}");
+        }
+        for said in ["geser ke kiri", "geser ke bawah", "buka spotify", "maksimalkan"] {
+            assert_eq!(window_named(said), None, "{said}");
+        }
+        // Not a window that is open: the model's.
+        assert!(parse("Minimize the noise in this photo").is_none());
     }
 
     #[test]

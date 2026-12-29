@@ -334,13 +334,25 @@ fn with_windows_key(other: u16) -> Result<(), String> {
     send(&[key(VK_LWIN, 0, 0), key(other, 0, extended), key(other, 0, extended | up), key(VK_LWIN, 0, up)])
 }
 
-/// Put the window in front on one half of its monitor. Not with the Windows key and an arrow: what that does depends on where
-/// the window was.
-fn half(right: bool) -> Result<String, String> {
-    let window = unsafe { GetForegroundWindow() };
-    if is_desktop(window) {
-        return Err(lang::pick("there is no window in front", "Tidak ada jendela di depan, Tuan.").into());
+/// The window in front, or the one of the app called `name`; the one used last when it has several.
+fn window_of(name: &str) -> Result<HWND, String> {
+    if name.is_empty() {
+        let window = unsafe { GetForegroundWindow() };
+        return match is_desktop(window) {
+            true => Err(lang::pick("there is no window in front", "Tidak ada jendela di depan, Tuan.").into()),
+            false => Ok(window),
+        };
     }
+    // Windows lists them front to back.
+    windows_of(name).into_iter().next().map(|(window, ..)| window).ok_or_else(|| match lang::indonesian() {
+        true => format!("Tidak ada jendela {name} yang terbuka, Tuan."),
+        false => format!("no window of {name} is open"),
+    })
+}
+
+/// Put a window on one half of its monitor. Not with the Windows key and an arrow: what that does depends on where
+/// the window was.
+fn half(window: HWND, right: bool) -> Result<String, String> {
     unsafe {
         ShowWindow(window, SW_RESTORE);
         let mut info: MONITORINFO = std::mem::zeroed();
@@ -365,36 +377,25 @@ fn half(right: bool) -> Result<String, String> {
     Ok("Done.".into())
 }
 
-/// Make the window in front small or large, put it on one half of the screen, or show the desktop.
-pub fn arrange(how: &str) -> Result<String, String> {
+/// Make the window in front, or that of `app`, small or large, put it on one half of the screen, or show the desktop.
+pub fn arrange(how: &str, app: &str) -> Result<String, String> {
     let how = match how {
         "desktop" => {
             return with_windows_key(b'D' as u16).map(|()| "The desktop is shown.".into());
         }
-        "left" | "right" => return half(how == "right"),
+        "left" | "right" => return half(window_of(app)?, how == "right"),
         "minimize" => SW_MINIMIZE,
         "maximize" => SW_MAXIMIZE,
         "restore" => SW_RESTORE,
         _ => return Err(format!("unknown arrangement {how}")),
     };
-    let window = unsafe { GetForegroundWindow() };
-    if is_desktop(window) {
-        return Err(lang::pick("there is no window in front", "Tidak ada jendela di depan, Tuan.").into());
-    }
-    unsafe { ShowWindow(window, how) };
+    unsafe { ShowWindow(window_of(app)?, how) };
     Ok("Done.".into())
 }
 
 /// Bring a window of the app called `name` to the front, the one used last when it has several.
 pub fn switch_to(name: &str) -> Result<String, String> {
-    // Windows lists them front to back.
-    let Some((window, ..)) = windows_of(name).into_iter().next() else {
-        return Err(if lang::indonesian() {
-            format!("Tidak ada jendela {name} yang terbuka, Tuan.")
-        } else {
-            format!("no window of {name} is open")
-        });
-    };
+    let window = window_of(name)?;
     hands_off()?;
     unsafe {
         if IsIconic(window) != 0 {

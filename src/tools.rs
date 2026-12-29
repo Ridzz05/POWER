@@ -59,7 +59,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         }
         "screenshot" => screen::take_picture(),
         "lock" => device::lock(),
-        "arrange" => screen::arrange(&arg("how")),
+        "arrange" => screen::arrange(&arg("how"), &browser().filter(|_| is_browser(&arg("app"))).map_or(arg("app"), |(name, _)| name)),
         "switch_to" => screen::switch_to(&browser().filter(|_| is_browser(&arg("app"))).map_or(arg("app"), |(name, _)| name)),
         // By keys: finding and clicking each tab took some five seconds a tab.
         "close_other_tabs" if !browser_in_front() => {
