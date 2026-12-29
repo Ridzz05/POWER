@@ -415,14 +415,79 @@ fn window_of(name: &str) -> Result<HWND, String> {
     })
 }
 
+fn about(monitor: HMONITOR) -> MONITORINFO {
+    unsafe {
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = size_of::<MONITORINFO>() as u32;
+        GetMonitorInfoW(monitor, &mut info);
+        info
+    }
+}
+
+/// Put a window on the first monitor, which is the primary one, on the second, or on the next.
+fn to_monitor(window: HWND, which: &str) -> Result<String, String> {
+    unsafe extern "system" fn add(monitor: HMONITOR, _: HDC, _: *mut RECT, monitors: LPARAM) -> i32 {
+        unsafe { (*(monitors as *mut Vec<HMONITOR>)).push(monitor) };
+        1
+    }
+    let mut monitors: Vec<HMONITOR> = Vec::new();
+    unsafe { EnumDisplayMonitors(null_mut(), std::ptr::null(), Some(add), &mut monitors as *mut Vec<HMONITOR> as LPARAM) };
+    if monitors.len() < 2 {
+        return Err(lang::pick("There is only one monitor, sir.", "Monitornya hanya satu, Tuan.").into());
+    }
+    monitors.sort_by_key(|&monitor| {
+        let info = about(monitor);
+        (info.dwFlags & MONITORINFOF_PRIMARY == 0, info.rcMonitor.left, info.rcMonitor.top)
+    });
+    unsafe {
+        let now = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+        let to = match which {
+            "first_monitor" => monitors[0],
+            "second_monitor" => monitors[1],
+            _ => monitors[(monitors.iter().position(|&monitor| monitor == now).unwrap_or(0) + 1) % monitors.len()],
+        };
+        if to == now {
+            return Ok("Done.".into());
+        }
+        let large = IsZoomed(window) != 0;
+        ShowWindow(window, SW_RESTORE);
+        let mut area: RECT = std::mem::zeroed();
+        GetWindowRect(window, &mut area);
+        let (x, y, width, height) = moved(area, about(now).rcWork, about(to).rcWork);
+        // Twice: on a monitor with another scale, the window changes its own size after the first.
+        for _ in 0..2 {
+            if SetWindowPos(window, null_mut(), x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE) == 0 {
+                return Err(cannot_move());
+            }
+        }
+        if large {
+            ShowWindow(window, SW_MAXIMIZE);
+        }
+    }
+    Ok("Done.".into())
+}
+
+/// Left, top, width and height of a window at the same place on another monitor, no larger than there is room for.
+fn moved(window: RECT, from: RECT, to: RECT) -> (i32, i32, i32, i32) {
+    let along = |start: i32, end: i32, from: i32, to: i32, room: i32| {
+        let size = (end - start).min(room);
+        (to + (start - from).clamp(0, room - size), size)
+    };
+    let (x, width) = along(window.left, window.right, from.left, to.left, to.right - to.left);
+    let (y, height) = along(window.top, window.bottom, from.top, to.top, to.bottom - to.top);
+    (x, y, width, height)
+}
+
+fn cannot_move() -> String {
+    lang::pick("Windows does not let me move that window", "Windows tidak mengizinkan jendela itu dipindah, Tuan.").into()
+}
+
 /// Put a window on one half of its monitor. Not with the Windows key and an arrow: what that does depends on where
 /// the window was.
 fn half(window: HWND, right: bool) -> Result<String, String> {
     unsafe {
         ShowWindow(window, SW_RESTORE);
-        let mut info: MONITORINFO = std::mem::zeroed();
-        info.cbSize = size_of::<MONITORINFO>() as u32;
-        GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut info);
+        let info = about(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST));
         let (room, mut whole, mut seen): (RECT, RECT, RECT) = (info.rcWork, std::mem::zeroed(), std::mem::zeroed());
         // A window is a few pixels larger than it looks; left out, there would be a gap around it.
         GetWindowRect(window, &mut whole);
@@ -434,21 +499,21 @@ fn half(window: HWND, right: bool) -> Result<String, String> {
         let (x, y) = (from - (seen.left - whole.left), room.top - (seen.top - whole.top));
         let (width, height) = (to + (whole.right - seen.right) - x, room.bottom + (whole.bottom - seen.bottom) - y);
         if SetWindowPos(window, null_mut(), x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE) == 0 {
-            return Err(
-                lang::pick("Windows does not let me move that window", "Windows tidak mengizinkan jendela itu dipindah, Tuan.").into()
-            );
+            return Err(cannot_move());
         }
     }
     Ok("Done.".into())
 }
 
-/// Make the window in front, or that of `app`, small or large, put it on one half of the screen, or show the desktop.
+/// Make the window in front, or that of `app`, small or large, put it on one half of the screen or on another
+/// monitor, or show the desktop.
 pub fn arrange(how: &str, app: &str) -> Result<String, String> {
     let how = match how {
         "desktop" => {
             return with_windows_key(b'D' as u16).map(|()| "The desktop is shown.".into());
         }
         "left" | "right" => return half(window_of(app)?, how == "right"),
+        "first_monitor" | "second_monitor" | "other_monitor" => return to_monitor(window_of(app)?, how),
         "minimize" => SW_MINIMIZE,
         "maximize" => SW_MAXIMIZE,
         "restore" => SW_RESTORE,
@@ -694,6 +759,46 @@ mod tests {
         });
         println!("{asked}\n{told:?}");
         assert!(told.is_err());
+    }
+
+    #[test]
+    #[ignore = "opens the Character Map and closes it again, and nothing else"]
+    fn what_was_agreed_to_is_closed() {
+        let app = "Character Map";
+        assert!(!is_open(app), "close it first");
+        let mut started = std::process::Command::new("charmap").spawn().unwrap();
+        let wait = |open: bool| {
+            (0..50).any(|_| {
+                is_open(app) == open || {
+                    thread::sleep(Duration::from_millis(100));
+                    false
+                }
+            })
+        };
+        assert!(wait(true));
+        println!("other monitor: {:?}", arrange("other_monitor", app));
+        let keep: Vec<String> = open_titles().iter().map(|title| app_of(title)).filter(|name| name != app && is_open(name)).collect();
+        let mut asked = String::new();
+        let told = close_all_but(&keep, &mut |question| {
+            asked = question.into();
+            // Yes only when it is the one thing that would close.
+            [format!("This closes {app}. Should I?"), format!("Yang akan ditutup: {app}. Boleh?")].contains(&asked)
+        });
+        println!("{asked}\n{told:?}");
+        let closed = wait(false);
+        let _ = close_app(app);
+        assert!(told.is_ok() && closed);
+        started.wait().unwrap();
+    }
+
+    #[test]
+    fn a_window_keeps_its_place_on_another_monitor() {
+        let area = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let (here, there) = (area(0, 0, 1920, 1040), area(-1280, 100, 0, 820));
+        assert_eq!(moved(area(100, 50, 900, 650), here, there), (-1180, 150, 800, 600));
+        // Too far to the right, and too large.
+        assert_eq!(moved(area(1100, 50, 1900, 650), here, there), (-800, 150, 800, 600));
+        assert_eq!(moved(area(-8, -8, 1928, 1048), here, there), (-1280, 100, 1280, 720));
     }
 
     #[test]

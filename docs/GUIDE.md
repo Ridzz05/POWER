@@ -54,7 +54,8 @@ asked about.
 "Pindah ke Word", "switch to Chrome" or "tampilkan browser" brings a window that is already open to the front.
 "Minimalkan jendela ini", "maximize the window" and "geser jendela ke kiri" (half of the
 screen) work on the window in front, and "tampilkan desktop" puts all of them away. With a name they work on the window of that
-app: "minimize Spotify", "geser Chrome ke kiri".
+app: "minimize Spotify", "geser Chrome ke kiri". With more than one monitor, "pindahkan Chrome ke monitor kedua" or "move the
+window to the other screen" takes it there; the first monitor is the main one in Windows.
 
 "Ambil screenshot" or "take a screenshot" keeps a picture of the screen in Pictures\Screenshots.
 "Kunci laptop" or "lock the PC" shows the lock screen. "Tidurkan laptop", "matikan laptop" and "restart

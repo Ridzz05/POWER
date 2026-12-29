@@ -532,7 +532,21 @@ fn folder_wanted(text: &str) -> Option<(&'static str, Value)> {
     (!name.is_empty() && !app).then(|| ("open_file", json!({"name": name, "inside": inside, "drive": drive, "kind": kind})))
 }
 
-/// "Minimize Spotify", "geser Chrome ke kiri": what to do with the window of which app.
+/// "The second monitor", "layar sebelah": which one.
+fn monitor_named(place: &str) -> Option<&'static str> {
+    let screen = ["monitor", "layar", "screen", "display"];
+    let (screens, which): (Vec<&str>, Vec<&str>) =
+        place.split_whitespace().filter(|word| !["the", "my"].contains(word)).partition(|word| screen.contains(word));
+    match (screens.len(), which.as_slice()) {
+        (1, ["1" | "satu" | "pertama" | "utama" | "one" | "first" | "main" | "primary"]) => Some("first_monitor"),
+        (1, ["2" | "dua" | "kedua" | "two" | "second"]) => Some("second_monitor"),
+        (1, ["lain" | "sebelah" | "satunya" | "berikutnya" | "other" | "next"]) => Some("other_monitor"),
+        _ => None,
+    }
+}
+
+/// "Minimize Spotify", "geser Chrome ke kiri", "move it to the other monitor": what to do with the window of which app, ""
+/// for the one in front.
 fn window_named(text: &str) -> Option<(&'static str, &str)> {
     let whole = [
         ("minimize", &["minimize ", "minimise ", "minimalkan ", "kecilkan jendela "][..]),
@@ -545,10 +559,17 @@ fn window_named(text: &str) -> Option<(&'static str, &str)> {
     ];
     let (how, name) = found.or_else(|| {
         let moved = ["geser ", "pindahkan ", "taruh ", "snap ", "put ", "move "].iter().find_map(|verb| text.strip_prefix(verb))?;
-        sides.iter().find_map(|(how, ends)| Some((*how, ends.iter().find_map(|end| moved.strip_suffix(end))?)))
+        let monitor = [" ke ", " di ", " to ", " on "].iter().find_map(|to| {
+            let (name, place) = moved.rsplit_once(to)?;
+            Some((monitor_named(place)?, name))
+        });
+        monitor.or_else(|| sides.iter().find_map(|(how, ends)| Some((*how, ends.iter().find_map(|end| moved.strip_suffix(end))?))))
     })?;
     let name = ["the ", "jendela ", "aplikasi "].iter().fold(name, |name, lead| name.strip_prefix(lead).unwrap_or(name));
     let name = name.strip_suffix(" window").unwrap_or(name);
+    if how.ends_with("monitor") && ["jendela", "jendelanya", "ini", "window", "this", "it"].contains(&name) {
+        return Some((how, ""));
+    }
     (!name.is_empty()).then_some((how, name))
 }
 
@@ -983,7 +1004,8 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
             if other_tabs_wanted(&text) {
                 return Some(("close_other_tabs", json!({})));
             }
-            if let Some((how, app)) = window_named(&text).filter(|(_, app)| tools::is_open(app) || tools::is_browser(app)) {
+            if let Some((how, app)) = window_named(&text).filter(|(_, app)| app.is_empty() || tools::is_open(app) || tools::is_browser(app))
+            {
                 return Some(("arrange", json!({"how": how, "app": app})));
             }
             if let Some(title) = tab_wanted(&text) {
@@ -1397,12 +1419,18 @@ mod tests {
             ("maksimalkan jendela word", "maximize", "word"),
             ("geser chrome ke kiri", "left", "chrome"),
             ("snap the notepad window to the right", "right", "notepad"),
+            ("pindahkan chrome ke monitor kedua", "second_monitor", "chrome"),
+            ("move the spotify window to the other screen", "other_monitor", "spotify"),
+            ("geser jendela ini ke layar sebelah", "other_monitor", ""),
+            ("put it on my main monitor", "first_monitor", ""),
+            ("move the window to monitor 2", "second_monitor", ""),
         ] {
             assert_eq!(window_named(said), Some((how, app)), "{said}");
         }
-        for said in ["geser ke kiri", "geser ke bawah", "buka spotify", "maksimalkan"] {
+        for said in ["geser ke kiri", "geser ke bawah", "buka spotify", "maksimalkan", "pindahkan chrome ke layar"] {
             assert_eq!(window_named(said), None, "{said}");
         }
+        assert_eq!(parse("Pindahkan jendela ke monitor kedua."), Some(("arrange", json!({"how": "second_monitor", "app": ""}))));
         // Not a window that is open: the model's.
         assert!(parse("Minimize the noise in this photo").is_none());
     }
