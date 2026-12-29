@@ -143,11 +143,11 @@ fn stop_music_later(minutes: f64) -> String {
             }
         }
     });
-    let after = super::answers::written(minutes, lang::indonesian());
+    let (count, unit, satuan) = if minutes < 1.0 { ((minutes * 60.0).round(), "second", "detik") } else { (minutes, "minute", "menit") };
+    let after = super::answers::written(count, lang::indonesian());
     match lang::indonesian() {
-        true => format!("Baik, Tuan. Musiknya saya hentikan {after} menit lagi."),
-        false if minutes == 1.0 => "Very good, sir. I will stop the music in 1 minute.".into(),
-        false => format!("Very good, sir. I will stop the music in {after} minutes."),
+        true => format!("Baik, Tuan. Musiknya saya hentikan {after} {satuan} lagi."),
+        false => format!("Very good, sir. I will stop the music in {after} {unit}{}.", if count == 1.0 { "" } else { "s" }),
     }
 }
 
@@ -367,6 +367,7 @@ mod tests {
             ("Hentikan lagu setelah 2 jam", 120.0),
             ("Matikan musik satu setengah jam lagi", 90.0),
             ("Matikan musik 1,5 jam lagi, Power.", 90.0),
+            ("Matikan musik 45 detik lagi", 0.75),
             ("Batalkan timer musik", 0.0),
         ] {
             assert_eq!(music_stop_wanted(said), Some(minutes), "{said}");

@@ -624,6 +624,7 @@ mod tests {
             ("Snooze.", 10.0),
             ("Ingatkan lagi setengah jam lagi", 30.0),
             ("Remind me again in 2 hours", 120.0),
+            ("Tunda 30 detik", 0.5),
             ("Tunda satu jam ya", 60.0),
             ("Tunda satu setengah jam", 90.0),
             ("Snooze 1.5 hours", 90.0),

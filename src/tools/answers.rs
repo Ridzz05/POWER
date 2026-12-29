@@ -196,6 +196,7 @@ pub fn duration<'a>(words: &[&'a str]) -> Option<(Option<f64>, Vec<&'a str>)> {
     let (mut total, mut amount, mut rest) = (None, None, Vec::new());
     for (at, &word) in words.iter().enumerate() {
         let unit = |word: &str| match word {
+            "detik" | "second" | "seconds" => Some(1.0 / 60.0),
             "menit" | "minute" | "minutes" => Some(1.0),
             "jam" | "hour" | "hours" => Some(60.0),
             _ => None,
@@ -552,6 +553,8 @@ mod tests {
             ("dua jam", 120.0),
             ("an hour", 60.0),
             ("1,5 jam", 90.0),
+            ("90 detik", 1.5),
+            ("1 minute 30 seconds", 1.5),
         ] {
             assert_eq!(duration(&said.split(' ').collect::<Vec<_>>()), Some((Some(minutes), vec![])), "{said}");
         }
