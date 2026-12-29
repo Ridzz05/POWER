@@ -94,6 +94,7 @@ pub fn run(name: &str, args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> S
         }
         "web_search" => open(&format!("https://www.google.com/search?q={}", encode(&arg("query")))),
         "volume" => device::set_volume(args["percent"].as_u64().unwrap_or_default() as u32),
+        "volume_by" => device::step_volume(args["step"].as_i64().unwrap_or_default() as i32),
         "brightness" => {
             device::set_brightness(args["percent"].as_u64().map(|p| p as u32), args["step"].as_i64().unwrap_or_default() as i32)
         }

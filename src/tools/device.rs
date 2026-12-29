@@ -32,6 +32,20 @@ pub fn set_volume(percent: u32) -> Result<String, String> {
     Ok(format!("The volume is {} %.", percent.min(100)))
 }
 
+/// The volume in percent, and whether the speaker is muted.
+fn volume() -> Result<(u32, bool), String> {
+    let read = || unsafe {
+        let speaker = speaker()?;
+        Ok(((speaker.GetMasterVolumeLevelScalar()? * 100.0).round() as u32, speaker.GetMute()?.as_bool()))
+    };
+    read().map_err(unchanged)
+}
+
+/// So many percent louder, or quieter below zero.
+pub fn step_volume(step: i32) -> Result<String, String> {
+    set_volume((volume()?.0 as i32 + step).clamp(0, 100) as u32)
+}
+
 pub fn set_mute(mute: bool) -> Result<String, String> {
     unsafe { speaker().and_then(|speaker| speaker.SetMute(mute, null())) }.map_err(unchanged)?;
     Ok(if mute { "Muted." } else { "The sound is on." }.into())
@@ -365,6 +379,8 @@ mod tests {
         let (before, muted) = (now(), unsafe { speaker().unwrap().GetMute().unwrap().as_bool() });
         set_volume(37).unwrap();
         let after = now();
+        step_volume(-7).unwrap();
+        assert_eq!(volume().unwrap(), (30, false));
         let silent = || unsafe { speaker().unwrap().GetMute().unwrap().as_bool() };
         for mute in [true, true, false, false] {
             set_mute(mute).unwrap();

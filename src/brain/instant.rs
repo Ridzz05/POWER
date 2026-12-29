@@ -102,6 +102,35 @@ fn level_wanted(text: &str, names: &[&str]) -> Option<u64> {
     (words.len() < count && fits && !steps && levels.len() == 1).then(|| levels[0])
 }
 
+/// "Naikkan volume 10", "turn the volume down by 20": how far up, or down below zero. Every other word must go with it, and
+/// "ke" or "to" makes it a level.
+fn step_wanted(text: &str, names: &[&str]) -> Option<i64> {
+    let text = text.replace('%', " ");
+    let (mut named, mut way, mut step) = (false, None::<i64>, None::<i64>);
+    for word in text.split_whitespace() {
+        let sign = match word {
+            "naikkan" | "naikin" | "tambah" | "tambahkan" | "raise" | "increase" | "up" => 1,
+            "turunkan" | "turunin" | "kurangi" | "kurangin" | "lower" | "decrease" | "reduce" | "down" => -1,
+            "turn" | "the" | "my" | "by" | "sebesar" | "sebanyak" | "persen" | "percent" => continue,
+            _ if names.contains(&word) => {
+                named = true;
+                continue;
+            }
+            digits => {
+                let n = digits.parse().ok().filter(|n| (1..=100).contains(n))?;
+                if step.replace(n).is_some() {
+                    return None;
+                }
+                continue;
+            }
+        };
+        if way.replace(sign).is_some() {
+            return None;
+        }
+    }
+    named.then_some(way? * step?)
+}
+
 /// "Close all the other tabs": every word must belong to that order, so "don't close them" is not one.
 fn other_tabs_wanted(text: &str) -> bool {
     let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
@@ -532,8 +561,12 @@ pub fn parse(request: &str) -> Option<(&'static str, Value)> {
     if let Some(to) = look_wanted(&text) {
         return look(to);
     }
-    if let Some(percent) = level_wanted(&text, &["volume", "volumenya", "suara", "suaranya"]) {
+    let volume = ["volume", "volumenya", "suara", "suaranya"];
+    if let Some(percent) = level_wanted(&text, &volume) {
         return Some(("volume", json!({"percent": percent})));
+    }
+    if let Some(step) = step_wanted(&text, &volume) {
+        return Some(("volume_by", json!({"step": step})));
     }
     let brightness = ["kecerahan", "kecerahannya", "kecerahan layar", "brightness", "layar", "layarnya", "screen", "terang"];
     if let Some(percent) = level_wanted(&text, &brightness).filter(|_| ["cerah", "bright", "terang"].iter().any(|w| text.contains(w))) {
@@ -988,6 +1021,14 @@ mod tests {
             ("Volume maksimal", 100),
         ] {
             assert_eq!(parse(said), Some(("volume", json!({"percent": percent}))), "{said}");
+        }
+        for (said, step) in
+            [("Naikkan volume 10", 10), ("Turunkan suaranya 25 persen", -25), ("Turn the volume up by 30%.", 30), ("volume down 5", -5)]
+        {
+            assert_eq!(parse(said), Some(("volume_by", json!({"step": step}))), "{said}");
+        }
+        for said in ["Naikkan volume 10 20", "Naikkan volume 0", "Turunkan harga 10 persen", "naikkan volume ke 200"] {
+            assert_ne!(parse(said).map(|p| p.0), Some("volume_by"), "{said}");
         }
         for (said, args) in [
             ("Kecerahan layar 40 persen", json!({"percent": 40})),
