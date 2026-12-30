@@ -1,5 +1,12 @@
 # Handoff notes (newest first)
 
+## 2026-12-31, Ridzz05's agent: whose voice it is, written down only (branch `speaker-id`)
+- `power learn` keeps a voice print of the owner (`ears/speaker.rs`, sherpa-onnx, TitaNet small, chosen from five models).
+  `Room::request` logs the likeness of each utterance, on its own thread, while Power is awake. Nothing is refused.
+- Next: use it for some days, a noisy place too, then choose the limit from `power.log` and add a switch on the settings page.
+  Pieces under 2 s say little, so a short "Peter" or "yes" should never be refused by it alone.
+- Not done: tried on a live microphone; the phone's microphone may score lower than the PC's.
+
 ## 2026-12-31, Ridzz05's agent: `power setup` on macOS (branch `mac-setup`)
 - Task 3 of the plan, the part CI can check. Homebrew's whisper.cpp has no `whisper-server`, so setup builds it from
   source with CMake. It also takes Pocket TTS 4.0.1. The CI job `mac-setup` (run by hand) does this on Apple Silicon.

@@ -63,6 +63,13 @@ fn run() -> Result<(), String> {
                 _ => Err("usage: power phone pair|off".into()),
             }
         }
+        Some("learn") => {
+            return match args.get(1).map(String::as_str) {
+                None => ears::learn(ears::Ears::microphone()),
+                Some("off") => ears::forget(),
+                _ => Err("usage: power learn [off]".into()),
+            }
+        }
         Some("autostart") => {
             return match args.get(1).map(String::as_str) {
                 Some("on") => system::autostart(true),
@@ -112,7 +119,7 @@ fn run() -> Result<(), String> {
             session::run(&mut brain, ears::Ears::file(Path::new(path))?, false)?
         }
         _ => println!(
-            "usage: power run [--asleep] | setup [--large] | status | settings | stop | autostart on|off | phone pair|off | chat | ask <request> | hear <file.wav> | score <folder> | say <text>"
+            "usage: power run [--asleep] | setup [--large] | status | settings | stop | autostart on|off | phone pair|off | learn [off] | chat | ask <request> | hear <file.wav> | score <folder> | say <text>"
         ),
     }
     Ok(())

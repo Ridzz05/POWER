@@ -81,6 +81,27 @@ const POCKET: Part = Part {
     unpacked: true,
 };
 
+/// Only for `power learn`, so it is not part of the setup.
+const SPEAKER: Part = Part {
+    what: "model that tells voices apart",
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/nemo_en_titanet_small.onnx",
+    sha256: "ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e",
+    megabytes: 40,
+    to: "power-voice/nemo_en_titanet_small.onnx",
+    unpacked: false,
+};
+
+/// The model that tells voices apart, downloaded the first time.
+pub fn speaker_model() -> Result<PathBuf, String> {
+    let local = config::local()?;
+    let path = local.join(SPEAKER.to);
+    if !path.is_file() {
+        println!("{} ({} MB)", SPEAKER.what, SPEAKER.megabytes);
+        fetch(&SPEAKER, &local)?;
+    }
+    Ok(path)
+}
+
 /// What is not there yet. One speech model is enough, unless the larger one is asked for.
 fn missing(local: &Path, large: bool, mac: bool) -> Vec<Part> {
     let (server, model) = ears::whisper_files(&local.join("power-whisper"));

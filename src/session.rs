@@ -1,10 +1,14 @@
 //! The hands-free loop: wake phrase, pauses, interruptions.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
+};
 
 use crate::{
     brain::{bypass_wanted, Brain, Host},
-    ears::{self, Ears, Turn, Whisper},
+    ears::{self, Ears, Speaker, Turn, Whisper},
     lang, log, phone, reminders, tools,
     voice::Voice,
     widget::{self, State},
@@ -32,6 +36,7 @@ struct Room {
     ears: Ears,
     whisper: Whisper,
     turn: Option<Turn>,
+    speaker: Option<Arc<Speaker>>,
     voice: Voice,
     /// What Power was saying when it was cut off.
     interrupted: Option<String>,
@@ -57,6 +62,7 @@ impl Room {
             ears,
             whisper: Whisper::start()?,
             turn: Turn::load(),
+            speaker: Speaker::load().map(Arc::new),
             voice: Voice::new(),
             interrupted: None,
             may_join: true,
@@ -161,6 +167,15 @@ impl Room {
         let heard = audio.and_then(|a| self.hear(a, true));
         if !widget::is_awake() && !self.woken(brain, heard.as_deref()) {
             return None;
+        }
+        if let (Some(speaker), Some(audio), Some(_)) = (self.speaker.clone(), audio, &heard) {
+            // shortcut: written down only, to learn from real use where the line between owner and others is.
+            let audio = audio.to_vec();
+            thread::spawn(move || {
+                if let Some(likeness) = speaker.likeness(&audio) {
+                    log!("  (voice {likeness:.2} like the owner's, {length:.1} s)");
+                }
+            });
         }
         let interrupted = self.interrupted.take();
         match (self.held.take(), heard) {

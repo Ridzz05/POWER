@@ -4,6 +4,7 @@ mod key;
 mod phrases;
 mod score;
 mod segmenter;
+mod speaker;
 mod turn;
 mod wav;
 mod whisper;
@@ -29,6 +30,7 @@ pub use self::{
         after_wake, cut_in, is_farewell, is_noise, is_only_stop, is_stop_order, is_unfinished, strip_echo, strip_wake, tidy, untagged, Cut,
     },
     score::score,
+    speaker::{forget, learn, Speaker},
     turn::{Turn, MODEL as TURN_MODEL},
     whisper::{files as whisper_files, Whisper},
 };

@@ -199,6 +199,8 @@ The commands below assume `target\release` is on your `PATH`. Otherwise, replace
 | `power setup` or `setup --large` | Download what speech needs and is missing |
 | `power status` | Tell what is installed, running or missing |
 | `power settings` | Open the settings page |
+| `power learn` | Learn the owner's voice from five sentences (downloads a 40 MB model the first time). After a restart, `power.log` tells how much each voice sounds like the owner's. **Nothing is refused by it yet**, and it is no lock: a recording or a clone passes. Only numbers are kept, on this PC, in `power-voice/owner.json` |
+| `power learn off` | Forget the owner's voice |
 | `power phone pair` or `off` | Show the phone pairing code, or withdraw it |
 | `power autostart on` or `off` | Start at logon, or stop doing so. Without either word, tells which it is |
 | `power chat` | Type requests |
