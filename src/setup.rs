@@ -144,6 +144,15 @@ fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
 }
 
 pub fn run(large: bool, ask: impl Fn(&str) -> Option<String>) -> Result<(), String> {
+    // shortcut: the list below is Windows'; Task 3 of the macOS plan adds the others.
+    #[cfg(not(windows))]
+    return Err(crate::system::unavailable());
+    #[cfg(windows)]
+    install(large, ask)
+}
+
+#[cfg(windows)]
+fn install(large: bool, ask: impl Fn(&str) -> Option<String>) -> Result<(), String> {
     let local = config::local()?;
     let parts = missing(&local, large);
     if parts.is_empty() {
@@ -168,6 +177,7 @@ pub fn run(large: bool, ask: impl Fn(&str) -> Option<String>) -> Result<(), Stri
     Ok(())
 }
 
+#[cfg(windows)]
 #[cfg(test)]
 mod tests {
     use super::*;

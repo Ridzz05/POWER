@@ -73,7 +73,7 @@ struct Pairing {
 }
 
 fn folder() -> Result<PathBuf, String> {
-    let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
+    let local = crate::config::local()?;
     Ok(Path::new(&local).join("power/phone"))
 }
 

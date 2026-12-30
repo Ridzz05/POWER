@@ -1,19 +1,25 @@
 //! The floating hologram: a transparent always-on-top window with no buttons.
 //! Small in the corner while idle; it opens up, with captions, while Power is busy.
 
+#[cfg(windows)]
 mod captions;
+#[cfg(windows)]
 mod cursor;
 mod hologram;
 mod settings;
 mod words;
 
 use std::{
-    ptr::{null, null_mut},
     sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, AtomicU8, Ordering},
-    thread,
     time::{Duration, Instant},
 };
 
+#[cfg(windows)]
+use std::{
+    ptr::{null, null_mut},
+    thread,
+};
+#[cfg(windows)]
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM},
     Graphics::{Dwm::DwmFlush, Gdi::*},
@@ -21,6 +27,7 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 
+#[cfg(windows)]
 use self::{
     captions::{picture, Text},
     hologram::{colour, Hologram, Light, Mood},
@@ -30,6 +37,7 @@ pub use self::{
     settings::{adjust, apply, look, look_after, restore, tell_page, tint_named, Look, FOLLOW_UP_MOST, ORB_RANGE, TEXT_RANGE},
     words::{heard, progress, said, saying, sounding},
 };
+#[cfg(windows)]
 use crate::{log, system::wide};
 
 /// How long the pointer rests on the open orb before it can be picked up: a click of Power's own is quicker.
@@ -96,6 +104,7 @@ pub fn sound(samples: &[f32]) {
     LEVEL.fetch_max(level.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
 }
 
+#[cfg(windows)]
 /// Do something, such as a screenshot for the model, that must see what is behind the hologram.
 pub fn unseen<T>(work: impl FnOnce() -> T) -> T {
     let hwnd = WINDOW.load(Ordering::Relaxed) as HWND;
@@ -113,7 +122,11 @@ pub fn unseen<T>(work: impl FnOnce() -> T) -> T {
     result
 }
 
+#[cfg(windows)]
 pub use cursor::point as pointer;
+/// Power has no pointer of its own on this system yet.
+#[cfg(not(windows))]
+pub fn pointer(_x: i32, _y: i32) {}
 
 /// The colour Power wears, as red, green and blue.
 pub fn orb_colour() -> [u8; 3] {
@@ -125,10 +138,12 @@ pub fn preview() {
     PREVIEW_UNTIL.store(millis() + 4000, Ordering::Relaxed);
 }
 
+#[cfg(windows)]
 pub fn show() {
     thread::spawn(|| unsafe { window() });
 }
 
+#[cfg(windows)]
 unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     // Every visible pixel acts as the title bar, so the hologram can be dragged.
     if message == WM_NCHITTEST {
@@ -137,15 +152,18 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
     unsafe { DefWindowProcW(hwnd, message, w, l) }
 }
 
+#[cfg(windows)]
 fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
+#[cfg(windows)]
 /// The resting orb, the open orb and the text, as shares of their designed sizes.
 fn shares(look: Look) -> (f32, f32, f32) {
     (look.idle as f32 / 100.0, look.open as f32 / 100.0, look.text as f32 / 100.0)
 }
 
+#[cfg(windows)]
 /// Where the window goes: from the corner spot (`home`) to the open size, kept on the screen.
 fn place(home: POINT, area: RECT, scale: f32, look: Look, open: f32) -> RECT {
     let (idle, big, text) = shares(look);
@@ -163,6 +181,7 @@ fn accent(tint: hologram::Tint) -> [f32; 3] {
     tint.map_or([1.0, 0.74, 0.28], |[faint, bright]| std::array::from_fn(|i| (faint[i] + bright[i]) / 2.0))
 }
 
+#[cfg(windows)]
 /// The word and the mood that go with a state. `listening`: idle, but follow-ups need no wake phrase.
 fn appearance(state: u8, listening: bool) -> (&'static str, Mood) {
     match state {
@@ -174,6 +193,7 @@ fn appearance(state: u8, listening: bool) -> (&'static str, Mood) {
     }
 }
 
+#[cfg(windows)]
 fn in_indonesian(name: &str) -> &str {
     match name {
         "THINKING" => "BERPIKIR",
@@ -183,8 +203,10 @@ fn in_indonesian(name: &str) -> &str {
     }
 }
 
+#[cfg(windows)]
 const RESTING: WINDOW_EX_STYLE = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
 
+#[cfg(windows)]
 /// The window: where it is, and who gets the clicks on it.
 struct Window {
     hwnd: HWND,
@@ -201,6 +223,7 @@ struct Window {
     through: bool,
 }
 
+#[cfg(windows)]
 impl Window {
     unsafe fn create() -> Self {
         let class = wide("PowerHologram");
@@ -288,11 +311,13 @@ impl Window {
     }
 }
 
+#[cfg(windows)]
 /// A square `side` wide, moved onto the screen.
 fn within(x: i32, y: i32, side: i32, area: RECT) -> POINT {
     POINT { x: x.min(area.right - side).max(area.left), y: y.min(area.bottom - side).max(area.top) }
 }
 
+#[cfg(windows)]
 /// One frame: its place on the screen, and what goes where in it.
 struct View {
     left: i32,
@@ -308,6 +333,7 @@ struct View {
     tint: hologram::Tint,
 }
 
+#[cfg(windows)]
 impl View {
     fn new(window: &Window, canvas: &Canvas, look: Look, open: f32) -> Self {
         let scale = window.scale;
@@ -330,6 +356,7 @@ impl View {
     }
 }
 
+#[cfg(windows)]
 /// What a frame is drawn on, with room for the largest sizes.
 struct Canvas {
     dc: HDC,
@@ -341,6 +368,7 @@ struct Canvas {
     sides: Vec<f32>,
 }
 
+#[cfg(windows)]
 impl Canvas {
     unsafe fn new(scale: f32) -> Option<Self> {
         let (orb, words) = (ORB_RANGE.1 as f32 / 100.0, TEXT_RANGE.1 as f32 / 100.0);
@@ -399,6 +427,7 @@ impl Canvas {
     }
 }
 
+#[cfg(windows)]
 /// The processor and the memory, measured again every two seconds.
 struct Vitals {
     system: Option<sysinfo::System>,
@@ -406,6 +435,7 @@ struct Vitals {
     at: Option<Instant>,
 }
 
+#[cfg(windows)]
 impl Vitals {
     /// The three captions: the state with the time and the load, the owner's words, Power's words.
     fn captions(&mut self, name: &str, previewing: bool) -> [String; 3] {
@@ -422,6 +452,7 @@ impl Vitals {
     }
 }
 
+#[cfg(windows)]
 unsafe fn window() {
     unsafe {
         let mut window = Window::create();
@@ -496,6 +527,7 @@ unsafe fn window() {
     }
 }
 
+#[cfg(windows)]
 fn measure(system: &mut sysinfo::System) -> String {
     system.refresh_cpu_usage();
     system.refresh_memory();
@@ -503,6 +535,15 @@ fn measure(system: &mut sysinfo::System) -> String {
     format!("   CPU {:.0}%   MEM {memory:.0}%", system.global_cpu_usage())
 }
 
+#[cfg(not(windows))]
+pub fn unseen<T>(work: impl FnOnce() -> T) -> T {
+    work()
+}
+
+#[cfg(not(windows))]
+pub fn show() {}
+
+#[cfg(windows)]
 #[cfg(test)]
 mod tests {
     use super::*;

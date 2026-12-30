@@ -7,7 +7,7 @@ use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsMode
 use super::{playback::SharedClip, supertonic};
 
 pub fn load() -> Result<OfflineTts, String> {
-    let local = std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA is not set")?;
+    let local = crate::config::local()?;
     let dir = Path::new(&local).join("power-voice/vits-melo-tts-zh_en");
     let file = |name: &str| {
         let path = dir.join(name);

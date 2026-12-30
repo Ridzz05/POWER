@@ -64,7 +64,17 @@ fn is_other(second: f64, english: f64, now: bool, chinese: bool) -> bool {
 pub fn files(dir: &Path) -> (PathBuf, PathBuf) {
     let models = MODELS.map(|name| dir.join("models").join(name));
     let model = models.iter().find(|path| path.is_file()).unwrap_or(&models[1]).clone();
-    (dir.join(r"bin\Release\whisper-server.exe"), model)
+    let server = if cfg!(windows) {
+        dir.join("bin/Release/whisper-server.exe")
+    } else {
+        // Installed by the system's package manager, such as Homebrew.
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        std::env::split_paths(&path)
+            .map(|folder| folder.join("whisper-server"))
+            .find(|file| file.is_file())
+            .unwrap_or("whisper-server".into())
+    };
+    (server, model)
 }
 
 pub struct Whisper {

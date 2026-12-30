@@ -1,6 +1,7 @@
 //! Seeing the screen, and acting on it with the mouse and keyboard.
 
 mod elements;
+mod words;
 
 use std::{
     ptr::null_mut,
@@ -13,6 +14,7 @@ use std::{
 };
 
 pub use elements::{in_search_box, press as press_labelled, press_at, select_tab, select_tab_at, tabs};
+pub use words::{app_of, is_risky};
 
 use crate::{lang, pick};
 use base64::Engine;
@@ -146,12 +148,6 @@ pub fn windows() -> Vec<String> {
 /// The titles of all open windows, minimised ones as well.
 pub fn open_titles() -> Vec<String> {
     open_windows().into_iter().map(|w| w.1).collect()
-}
-
-/// The last part of a title names the app: "Inbox - Gmail - Google Chrome". A name may have a hyphen of its own.
-pub fn app_of(title: &str) -> String {
-    let title = title.replace(" \u{2013} ", " - ").replace(" \u{2014} ", " - ").replace(" | ", " - ");
-    title.rsplit(" - ").next().unwrap_or(&title).trim().to_string()
 }
 
 /// Each window with its title, and whether it is minimised.
@@ -644,45 +640,6 @@ fn runs_commands(title: &str, program: &str) -> bool {
     let name = program.rsplit('\\').next().unwrap_or_default().to_lowercase();
     title.to_lowercase().contains("claude")
         || matches!(name.as_str(), "tern.exe" | "claude.exe" | "windowsterminal.exe" | "wezterm-gui.exe" | "alacritty.exe" | "warp.exe")
-}
-
-/// Clicking these may send, delete or spend something.
-pub fn is_risky(target: &str) -> bool {
-    target.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|w| {
-        matches!(
-            w,
-            "send"
-                | "delete"
-                | "remove"
-                | "buy"
-                | "pay"
-                | "purchase"
-                | "order"
-                | "submit"
-                | "post"
-                | "publish"
-                | "confirm"
-                | "transfer"
-                | "install"
-                | "uninstall"
-                | "run"
-                | "kirim"
-                | "kirimkan"
-                | "hapus"
-                | "buang"
-                | "beli"
-                | "bayar"
-                | "pesan"
-                | "posting"
-                | "terbitkan"
-                | "konfirmasi"
-                | "setuju"
-                | "pasang"
-                | "instal"
-                | "copot"
-                | "jalankan"
-        )
-    })
 }
 
 #[cfg(test)]

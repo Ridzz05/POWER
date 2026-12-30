@@ -13,6 +13,7 @@ use std::{
 };
 
 use serde_json::Value;
+#[cfg(windows)]
 use windows::{
     core::GUID,
     Win32::{
@@ -54,6 +55,7 @@ fn is_machinery(name: &str) -> bool {
         )
 }
 
+#[cfg(windows)]
 /// The owner's own folder, wherever OneDrive keeps it, in either language.
 fn own(name: &str) -> Option<PathBuf> {
     let id: &GUID = match name.trim_start_matches("my ").trim_end_matches(" saya") {
@@ -236,6 +238,27 @@ pub fn open(args: &Value, confirm: &mut dyn FnMut(&str) -> bool) -> Result<Strin
     launch::open(&target).map(|_| format!("Opened the {thing} {found}."))
 }
 
+#[cfg(not(windows))]
+fn own(name: &str) -> Option<PathBuf> {
+    let folder = match name.trim_start_matches("my ").trim_end_matches(" saya") {
+        "download" | "downloads" | "unduhan" => "Downloads",
+        "document" | "documents" | "dokumen" => "Documents",
+        "picture" | "pictures" | "photos" | "gambar" | "foto" => "Pictures",
+        "music" | "musik" => "Music",
+        "video" | "videos" => {
+            if cfg!(target_os = "macos") {
+                "Movies"
+            } else {
+                "Videos"
+            }
+        }
+        "desktop" => "Desktop",
+        _ => return None,
+    };
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(folder))
+}
+
+#[cfg(windows)]
 #[cfg(test)]
 mod tests {
     use super::*;

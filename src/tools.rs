@@ -13,6 +13,7 @@ mod web;
 use std::{thread, time::Duration};
 
 use serde_json::Value;
+#[cfg(windows)]
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     keybd_event, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VK_END, VK_HOME, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
     VK_NEXT, VK_PRIOR, VK_VOLUME_DOWN, VK_VOLUME_UP,
@@ -377,6 +378,7 @@ pub fn is_yes(answer: &str) -> bool {
     )
 }
 
+#[cfg(windows)]
 fn media(action: &str) -> Result<String, String> {
     let (key, times) = match action {
         // A small model says "pause", whatever the list.
@@ -400,6 +402,7 @@ fn media(action: &str) -> Result<String, String> {
     Ok(format!("Pressed {action}."))
 }
 
+#[cfg(windows)]
 fn scroll(direction: &str) -> Result<String, String> {
     let key = match direction {
         "down" => VK_NEXT,
@@ -451,6 +454,20 @@ fn system_status() -> String {
         gb(sys.total_memory()),
         sysinfo::System::uptime().unwrap_or(0) / 3600
     )
+}
+
+#[cfg(not(windows))]
+fn media(action: &str) -> Result<String, String> {
+    match action {
+        "mute" | "unmute" => device::set_mute(action == "mute"),
+        _ => Err(crate::system::unavailable()),
+    }
+}
+
+#[cfg(not(windows))]
+fn scroll(direction: &str) -> Result<String, String> {
+    let _ = direction;
+    Err(crate::system::unavailable())
 }
 
 #[cfg(test)]

@@ -22,6 +22,7 @@ pub fn root() -> PathBuf {
     [Some(here), beside].into_iter().flatten().find(|folder| folder.join(".env").is_file()).unwrap_or(project)
 }
 
+#[cfg(windows)]
 /// Where the models, the voices and the installed copy are.
 pub fn local() -> Result<PathBuf, String> {
     std::env::var("LOCALAPPDATA").map(PathBuf::from).map_err(|_| "LOCALAPPDATA is not set".into())
@@ -61,6 +62,15 @@ impl Config {
             server: get("POWER_SERVER").ok(),
         })
     }
+}
+
+#[cfg(not(windows))]
+pub fn local() -> Result<PathBuf, String> {
+    let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?);
+    if cfg!(target_os = "macos") {
+        return Ok(home.join("Library/Application Support"));
+    }
+    Ok(std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share")))
 }
 
 #[cfg(test)]

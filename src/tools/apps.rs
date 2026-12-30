@@ -8,6 +8,7 @@ use std::{
     thread,
 };
 
+#[cfg(windows)]
 use windows::{
     core::{Result, GUID},
     Win32::{
@@ -28,6 +29,7 @@ pub struct App {
     pub file: String,
 }
 
+#[cfg(windows)]
 fn items(folder: &GUID, path: SIGDN) -> Result<Vec<App>> {
     let text = |item: &IShellItem, form| unsafe {
         let text = item.GetDisplayName(form)?;
@@ -51,6 +53,7 @@ fn items(folder: &GUID, path: SIGDN) -> Result<Vec<App>> {
     }
 }
 
+#[cfg(windows)]
 /// Everything in the Start menu, Store apps included, and the shortcuts on the desktop, wherever OneDrive keeps it.
 fn installed() -> Vec<App> {
     let read = |folder, path| {
@@ -177,6 +180,12 @@ pub fn read_again() {
     }
 }
 
+#[cfg(not(windows))]
+fn installed() -> Vec<App> {
+    Vec::new() // not listed on this system yet
+}
+
+#[cfg(windows)]
 #[cfg(test)]
 mod tests {
     use windows::{core::HSTRING, Win32::UI::Shell::SHCreateItemFromParsingName};

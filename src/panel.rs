@@ -24,7 +24,7 @@ const LONGEST_MESSAGE: usize = 1024;
 
 /// Where the running Power leaves its token, readable by this Windows user only.
 fn token_file() -> Result<std::path::PathBuf, String> {
-    let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
+    let local = crate::config::local()?;
     Ok(std::path::Path::new(&local).join("power/panel.token"))
 }
 

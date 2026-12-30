@@ -33,6 +33,21 @@ jobs:
       - run: ./scripts/check-install.ps1
         shell: powershell # what a new PC has
 
+  unix:
+    name: Power for ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, ubuntu-latest] # macos-14 is Apple Silicon
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libspeechd-dev clang pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
+
   android:
     name: Phone app
     runs-on: ubuntu-latest

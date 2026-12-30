@@ -2,7 +2,6 @@
 
 use std::{
     io::Read,
-    os::windows::process::CommandExt,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -10,7 +9,9 @@ use std::{
 
 use crate::lang;
 
+#[cfg(windows)]
 const TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(windows)]
 const OUTPUT_LIMIT: usize = 3000;
 
 /// Spoken after the model's own description of a command, which may leave out the worst of it.
@@ -45,7 +46,9 @@ pub fn warning(command: &str) -> String {
     }
 }
 
+#[cfg(windows)]
 pub fn powershell(command: &str) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut child = Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", command])
@@ -81,6 +84,12 @@ pub fn powershell(command: &str) -> Result<String, String> {
     let text = out.join().unwrap_or_default() + &err.join().unwrap_or_default();
     let text: String = text.chars().take(OUTPUT_LIMIT).collect();
     Ok(format!("Exit code {}.\n{text}", status.code().unwrap_or(-1)))
+}
+
+#[cfg(not(windows))]
+pub fn powershell(command: &str) -> Result<String, String> {
+    let _ = command;
+    Err(crate::system::unavailable())
 }
 
 #[cfg(test)]

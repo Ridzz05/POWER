@@ -11,6 +11,7 @@ mod memory;
 mod panel;
 mod phone;
 mod reminders;
+#[cfg_attr(not(windows), path = "screen/unix.rs")]
 mod screen;
 mod session;
 mod setup;

@@ -20,6 +20,14 @@ const FINISHED: f32 = 0.3;
 
 pub const MODEL: &str = "smart-turn-v3.2-cpu.onnx";
 
+const RUNTIME: &str = if cfg!(windows) {
+    "onnxruntime.dll"
+} else if cfg!(target_os = "macos") {
+    "libonnxruntime.dylib"
+} else {
+    "libonnxruntime.so"
+};
+
 pub struct Turn {
     session: Session,
     /// One row of `WINDOW` for every bin, windowed already: cosines, then sines.
@@ -38,8 +46,8 @@ impl Turn {
         let load = || -> Result<Session, Box<dyn std::error::Error>> {
             // The one that came with sherpa-onnx, beside the program (some folders up in a test): Windows' own is too old.
             let exe = std::env::current_exe()?;
-            let runtime = exe.ancestors().skip(1).map(|dir| dir.join("onnxruntime.dll")).find(|dll| dll.is_file());
-            let runtime = ort::init_from(runtime.ok_or("onnxruntime.dll is missing")?)?.build()?;
+            let runtime = exe.ancestors().skip(1).map(|dir| dir.join(RUNTIME)).find(|dll| dll.is_file());
+            let runtime = ort::init_from(runtime.ok_or("the ONNX runtime library is missing")?)?.build()?;
             Ok(Session::builder(&runtime)?.with_intra_threads(2)?.with_intra_op_spinning(false)?.commit_from_file(&path)?)
         };
         let session = load().map_err(|e| log!("error: the end of a sentence is not listened for: {e}")).ok()?;

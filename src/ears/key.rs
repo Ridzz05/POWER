@@ -1,15 +1,15 @@
 //! Hold a key to talk: what is said meanwhile is for Power, without "hey Power".
 
-use std::{
-    ptr::null_mut,
-    sync::atomic::{AtomicBool, Ordering},
-    thread,
-    time::Duration,
-};
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(windows)]
+use std::{ptr::null_mut, thread, time::Duration};
 
+#[cfg(windows)]
 use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
 
-use crate::{log, screen};
+use crate::log;
+#[cfg(windows)]
+use crate::screen;
 
 static HELD: AtomicBool = AtomicBool::new(false);
 
@@ -17,6 +17,7 @@ pub fn held() -> bool {
     HELD.load(Ordering::Relaxed)
 }
 
+#[cfg(windows)]
 /// Watch for the keys in `POWER_TALK_KEY`; without that setting nothing changes.
 pub fn watch() {
     let wanted = std::env::var("POWER_TALK_KEY").unwrap_or_default();
@@ -54,6 +55,7 @@ pub fn watch() {
     });
 }
 
+#[cfg(windows)]
 /// "Ctrl+Space", "F9": the modifiers and the key. Without a modifier only F1 to F24, as others are needed for typing.
 fn parse(keys: &str) -> Option<(HOT_KEY_MODIFIERS, u16)> {
     let keys = keys.to_lowercase();
@@ -81,6 +83,14 @@ fn parse(keys: &str) -> Option<(HOT_KEY_MODIFIERS, u16)> {
     (modifiers & !MOD_SHIFT != 0).then_some((modifiers, key))
 }
 
+#[cfg(not(windows))]
+pub fn watch() {
+    if std::env::var("POWER_TALK_KEY").is_ok_and(|keys| !keys.trim().is_empty()) {
+        log!("error: {}", crate::system::unavailable());
+    }
+}
+
+#[cfg(windows)]
 #[cfg(test)]
 mod tests {
     use super::*;

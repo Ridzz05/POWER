@@ -1,21 +1,24 @@
 //! Opening apps, files and websites, and which of them need a "yes" first.
 
-use std::{
-    path::Path,
-    ptr::{null, null_mut},
-};
+use std::path::Path;
 
+#[cfg(windows)]
+use std::ptr::{null, null_mut};
+#[cfg(windows)]
 use windows::{
     core::{w, PWSTR},
     Win32::UI::Shell::{AssocQueryStringW, ASSOCF_IS_PROTOCOL, ASSOCSTR, ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME},
 };
+#[cfg(windows)]
 use windows_sys::Win32::{
     System::Registry::{RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_ANY},
     UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
 };
 
 use super::{apps, folders};
-use crate::{pick, system::wide, text::words};
+#[cfg(windows)]
+use crate::system::wide;
+use crate::{pick, text::words};
 
 /// Whatever opens a command line, by the names people use for it.
 fn is_terminal(name: &str) -> bool {
@@ -25,6 +28,7 @@ fn is_terminal(name: &str) -> bool {
 /// Windows opens these by name.
 const KNOWN: [&str; 9] = ["notepad", "calc", "mspaint", "explorer", "chrome", "msedge", "firefox", "code", "spotify"];
 
+#[cfg(windows)]
 /// The browser Windows opens links with: its name and program. The registry's UserChoice can be out of date; this is not.
 pub fn browser() -> Option<(String, String)> {
     let ask = |what: ASSOCSTR| {
@@ -58,6 +62,7 @@ pub fn browser_asked(request: &str) -> Option<String> {
     Some(pick!("Your browser is {name}, sir.", "Browser Tuan adalah {name}."))
 }
 
+#[cfg(windows)]
 /// Windows also opens "winword" and the like, which are registered under "App Paths" and not on PATH.
 fn is_registered(name: &str) -> bool {
     let key = wide(&format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}.exe"));
@@ -139,12 +144,13 @@ pub fn web_address(target: &str) -> String {
 }
 
 pub fn expand(path: &str) -> String {
-    match (path.strip_prefix('~'), std::env::var("USERPROFILE")) {
+    match (path.strip_prefix('~'), std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" })) {
         (Some(rest), Ok(home)) => format!("{home}{rest}"),
         _ => path.to_string(),
     }
 }
 
+#[cfg(windows)]
 /// ShellExecute, not `cmd /c start`: nothing in the target is ever read as a shell command.
 pub fn open(target: &str) -> Result<String, String> {
     if target.is_empty() {
@@ -169,6 +175,24 @@ pub fn encode(query: &str) -> String {
         .collect()
 }
 
+#[cfg(not(windows))]
+pub fn browser() -> Option<(String, String)> {
+    None
+}
+
+#[cfg(not(windows))]
+fn is_registered(name: &str) -> bool {
+    let _ = name;
+    false
+}
+
+#[cfg(not(windows))]
+pub fn open(target: &str) -> Result<String, String> {
+    let _ = target;
+    Err(crate::system::unavailable())
+}
+
+#[cfg(windows)]
 #[cfg(test)]
 mod tests {
     use super::*;

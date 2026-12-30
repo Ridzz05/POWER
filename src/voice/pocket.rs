@@ -27,7 +27,7 @@ impl Pocket {
         let exe = std::fs::read_dir(&folder)
             .into_iter()
             .flatten()
-            .filter_map(|e| Some(e.ok()?.path().join("pocket-tts.exe")))
+            .filter_map(|e| Some(e.ok()?.path().join(format!("pocket-tts{}", std::env::consts::EXE_SUFFIX))))
             .find(|p| p.is_file())
             .ok_or_else(|| format!("no pocket-tts.exe under {}", folder.display()))?;
         let voice = std::env::var("POWER_VOICE").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| VOICE.into());

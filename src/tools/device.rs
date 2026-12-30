@@ -1,12 +1,13 @@
 //! The PC itself: how loud it is, and how bright its screen.
 
 use std::{
-    ptr::null,
     sync::atomic::{AtomicU32, Ordering},
     time::Duration,
 };
 
+#[cfg(windows)]
 use windows::core::Interface;
+#[cfg(windows)]
 use windows::Win32::{
     Media::Audio::{
         eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
@@ -15,8 +16,12 @@ use windows::Win32::{
     System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
 };
 
+#[cfg(windows)]
+use std::ptr::null;
+
 use crate::{lang, log, pick, screen};
 
+#[cfg(windows)]
 fn devices() -> windows::core::Result<IMMDeviceEnumerator> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -24,10 +29,12 @@ fn devices() -> windows::core::Result<IMMDeviceEnumerator> {
     }
 }
 
+#[cfg(windows)]
 fn speaker() -> windows::core::Result<IAudioEndpointVolume> {
     unsafe { devices()?.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_ALL, None) }
 }
 
+#[cfg(windows)]
 /// The volumes in Windows' mixer that belong to the app called `name`, on every speaker: it may play on another than the default.
 fn sounds_of(name: &str) -> windows::core::Result<Vec<ISimpleAudioVolume>> {
     let (mut programs, mut sounds) = (Vec::new(), Vec::new());
@@ -46,10 +53,12 @@ fn sounds_of(name: &str) -> windows::core::Result<Vec<ISimpleAudioVolume>> {
     Ok(sounds.into_iter().zip(its).filter(|(_, its)| *its).map(|(sound, _)| sound).collect())
 }
 
+#[cfg(windows)]
 pub fn has_sound(app: &str) -> bool {
     sounds_of(app).is_ok_and(|sounds| !sounds.is_empty())
 }
 
+#[cfg(windows)]
 /// One app louder or quieter and the rest left alone: to `percent`, or by `step`. As with the speaker, that also unmutes it.
 pub fn set_app_volume(app: &str, percent: Option<u32>, step: i32) -> Result<String, String> {
     each_sound(app, |sound| unsafe {
@@ -60,10 +69,12 @@ pub fn set_app_volume(app: &str, percent: Option<u32>, step: i32) -> Result<Stri
     })
 }
 
+#[cfg(windows)]
 pub fn mute_app(app: &str, mute: bool) -> Result<String, String> {
     each_sound(app, |sound| unsafe { sound.SetMute(mute, null()) })
 }
 
+#[cfg(windows)]
 fn each_sound(app: &str, change: impl Fn(&ISimpleAudioVolume) -> windows::core::Result<()>) -> Result<String, String> {
     let sounds = sounds_of(app).map_err(unchanged)?;
     if sounds.is_empty() {
@@ -76,6 +87,7 @@ fn each_sound(app: &str, change: impl Fn(&ISimpleAudioVolume) -> windows::core::
     Ok(format!("Changed the volume of {app}."))
 }
 
+#[cfg(windows)]
 /// The volume of the default speaker, in percent as Windows shows it. A muted speaker is heard again.
 pub fn set_volume(percent: u32) -> Result<String, String> {
     let set = || unsafe {
@@ -97,6 +109,7 @@ fn loudness() -> String {
     }
 }
 
+#[cfg(windows)]
 /// The volume in percent, and whether the speaker is muted.
 fn volume() -> Result<(u32, bool), String> {
     let read = || unsafe {
@@ -113,11 +126,13 @@ pub fn step_volume(step: i32) -> Result<String, String> {
     set_volume((volume()?.0 as i32 + step).clamp(0, 100) as u32)
 }
 
+#[cfg(windows)]
 pub fn set_mute(mute: bool) -> Result<String, String> {
     unsafe { speaker().and_then(|speaker| speaker.SetMute(mute, null())) }.map_err(unchanged)?;
     Ok(if mute { "Muted." } else { "The sound is on." }.into())
 }
 
+#[cfg(windows)]
 fn unchanged(why: windows::core::Error) -> String {
     format!("{}: {}", lang::pick("the volume was not changed", "volumenya tidak berubah"), why.message())
 }
@@ -148,6 +163,7 @@ pub fn set_brightness(percent: Option<u32>, step: i32) -> Result<String, String>
     }
 }
 
+#[cfg(windows)]
 /// The lock screen, as the Windows key and L. Nothing is closed, and Power keeps listening.
 pub fn lock() -> Result<String, String> {
     match unsafe { windows_sys::Win32::System::Shutdown::LockWorkStation() } {
@@ -206,6 +222,7 @@ fn stop_music_later(minutes: f64) -> String {
     }
 }
 
+#[cfg(windows)]
 /// The text that was copied last. What the app it came from marked as private, as password managers do, is not read.
 fn copied() -> Result<String, String> {
     use windows_sys::Win32::System::{
@@ -399,6 +416,51 @@ fn open_windows() -> String {
         (_, true) => format!("Yang terbuka: {}.", names.join(", ")),
         (_, false) => format!("Open now: {}.", names.join(", ")),
     }
+}
+
+#[cfg(not(windows))]
+pub fn has_sound(app: &str) -> bool {
+    let _ = app;
+    false
+}
+
+#[cfg(not(windows))]
+pub fn set_app_volume(app: &str, percent: Option<u32>, step: i32) -> Result<String, String> {
+    let _ = (app, percent, step);
+    Err(crate::system::unavailable())
+}
+
+#[cfg(not(windows))]
+pub fn mute_app(app: &str, mute: bool) -> Result<String, String> {
+    let _ = (app, mute);
+    Err(crate::system::unavailable())
+}
+
+#[cfg(not(windows))]
+pub fn set_volume(percent: u32) -> Result<String, String> {
+    let _ = percent;
+    Err(crate::system::unavailable())
+}
+
+#[cfg(not(windows))]
+fn volume() -> Result<(u32, bool), String> {
+    Err(crate::system::unavailable())
+}
+
+#[cfg(not(windows))]
+pub fn set_mute(mute: bool) -> Result<String, String> {
+    let _ = mute;
+    Err(crate::system::unavailable())
+}
+
+#[cfg(not(windows))]
+pub fn lock() -> Result<String, String> {
+    Err(crate::system::unavailable())
+}
+
+#[cfg(not(windows))]
+fn copied() -> Result<String, String> {
+    Err(crate::system::unavailable())
 }
 
 #[cfg(test)]
