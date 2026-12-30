@@ -225,9 +225,12 @@ mod tests {
         ] {
             assert_eq!(wanted(said), wish, "{said}");
         }
+        // Which apps there are is only known on Windows so far.
+        #[cfg(windows)]
+        assert_eq!(wanted("Catat halo di notepad"), None);
         for said in [
-            "Tambahkan volume", "Hapus file ini dari desktop", "Baca layar ini", "Catat halo di notepad", "Apa isi folder skripsi?",
-            "Kembalikan ukuran jendela", "catat", "Put it on the table",
+            "Tambahkan volume", "Hapus file ini dari desktop", "Baca layar ini", "Apa isi folder skripsi?", "Kembalikan ukuran jendela",
+            "catat", "Put it on the table",
         ] {
             assert_eq!(wanted(said), None, "{said}");
         }
