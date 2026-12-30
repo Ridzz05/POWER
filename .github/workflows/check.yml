@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest] # macos-15 is Apple Silicon
+        os: [macos-latest, ubuntu-latest] # macos-latest is Apple Silicon
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
