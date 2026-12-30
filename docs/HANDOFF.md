@@ -1,5 +1,9 @@
 # Handoff notes (newest first)
 
+## 2026-12-31, Ridzz05's agent: `mac-linux` merged, issue #3
+- `mac-linux` is on `main` (fast-forward). Work for Task 3 goes on its own branch.
+- "How loud is the PC" and "which programs use the most memory" are answered at once (`tools/device.rs`).
+
 ## 2026-12-30, Ridzz05's agent: compiling on macOS and Linux (branch `mac-linux`)
 - Tasks 1 and 2 of `docs/superpowers/plans/2026-12-30-macos-linux.md`. Windows code is behind `cfg`; elsewhere the same
   functions say they are not available yet (`system::unavailable`). Screen: `screen/unix.rs`; shared word lists: `screen/words.rs`.

@@ -81,7 +81,7 @@ folders in `%LOCALAPPDATA%`.
 A release for it is made by pushing a tag such as `pc-v0.1.0`.
 
 ### macOS (in progress, typed only)
-On this branch Power compiles and its tests pass on Apple Silicon in CI, but it **has not been run on a real Mac**, and it
+Power compiles and its tests pass on Apple Silicon in CI, but it **has not been run on a real Mac**, and it
 cannot hear yet: `power setup` is Windows only, and opening apps, volume, typing, clicking and the sphere answer "not
 available". What can be tried is asking it in text.
 
@@ -90,9 +90,9 @@ available". What can be tried is asking it in text.
    ```sh
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
    ```
-3. Get this branch:
+3. Get the code:
    ```sh
-   git clone -b mac-linux https://github.com/Ridzz05/POWER.git
+   git clone https://github.com/Ridzz05/POWER.git
    cd POWER
    ```
 4. Build and test:

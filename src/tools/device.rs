@@ -291,7 +291,7 @@ const BATTERY: &[&str] = &[
 const VOLUME: &[&str] = &[
     "berapa volume", "berapa volumenya", "berapa volume suara", "volume berapa", "volumenya berapa", "volume berapa persen",
     "volumenya berapa persen", "cek volume", "what is volume", "what is volume level", "what volume is it", "how loud is it",
-    "check volume",
+    "how loud is", "check volume",
 ];
 #[rustfmt::skip]
 const SPACE: &[&str] = &[
@@ -307,6 +307,8 @@ const MEMORY: &[&str] = &[
     "aplikasi apa yang paling banyak makan memori", "aplikasi apa yang paling boros memori", "what is using memori",
     "what is using most memori", "what is using up memori", "what uses most memori", "which app uses most memori",
     "which app is using most memori", "which apps use most memori", "which apps are using most memori",
+    "which program uses most memori", "which program is using most memori", "which programs use most memori",
+    "which programs are using most memori",
 ];
 const COPIED: &[&str] = &[
     "bacakan clipboard", "bacakan isi clipboard", "baca clipboard", "baca isi clipboard", "bacakan papan klip", "bacakan yang salin",
@@ -509,6 +511,8 @@ mod tests {
             "What's the volume?",
             "Aplikasi apa yang paling banyak memakai RAM?",
             "What's using the most memory?",
+            "How loud is the PC?",
+            "Which programs use the most memory?",
         ] {
             assert!(asked(said).is_some_and(|answer| answer.len() > 10), "{said}");
         }
