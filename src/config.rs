@@ -87,3 +87,13 @@ mod tests {
         std::fs::remove_file(file).unwrap();
     }
 }
+
+#[cfg(all(test, unix))]
+mod unix_tests {
+    #[test]
+    fn data_folder_on_this_system() {
+        let folder = super::local().unwrap();
+        let expected = if cfg!(target_os = "macos") { "Library/Application Support" } else { ".local/share" };
+        assert!(std::env::var_os("XDG_DATA_HOME").is_some() || folder.ends_with(expected), "{folder:?}");
+    }
+}

@@ -1,5 +1,12 @@
 # Handoff notes (newest first)
 
+## 2026-12-30, Ridzz05's agent: compiling on macOS and Linux (branch `mac-linux`)
+- Tasks 1 and 2 of `docs/superpowers/plans/2026-12-30-macos-linux.md`. Windows code is behind `cfg`; elsewhere the same
+  functions say they are not available yet (`system::unavailable`). Screen: `screen/unix.rs`; shared word lists: `screen/words.rs`.
+- Clock: `wintime.rs` gives other systems the Windows time calls, held against Windows in a test. Speech servers are ended by
+  `system/unix.rs`; a Power killed outright leaves them running.
+- Not done: nothing was run on a real Mac or Linux PC, and `power setup` is Windows only until Task 3.
+
 ## 2026-12-29, Ilham Fajri's agent: the hands-free loop in steps
 - `session::run` was 203 lines and is now 35. Its steps are methods of `Room`: `tell_news`, `request` (`woken`, `addressed`),
   `with_the_rest`, `answer` (`ask`, `leave`), and `stay_open` for the time without a wake phrase. What the loop kept in variables
