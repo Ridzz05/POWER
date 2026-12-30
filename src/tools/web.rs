@@ -99,7 +99,13 @@ fn first_video(page: &str) -> Option<(String, String)> {
     Some((format!("https://www.youtube.com/watch?v={id}"), title.unwrap_or_default()))
 }
 
+#[cfg(not(windows))]
+pub fn pause_all() -> Result<(), String> {
+    Ok(()) // nothing to pause with on this system yet
+}
+
 /// Two songs at once are noise: whatever plays now, in any app, is paused first.
+#[cfg(windows)]
 pub fn pause_all() -> windows::core::Result<()> {
     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as Manager;
     for session in Manager::RequestAsync()?.join()?.GetSessions()? {

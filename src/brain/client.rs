@@ -2,7 +2,6 @@
 
 use std::{
     cell::RefCell,
-    os::windows::process::CommandExt,
     process::{Child, Command},
     sync::mpsc,
     thread,
@@ -188,7 +187,15 @@ impl Drop for Client {
 }
 
 // shortcut: the program's own path cannot contain a space; split it properly if one ever does.
+#[cfg(not(windows))]
 fn serve(line: &str) -> Result<Child, String> {
+    // `exec`, so that the shell becomes the server and ends with it; the shell reads the quotes.
+    system::start_server(Command::new("sh").arg("-c").arg(format!("exec {}", line.trim())))
+}
+
+#[cfg(windows)]
+fn serve(line: &str) -> Result<Child, String> {
+    use std::os::windows::process::CommandExt;
     let (exe, args) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
     system::start_server(Command::new(exe).raw_arg(args))
 }

@@ -519,6 +519,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "changes the volume for a moment"]
     fn the_volume_is_what_was_asked() {
@@ -542,6 +543,7 @@ mod tests {
     }
 
     /// A player of silence, started and ended here: nobody else's volume is touched.
+    #[cfg(windows)]
     #[test]
     #[ignore = "opens the speaker for a moment"]
     fn one_app_is_made_quieter_alone() {
@@ -580,6 +582,7 @@ mod tests {
         assert!(set_app_volume("no such application", Some(10), 0).is_err());
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "changes the brightness for a moment"]
     fn the_screen_is_as_bright_as_asked() {
