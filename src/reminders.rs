@@ -4,7 +4,10 @@
 
 use std::sync::Mutex;
 
+#[cfg(unix)]
+use crate::wintime::{FileTimeToSystemTime, GetSystemTime, SystemTimeToFileTime, FILETIME, SYSTEMTIME};
 use serde_json::{json, Value};
+#[cfg(windows)]
 use windows_sys::Win32::{
     Foundation::{FILETIME, SYSTEMTIME},
     System::{
@@ -657,6 +660,13 @@ fn announce(reminder: &Value, now: i64) -> String {
 }
 
 /// Percent left, and whether the PC is plugged in. None without a battery.
+#[cfg(unix)]
+pub fn battery() -> Option<(u8, bool)> {
+    None // not read on this system yet
+}
+
+/// Percent left, and whether the PC is plugged in. None without a battery.
+#[cfg(windows)]
 pub fn battery() -> Option<(u8, bool)> {
     let mut status: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
     let ok = unsafe { GetSystemPowerStatus(&mut status) } != 0;

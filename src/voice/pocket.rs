@@ -23,7 +23,7 @@ pub struct Pocket {
 
 impl Pocket {
     pub fn start() -> Result<Self, String> {
-        let folder = config::local()?.join(r"power-voice\pocket");
+        let folder = config::local()?.join("power-voice/pocket");
         let exe = std::fs::read_dir(&folder)
             .into_iter()
             .flatten()

@@ -31,7 +31,7 @@ fn file(what: &'static str, path: &Path) -> Line {
 }
 
 fn voice(folder: &Path) -> Line {
-    let supertonic = folder.join(r"sherpa-onnx-supertonic-3-tts-int8-2026-05-11\voice.bin").is_file();
+    let supertonic = folder.join("sherpa-onnx-supertonic-3-tts-int8-2026-05-11/voice.bin").is_file();
     let pocket = folder.join("pocket").is_dir();
     match (supertonic, pocket) {
         (true, true) => line(true, "Voice", "Supertonic and Pocket TTS"),

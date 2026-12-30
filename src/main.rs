@@ -20,6 +20,8 @@ mod text;
 mod tools;
 mod voice;
 mod widget;
+#[cfg(any(unix, test))]
+mod wintime;
 
 use std::{
     io::{self, BufRead, Write},
@@ -35,6 +37,7 @@ fn main() {
 
 fn run() -> Result<(), String> {
     // Screen coordinates must be real pixels for clicks to land.
+    #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

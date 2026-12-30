@@ -8,7 +8,7 @@ use super::{playback::SharedClip, supertonic};
 
 pub fn load() -> Result<OfflineTts, String> {
     let local = std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA is not set")?;
-    let dir = Path::new(&local).join(r"power-voice\vits-melo-tts-zh_en");
+    let dir = Path::new(&local).join("power-voice/vits-melo-tts-zh_en");
     let file = |name: &str| {
         let path = dir.join(name);
         path.is_file().then(|| path.display().to_string()).ok_or(format!("{} is missing", path.display()))

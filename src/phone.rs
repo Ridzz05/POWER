@@ -20,7 +20,6 @@ use rustls::{
     pki_types::{CertificateDer, PrivateKeyDer},
     ServerConfig, ServerConnection, StreamOwned,
 };
-use windows_sys::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
 
 use crate::log;
 
@@ -75,7 +74,7 @@ struct Pairing {
 
 fn folder() -> Result<PathBuf, String> {
     let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
-    Ok(Path::new(&local).join(r"power\phone"))
+    Ok(Path::new(&local).join("power/phone"))
 }
 
 pub fn is_paired() -> bool {
@@ -92,10 +91,7 @@ fn create(folder: &Path) -> Result<Pairing, String> {
     let fail = |e: std::io::Error| format!("cannot save the pairing: {e}");
     let made = rcgen::generate_simple_self_signed(vec!["power".to_string()]).map_err(|e| e.to_string())?;
     let mut token = vec![0u8; 32];
-    let status = unsafe { BCryptGenRandom(std::ptr::null_mut(), token.as_mut_ptr(), 32, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
-    if status != 0 {
-        return Err("no random numbers".into());
-    }
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut token).map_err(|_| "no random numbers")?;
     let pairing = Pairing { cert: made.cert.der().to_vec(), key: made.signing_key.serialize_der(), token };
     std::fs::create_dir_all(folder).map_err(fail)?;
     std::fs::write(folder.join("cert.der"), &pairing.cert).map_err(fail)?;

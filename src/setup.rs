@@ -27,7 +27,7 @@ const SERVER: Part = Part {
     url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip",
     sha256: "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039",
     megabytes: 736,
-    to: r"power-whisper\bin",
+    to: "power-whisper/bin",
     unpacked: true,
 };
 const TURBO: Part = Part {
@@ -35,7 +35,7 @@ const TURBO: Part = Part {
     url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
     sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
     megabytes: 574,
-    to: r"power-whisper\models\ggml-large-v3-turbo-q5_0.bin",
+    to: "power-whisper/models/ggml-large-v3-turbo-q5_0.bin",
     unpacked: false,
 };
 const LARGE: Part = Part {
@@ -43,7 +43,7 @@ const LARGE: Part = Part {
     url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin",
     sha256: "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1",
     megabytes: 1081,
-    to: r"power-whisper\models\ggml-large-v3-q5_0.bin",
+    to: "power-whisper/models/ggml-large-v3-q5_0.bin",
     unpacked: false,
 };
 const TURN: Part = Part {
@@ -51,7 +51,7 @@ const TURN: Part = Part {
     url: "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx",
     sha256: "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f",
     megabytes: 9,
-    to: r"power-whisper\models\smart-turn-v3.2-cpu.onnx",
+    to: "power-whisper/models/smart-turn-v3.2-cpu.onnx",
     unpacked: false,
 };
 const VOICE: Part = Part {
@@ -78,7 +78,7 @@ fn missing(local: &Path, large: bool) -> Vec<Part> {
     if !local.join(TURN.to).is_file() {
         parts.push(TURN);
     }
-    if !local.join(r"power-voice\sherpa-onnx-supertonic-3-tts-int8-2026-05-11\voice.bin").is_file() {
+    if !local.join("power-voice/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/voice.bin").is_file() {
         parts.push(VOICE);
     }
     parts

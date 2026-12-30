@@ -12,7 +12,6 @@ use std::{
 
 use base64::Engine;
 use serde_json::{json, Value};
-use windows_sys::Win32::Security::Cryptography::{BCryptGenRandom, BCryptHash, BCRYPT_SHA1_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
 
 use crate::{lang, log, phone, system, widget};
 
@@ -26,13 +25,14 @@ const LONGEST_MESSAGE: usize = 1024;
 /// Where the running Power leaves its token, readable by this Windows user only.
 fn token_file() -> Result<std::path::PathBuf, String> {
     let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
-    Ok(std::path::Path::new(&local).join(r"power\panel.token"))
+    Ok(std::path::Path::new(&local).join("power/panel.token"))
 }
 
 fn new_token() -> Option<String> {
     let mut bytes = [0u8; 24];
-    let status = unsafe { BCryptGenRandom(std::ptr::null_mut(), bytes.as_mut_ptr(), bytes.len() as u32, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
-    (status == 0).then(|| bytes.iter().map(|b| format!("{b:02x}")).collect())
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes)
+        .ok()
+        .map(|()| bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Listen on the loopback address only; without it Power runs on, with no settings page.
@@ -156,12 +156,9 @@ fn answer(request: &Request) -> (&'static str, &'static str, String) {
 fn upgrade(request: &Request) -> Option<String> {
     let ours = request.host == HOST && request.path == "/link" && request.origin.strip_prefix("http://") == Some(HOST);
     let key = format!("{}258EAFA5-E914-47DA-95CA-C5AB0DC85B11", request.key);
-    let mut hash = [0u8; 20];
     // SHA-1 because the protocol says so; it protects nothing here.
-    let status = unsafe {
-        BCryptHash(BCRYPT_SHA1_ALG_HANDLE, std::ptr::null(), 0, key.as_ptr(), key.len() as u32, hash.as_mut_ptr(), hash.len() as u32)
-    };
-    (ours && !request.key.is_empty() && status == 0).then(|| base64::engine::general_purpose::STANDARD.encode(hash))
+    let hash = ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, key.as_ref());
+    (ours && !request.key.is_empty()).then(|| base64::engine::general_purpose::STANDARD.encode(hash.as_ref()))
 }
 
 /// The next message from the page; None when it is gone or sends something it never would.

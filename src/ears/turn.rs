@@ -31,7 +31,7 @@ pub struct Turn {
 impl Turn {
     /// None without the model file: then only the words tell, as before.
     pub fn load() -> Option<Self> {
-        let path = config::local().ok()?.join(r"power-whisper\models").join(MODEL);
+        let path = config::local().ok()?.join("power-whisper/models").join(MODEL);
         if !path.is_file() {
             return None;
         }

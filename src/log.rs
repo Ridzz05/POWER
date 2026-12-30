@@ -3,6 +3,9 @@
 
 use std::{io::Write, path::Path};
 
+#[cfg(unix)]
+use crate::wintime::{GetLocalTime, SYSTEMTIME};
+#[cfg(windows)]
 use windows_sys::Win32::{Foundation::SYSTEMTIME, System::SystemInformation::GetLocalTime};
 
 pub fn now() -> SYSTEMTIME {

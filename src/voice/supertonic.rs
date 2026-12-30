@@ -14,7 +14,7 @@ const SPEAKER: i32 = 6;
 const OPENING: usize = 15;
 
 pub fn load() -> Result<OfflineTts, String> {
-    let dir = config::local()?.join(r"power-voice\sherpa-onnx-supertonic-3-tts-int8-2026-05-11");
+    let dir = config::local()?.join("power-voice/sherpa-onnx-supertonic-3-tts-int8-2026-05-11");
     let file = |name: &str| {
         let path = dir.join(name);
         path.is_file().then(|| Some(path.display().to_string())).ok_or(format!("{} is missing", path.display()))
