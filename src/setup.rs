@@ -63,12 +63,30 @@ const VOICE: Part = Part {
     unpacked: true,
 };
 
+/// whisper.cpp publishes no server for macOS, and Homebrew's leaves it out, so a Mac builds its own.
+const SOURCE: Part = Part {
+    what: "whisper.cpp source, built here for Apple's graphics chip",
+    url: "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.6.tar.gz",
+    sha256: "7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445",
+    megabytes: 10,
+    to: "power-whisper/src",
+    unpacked: true,
+};
+const POCKET: Part = Part {
+    what: "Pocket TTS, the English voice",
+    url: "https://github.com/kyutai-labs/pocket-tts/releases/download/v4.0.2/pocket-tts-4.0.1-aarch64-apple-darwin.tar.gz",
+    sha256: "49136e651701f95d086f34de2c92e3708df884bd5c9607f3f56bfef786c77ba2",
+    megabytes: 8,
+    to: "power-voice/pocket",
+    unpacked: true,
+};
+
 /// What is not there yet. One speech model is enough, unless the larger one is asked for.
-fn missing(local: &Path, large: bool) -> Vec<Part> {
+fn missing(local: &Path, large: bool, mac: bool) -> Vec<Part> {
     let (server, model) = ears::whisper_files(&local.join("power-whisper"));
     let mut parts = Vec::new();
     if !server.is_file() {
-        parts.push(SERVER);
+        parts.push(if mac { SOURCE } else { SERVER });
     }
     if large && !local.join(LARGE.to).is_file() {
         parts.push(LARGE);
@@ -80,6 +98,9 @@ fn missing(local: &Path, large: bool) -> Vec<Part> {
     }
     if !local.join("power-voice/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/voice.bin").is_file() {
         parts.push(VOICE);
+    }
+    if mac && !local.join(POCKET.to).join("pocket-tts-4.0.1-aarch64-apple-darwin/pocket-tts").is_file() {
+        parts.push(POCKET);
     }
     parts
 }
@@ -133,9 +154,12 @@ fn download(part: &Part, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// With the `tar` that comes with Windows, which reads zip files as well.
+/// With the system's `tar`; the one that comes with Windows reads zip files as well.
 fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
-    let tar = PathBuf::from(std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into())).join(r"System32\tar.exe");
+    let tar = match cfg!(windows) {
+        true => PathBuf::from(std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into())).join(r"System32\tar.exe"),
+        false => "tar".into(),
+    };
     let done = Command::new(tar).arg("-xf").arg(archive).arg("-C").arg(folder).output().map_err(|e| format!("tar: {e}"))?;
     match done.status.success() {
         true => Ok(()),
@@ -143,18 +167,41 @@ fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
     }
 }
 
-pub fn run(large: bool, ask: impl Fn(&str) -> Option<String>) -> Result<(), String> {
-    // shortcut: the list below is Windows'; Task 3 of the macOS plan adds the others.
-    #[cfg(not(windows))]
-    return Err(crate::system::unavailable());
-    #[cfg(windows)]
-    install(large, ask)
+/// Run CMake, whose own output tells how far it is.
+fn cmake(command: &mut Command) -> Result<(), String> {
+    match command.status() {
+        Ok(status) if status.success() => Ok(()),
+        Ok(status) => Err(format!("whisper.cpp was not built: cmake ended with {status}")),
+        Err(e) => Err(format!("building whisper.cpp needs CMake ({e}): run `brew install cmake`, then `power setup` again")),
+    }
 }
 
-#[cfg(windows)]
-fn install(large: bool, ask: impl Fn(&str) -> Option<String>) -> Result<(), String> {
+fn build_server(local: &Path) -> Result<(), String> {
+    let source = local.join(SOURCE.to).join("whisper.cpp-1.9.6");
+    let build = source.join("build");
+    // Static, so that the one program can be moved out of the build folder.
+    cmake(
+        Command::new("cmake")
+            .arg("-S")
+            .arg(&source)
+            .arg("-B")
+            .arg(&build)
+            .args(["-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF", "-DWHISPER_BUILD_TESTS=OFF"]),
+    )?;
+    cmake(Command::new("cmake").arg("--build").arg(&build).args(["--target", "whisper-server", "--parallel"]))?;
+    let bin = local.join("power-whisper/bin");
+    fs::create_dir_all(&bin)
+        .and_then(|()| fs::copy(build.join("bin/whisper-server"), bin.join("whisper-server")))
+        .map(drop)
+        .map_err(|e| format!("{}: {e}", bin.display()))
+}
+
+pub fn run(large: bool, ask: impl Fn(&str) -> Option<String>) -> Result<(), String> {
+    // shortcut: Linux has no list yet; Task 6 of the macOS plan adds it.
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return Err(crate::system::unavailable());
     let local = config::local()?;
-    let parts = missing(&local, large);
+    let parts = missing(&local, large, cfg!(target_os = "macos"));
     if parts.is_empty() {
         println!("Everything speech needs is installed. `power status` tells the rest.");
         return Ok(());
@@ -166,9 +213,16 @@ fn install(large: bool, ask: impl Fn(&str) -> Option<String>) -> Result<(), Stri
     if !ask(&format!("Download these {all} MB to {}? (yes/no) ", local.display())).is_some_and(|a| tools::is_yes(&a)) {
         return Err("nothing was downloaded".into());
     }
+    let build = parts.iter().any(|p| p.url == SOURCE.url);
+    if build {
+        cmake(Command::new("cmake").arg("--version"))?; // told now, not after the download
+    }
     for part in &parts {
         println!("{}", part.what);
         fetch(part, &local)?;
+    }
+    if build {
+        build_server(&local)?;
     }
     println!("Done.");
     if !config::root().join(".env").is_file() {
@@ -177,7 +231,6 @@ fn install(large: bool, ask: impl Fn(&str) -> Option<String>) -> Result<(), Stri
     Ok(())
 }
 
-#[cfg(windows)]
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,7 +238,7 @@ mod tests {
     #[test]
     fn only_what_is_missing_is_downloaded() {
         let local = std::env::temp_dir().join(format!("power-setup-{}", std::process::id()));
-        let names = |large| missing(&local, large).iter().map(|p| p.megabytes).collect::<Vec<_>>();
+        let names = |large| missing(&local, large, false).iter().map(|p| p.megabytes).collect::<Vec<_>>();
         assert_eq!(names(false), [736, 574, 9, 129]);
         assert_eq!(names(true), [736, 1081, 9, 129]);
         let model = local.join(TURBO.to);
@@ -194,6 +247,13 @@ mod tests {
         assert_eq!(names(false), [736, 9, 129]);
         assert_eq!(names(true), [736, 1081, 9, 129]);
         fs::remove_dir_all(&local).unwrap();
+    }
+
+    #[test]
+    fn what_a_mac_downloads() {
+        let parts = missing(&std::env::temp_dir().join("power-setup-nothing-here"), false, true);
+        assert_eq!(parts.iter().map(|p| p.megabytes).collect::<Vec<_>>(), [10, 574, 9, 129, 8]);
+        assert!(parts.iter().all(|p| !p.url.contains("cuda") && p.sha256.len() == 64), "a list for NVIDIA, or a short hash");
     }
 
     #[test]

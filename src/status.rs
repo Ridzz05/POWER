@@ -78,7 +78,9 @@ pub fn show() -> Result<(), String> {
     lines.push(line(true, "End of a sentence", turn));
     lines.push(voice(&local.join("power-voice")));
     lines.push(line(true, "Phone", if phone::is_paired() { "paired" } else { "not paired" }));
-    lines.push(gpu());
+    if cfg!(windows) {
+        lines.push(gpu()); // a Mac has no NVIDIA card to be missing
+    }
     for Line { good, what, how } in &lines {
         println!("{} {what:<19} {how}", if *good { "  " } else { "! " });
     }

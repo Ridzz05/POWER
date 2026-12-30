@@ -48,6 +48,33 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked
 
+  # By hand only: it downloads speech (about 750 MB) and builds whisper.cpp, as a new Mac would.
+  mac-setup:
+    name: power setup on a Mac
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked
+      - run: echo yes | ./target/release/power setup
+      - run: ./target/release/power status || true # there is no .env here
+      - name: whisper-server hears a recording
+        run: |
+          data="$HOME/Library/Application Support/power-whisper"
+          "$data/bin/whisper-server" -m "$data/models/ggml-large-v3-turbo-q5_0.bin" -l en --host 127.0.0.1 --port 8178 > server.log 2>&1 &
+          for i in $(seq 60); do nc -z 127.0.0.1 8178 && break; sleep 2; done
+          curl -sS -F "file=@$data/src/whisper.cpp-1.9.6/samples/jfk.wav" -F response_format=json http://127.0.0.1:8178/inference | tee heard.json
+          grep -i country heard.json || { cat server.log; exit 1; }
+          kill %1
+      - name: Pocket TTS speaks
+        run: |
+          pocket=$(echo "$HOME/Library/Application Support/power-voice/pocket"/*/pocket-tts)
+          "$pocket" serve --help
+          "$pocket" generate --voice alba --text "Hello, sir." --output-path hello.wav
+          test -s hello.wav
+
   android:
     name: Phone app
     runs-on: ubuntu-latest

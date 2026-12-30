@@ -80,10 +80,9 @@ folders in `%LOCALAPPDATA%`.
 
 A release for it is made by pushing a tag such as `pc-v0.1.0`.
 
-### macOS (in progress, typed only)
-Power compiles and its tests pass on Apple Silicon in CI, but it **has not been run on a real Mac**, and it
-cannot hear yet: `power setup` is Windows only, and opening apps, volume, typing, clicking and the sphere answer "not
-available". What can be tried is asking it in text.
+### macOS (in progress)
+Power compiles and its tests pass on Apple Silicon in CI, where `power setup` also installs speech, but it **has not been
+run on a real Mac**. Opening apps, volume, typing, clicking and the sphere answer "not available". Talking to it is untried.
 
 1. Install Apple's command line tools: `xcode-select --install`
 2. Install [Rust](https://www.rust-lang.org/tools/install), then open a new terminal:
@@ -110,8 +109,17 @@ available". What can be tried is asking it in text.
 If a step fails, open an [issue](https://github.com/Ridzz05/POWER/issues) with the command, the error, the Mac model and
 the macOS version, without your key.
 
-For the next stage (talking), also install [Homebrew](https://brew.sh) and run `brew install whisper-cpp`, then check that
-`which whisper-server` prints a path.
+To try talking, also install [Homebrew](https://brew.sh), then get speech (about 750 MB; whisper.cpp is built on the Mac):
+
+```sh
+brew install cmake
+cargo run --release -- setup
+cargo run --release -- status
+cargo run --release -- say "Hello, sir."
+cargo run --release -- run
+```
+
+macOS asks for the microphone the first time; allow it for the terminal that runs Power.
 
 ### 1. Power
 To build it yourself instead:

@@ -1,5 +1,10 @@
 # Handoff notes (newest first)
 
+## 2026-12-31, Ridzz05's agent: `power setup` on macOS (branch `mac-setup`)
+- Task 3 of the plan, the part CI can check. Homebrew's whisper.cpp has no `whisper-server`, so setup builds it from
+  source with CMake. It also takes Pocket TTS 4.0.1. The CI job `mac-setup` (run by hand) does this on Apple Silicon.
+- Not done: nothing run on a real Mac: microphone, speaker, `power run`, pairing. `docs/MAC.md` waits for that run.
+
 ## 2026-12-31, Ridzz05's agent: `mac-linux` merged, issue #3
 - `mac-linux` is on `main` (fast-forward). Work for Task 3 goes on its own branch.
 - "How loud is the PC" and "which programs use the most memory" are answered at once (`tools/device.rs`).
