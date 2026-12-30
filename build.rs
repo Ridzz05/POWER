@@ -1,0 +1,9 @@
+// The speech libraries are put beside the program; macOS and Linux do not look there unless it says so.
+fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path"),
+        Ok("linux") => println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN"),
+        _ => {}
+    }
+}
