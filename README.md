@@ -80,6 +80,39 @@ folders in `%LOCALAPPDATA%`.
 
 A release for it is made by pushing a tag such as `pc-v0.1.0`.
 
+### macOS (in progress, typed only)
+On this branch Power compiles and its tests pass on Apple Silicon in CI, but it **has not been run on a real Mac**, and it
+cannot hear yet: `power setup` is Windows only, and opening apps, volume, typing, clicking and the sphere answer "not
+available". What can be tried is asking it in text.
+
+1. Install Apple's command line tools: `xcode-select --install`
+2. Install [Rust](https://www.rust-lang.org/tools/install), then open a new terminal:
+   ```sh
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   ```
+3. Get this branch:
+   ```sh
+   git clone -b mac-linux https://github.com/Ridzz05/POWER.git
+   cd POWER
+   ```
+4. Build and test:
+   ```sh
+   cargo test
+   cargo build --release
+   ```
+5. Settings: `cp .env.example .env`, then open `.env` and put your own key after `POWER_API_KEY=`. Never commit or send it.
+6. Ask:
+   ```sh
+   cargo run --release -- ask "what is 20 percent of 80"
+   cargo run --release -- ask "what time is it"
+   ```
+
+If a step fails, open an [issue](https://github.com/Ridzz05/POWER/issues) with the command, the error, the Mac model and
+the macOS version, without your key.
+
+For the next stage (talking), also install [Homebrew](https://brew.sh) and run `brew install whisper-cpp`, then check that
+`which whisper-server` prints a path.
+
 ### 1. Power
 To build it yourself instead:
 
