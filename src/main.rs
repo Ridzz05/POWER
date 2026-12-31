@@ -65,10 +65,13 @@ fn run() -> Result<(), String> {
         }
         Some("learn") => {
             return match args.get(1).map(String::as_str) {
-                None => ears::learn(ears::Ears::microphone()),
+                None => {
+                    config::Config::load()?; // for POWER_MIC: the voice is learned on the microphone it will be heard on
+                    ears::learn(ears::Ears::microphone())
+                }
                 Some("off") => ears::forget(),
                 _ => Err("usage: power learn [off]".into()),
-            }
+            };
         }
         Some("autostart") => {
             return match args.get(1).map(String::as_str) {
